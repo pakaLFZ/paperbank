@@ -100,4 +100,38 @@ QUERY = {
 POLICY = {"$id": "paperbank.policy/1", "type": "object", "required": sorted(DEFAULT_POLICY),
           "default": DEFAULT_POLICY}
 
-ALL = {"analysis": ANALYSIS, "record": RECORD, "envelope": ENVELOPE, "query": QUERY, "policy": POLICY}
+REF = {"type": "object", "description": '{"paper": <library id prefix>} or {"doi": <doi>}, plus optional pages and note',
+       "properties": {"paper": {"type": "string"}, "doi": {"type": "string"},
+                      "pages": {"type": "array", "items": {"type": "integer"}}, "note": {"type": "string"}}}
+IDEA = {
+    "$id": "paperbank.idea/1",
+    "type": "object",
+    "required": ["id", "title", "thesis"],
+    "description": "Input for `ideas add`; `ideas update` takes any subset except id. Stored records add created, "
+                   "updated and history. A list filter takes stage, outcome, gap, tag, paper, doi, text, novelty, validation.",
+    "properties": {
+        "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{1,79}$"},
+        "title": {"type": "string"}, "description": {"type": "string"}, "thesis": {"type": "string"},
+        "test": {"type": "string"}, "refuted_if": {"type": "string"}, "risks": {"type": "string"},
+        "stage": {"enum": ["proposed", "active", "piloted", "archived"]},
+        "outcome": {"enum": ["pending", "positive", "negative", "mixed", "unknown"]},
+        "gaps": {"type": "array", "items": {"type": "string", "pattern": "^G\\d+$"}},
+        "tags": {"type": "array", "items": {"type": "string"}},
+        "based_on": {"type": "array", "items": REF},
+        "novelty": {"type": "object", "properties": {"status": {"enum": ["unchecked", "open", "partial", "done"]},
+                                                     "note": {"type": "string"}}},
+        "validation": {"type": "object", "required": ["status", "folder"],
+                       "properties": {"status": {"enum": ["sound", "revised", "unsupported", "refuted"]},
+                                      "folder": {"type": "string", "description": "an existing folder holding the evidence"},
+                                      "note": {"type": "string"}}},
+    },
+}
+GAP = {"$id": "paperbank.gap/1", "type": "object", "required": ["id", "text"],
+       "properties": {"id": {"type": "string", "pattern": "^G\\d+$"}, "text": {"type": "string"},
+                      "status": {"enum": ["open", "closed"]}}}
+RELATION = {"$id": "paperbank.relation/1", "type": "object", "required": ["from", "to", "type", "evidence"],
+            "properties": {"from": REF, "to": REF, "evidence": {"type": "string"},
+                           "type": {"enum": ["extends", "contradicts", "supports", "uses", "supersedes"]}}}
+
+ALL = {"analysis": ANALYSIS, "record": RECORD, "envelope": ENVELOPE, "query": QUERY, "policy": POLICY, "idea": IDEA, "gap": GAP,
+       "relation": RELATION}

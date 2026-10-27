@@ -1,6 +1,6 @@
 """Small-file backup: one JSON per paper (record, analysis, manual tags) sharded by id, plus a manifest.
 
-No PDFs, page text, registry reference lists or index. Output is deterministic (sorted keys),
+Ideas (items, gaps, relations) are copied as they are. No PDFs, page text, registry reference lists or index. Output is deterministic (sorted keys),
 so a re-run with nothing changed leaves the files byte-identical.
 """
 
@@ -46,7 +46,16 @@ def backup(store: Store, target: Path) -> dict:
         if path.stem not in manifest["papers"]:
             path.unlink()
             removed += 1
+    ideas = store.root / "ideas"
+    copied = 0
+    for path in sorted(ideas.rglob("*")) if ideas.is_dir() else []:
+        if path.is_file() and path.suffix in (".json", ".jsonl"):
+            out = target / "ideas" / path.relative_to(ideas)
+            if not out.is_file() or out.read_bytes() != path.read_bytes():
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(path.read_bytes())
+                copied += 1
     (target / "policy.json").write_text(text(store.policy()))
     (target / "MANIFEST.json").write_text(text(manifest))
     return {"target": str(target), "papers": len(papers), "written": written, "unchanged": unchanged,
-            "removed": removed}
+            "removed": removed, "ideas_files_written": copied}

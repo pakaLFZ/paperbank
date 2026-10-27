@@ -12,7 +12,7 @@ import argparse
 import sys
 
 from ..refusal import Refusal
-from . import curate, find, library
+from . import curate, find, ideas, library
 from .envelope import emit, refuse
 
 EPILOG = """examples:
@@ -24,6 +24,8 @@ EPILOG = """examples:
   paperbank read 3fa9c1 --pages 1-4
   paperbank cite 3fa9c1 --as bibtex
   paperbank analyse --pending --jobs 4
+  paperbank ideas list --query '{"gap": "G3"}'
+  paperbank ideas novelty I03 --limit 8
   paperbank schema analysis
 """
 
@@ -103,6 +105,15 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--limit", type=int)
     s.set_defaults(run=curate.cmd_analyse)
 
+    s = sub.add_parser("ideas", help="add | update <id> | show <id> | list | gap list|add | relate | relations | novelty <id> | import-wiki <dir>")
+    s.add_argument("action", choices=("add", "update", "show", "list", "gap", "relate", "relations", "novelty",
+                                      "import-wiki"))
+    s.add_argument("target", nargs="?", help="idea slug, gap sub-action, or wiki folder")
+    s.add_argument("--query", help="JSON: the idea, the changes, the filter, the gap or the relation")
+    s.add_argument("--event", help="history label for an update, e.g. validated")
+    s.add_argument("--limit", type=int, default=10)
+    s.set_defaults(run=ideas.cmd_ideas)
+
     s = sub.add_parser("review", help="list | resolve <id> --doi X | discard <id> --confirm")
     s.add_argument("action", choices=("list", "resolve", "discard"))
     s.add_argument("id", nargs="?")
@@ -131,7 +142,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--ensure", action="store_true", help="start in the background unless already running")
     s.set_defaults(run=library.cmd_serve)
 
-    s = sub.add_parser("schema", help="print a JSON Schema: analysis | record | envelope | query | policy")
+    s = sub.add_parser("schema", help="print a JSON Schema: analysis | record | envelope | query | policy | idea | gap | relation")
     s.add_argument("name")
     s.set_defaults(run=curate.cmd_schema)
     return p
