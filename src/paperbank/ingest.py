@@ -111,6 +111,7 @@ class Ingest:
             self.store.log("ingest", result)
             results.append(result)
         self.conn.close()
+        index_mod.refresh(self.store)
         return results
 
     def failed(self, pdf: Path, err: Exception) -> dict:

@@ -28,10 +28,14 @@ def cmd_analyse(args) -> dict:
     if args.limit:
         papers = papers[: args.limit]
     results = runner.analyse(store, cfg, papers, args.jobs or cfg["pi"]["jobs"])
-    with store.lock():
-        index_mod.refresh(store)
+    try:
+        with store.lock(wait_s=60):
+            index = index_mod.refresh(store)
+    except Refusal:
+        index = "deferred: another writer holds the lock; the next ingest or `paperbank reindex` indexes these"
     done = sum(r["status"] == "done" for r in results)
-    return {"requested": len(papers), "done": done, "parked": len(results) - done, "results": results}
+    return {"requested": len(papers), "done": done, "parked": len(results) - done, "index": index,
+            "results": results}
 
 
 def cmd_review(args) -> dict:
