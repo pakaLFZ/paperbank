@@ -1,0 +1,151 @@
+"""paperbank command line. Every command prints one JSON envelope on stdout.
+
+    {"ok": true,  "command": ..., "data": ..., "warnings": [...]}
+    {"ok": false, "command": ..., "error": {"code", "missing", "fix"}}   exit status 2
+
+Nothing prompts. JSON arguments take a literal, @file, or - for stdin.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+from ..refusal import Refusal
+from . import curate, find, library
+from .envelope import emit, refuse
+
+EPILOG = """examples:
+  paperbank init --root /data/papers --mailto me@example.org
+  paperbank ingest
+  paperbank filter --query '{"author": "Kitagawa", "year": {"gte": 2015}}' --json id,title,year
+  paperbank search 'linker rotation barrier' --limit 10
+  paperbank search 'Al(HCOO)3' --exact
+  paperbank read 3fa9c1 --pages 1-4
+  paperbank cite 3fa9c1 --as bibtex
+  paperbank analyse --pending --jobs 4
+  paperbank schema analysis
+"""
+
+
+def output_options(p: argparse.ArgumentParser, default) -> None:
+    p.add_argument("--format", choices=("json", "pretty"), default=default, help="pretty indents the JSON")
+    p.add_argument("--json", dest="fields", default=None if default == "json" else argparse.SUPPRESS,
+                   help="comma-separated fields to keep in list results, e.g. id,title,year")
+
+
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="paperbank", description=__doc__, epilog=EPILOG,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    output_options(p, "json")
+    common = argparse.ArgumentParser(add_help=False)
+    output_options(common, argparse.SUPPRESS)
+    sub = p.add_subparsers(dest="command", required=True)
+    real_add = sub.add_parser
+    sub.add_parser = lambda name, **kw: real_add(name, parents=[common], **kw)
+
+    s = sub.add_parser("init", help="create the data root layout and write the config")
+    s.add_argument("--root", required=True)
+    s.add_argument("--mailto", help="contact address sent to Crossref")
+    s.set_defaults(run=library.cmd_init)
+
+    s = sub.add_parser("ingest", help="file every complete PDF in inbox/")
+    s.add_argument("--dry-run", action="store_true")
+    s.set_defaults(run=library.cmd_ingest)
+
+    s = sub.add_parser("show", help="record, analysis and tags of one paper")
+    s.add_argument("id")
+    s.set_defaults(run=library.cmd_show)
+
+    s = sub.add_parser("read", help="page-tagged text within a byte budget; follow 'next' to the end")
+    s.add_argument("id")
+    s.add_argument("--pages", required=True, help="3-5, 7, or a continuation like 7:2")
+    s.add_argument("--max-bytes", type=int)
+    s.set_defaults(run=library.cmd_read)
+
+    s = sub.add_parser("search", help="ranked full-text search")
+    s.add_argument("text")
+    s.add_argument("--in", dest="in_", choices=("pages", "meta", "claims"), default="pages")
+    s.add_argument("--where", help="filter JSON (see: paperbank schema query)")
+    s.add_argument("--exact", action="store_true", help="substring match, for formulas and codes")
+    s.add_argument("--limit", type=int, default=20)
+    s.set_defaults(run=find.cmd_search)
+
+    s = sub.add_parser("filter", help="structured query over records and analyses")
+    s.add_argument("--query", required=True, help="filter JSON (see: paperbank schema query)")
+    s.add_argument("--limit", type=int, default=200)
+    s.set_defaults(run=find.cmd_filter)
+
+    s = sub.add_parser("cite", help="citations derived from the stored CSL-JSON")
+    s.add_argument("ids", nargs="*")
+    s.add_argument("--query", help="filter JSON instead of ids")
+    s.add_argument("--as", dest="as_", choices=("csl-json", "bibtex", "ris", "text"), default="bibtex")
+    s.add_argument("--style", default="harvard1", help="CSL style name for --as text")
+    s.set_defaults(run=find.cmd_cite)
+
+    s = sub.add_parser("refs", help="references of a paper that are in the library, and papers citing it")
+    s.add_argument("id")
+    s.set_defaults(run=find.cmd_refs)
+
+    s = sub.add_parser("tags", help="list | add <id> <tag> | remove <id> <tag> | promote [--apply]")
+    s.add_argument("action", choices=("list", "add", "remove", "promote"))
+    s.add_argument("id", nargs="?")
+    s.add_argument("tag", nargs="?")
+    s.add_argument("--apply", action="store_true")
+    s.set_defaults(run=find.cmd_tags)
+
+    s = sub.add_parser("analyse", help="one pi agent session per paper, verified by code")
+    s.add_argument("ids", nargs="*")
+    group = s.add_mutually_exclusive_group()
+    for mode in ("pending", "stale", "parked"):
+        group.add_argument(f"--{mode}", dest="select", action="store_const", const=mode)
+    s.add_argument("--jobs", type=int)
+    s.add_argument("--limit", type=int)
+    s.set_defaults(run=curate.cmd_analyse)
+
+    s = sub.add_parser("review", help="list | resolve <id> --doi X | discard <id> --confirm")
+    s.add_argument("action", choices=("list", "resolve", "discard"))
+    s.add_argument("id", nargs="?")
+    s.add_argument("--doi")
+    s.add_argument("--confirm", action="store_true")
+    s.set_defaults(run=curate.cmd_review)
+
+    s = sub.add_parser("link-si", help="mark a library item as Supporting Information of a parent")
+    s.add_argument("si")
+    s.add_argument("parent")
+    s.set_defaults(run=curate.cmd_link_si)
+
+    s = sub.add_parser("reindex", help="bring index.db in line with the library folders")
+    s.add_argument("--full", action="store_true")
+    s.set_defaults(run=library.cmd_reindex)
+
+    s = sub.add_parser("backup", help="write per-paper metadata JSON and a manifest to a folder")
+    s.add_argument("--to", required=True)
+    s.set_defaults(run=library.cmd_backup)
+
+    s = sub.add_parser("doctor", help="check config, engines, network, index and leftovers")
+    s.set_defaults(run=library.cmd_doctor)
+
+    s = sub.add_parser("serve", help="read-only web view on 127.0.0.1")
+    s.add_argument("--port", type=int)
+    s.add_argument("--ensure", action="store_true", help="start in the background unless already running")
+    s.set_defaults(run=library.cmd_serve)
+
+    s = sub.add_parser("schema", help="print a JSON Schema: analysis | record | envelope | query | policy")
+    s.add_argument("name")
+    s.set_defaults(run=curate.cmd_schema)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    fields = [f.strip() for f in args.fields.split(",")] if args.fields else None
+    try:
+        data = args.run(args)
+    except Refusal as refusal:
+        return refuse(args.command, refusal, args.format)
+    return emit(args.command, data, [], args.format, fields)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

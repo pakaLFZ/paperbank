@@ -1,0 +1,131 @@
+# paperbank
+
+A paper library that an AI agent can operate. Every PDF is stored under the sha256 of its
+bytes, with:
+- a citation record taken from the DOI registry (CSL-JSON);
+- page-tagged text;
+- a full-text index;
+- optionally, a per-paper analysis whose every quote is located on its page by code.
+
+Every command prints one JSON object. Nothing prompts.
+
+## Install
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -e '.[docling,pymupdf,cite]'   # Docling is the default text engine, PyMuPDF the fallback
+.venv/bin/paperbank init --root /path/to/data --mailto you@example.org
+.venv/bin/paperbank doctor
+```
+
+The config is resolved from `$PAPERBANK_CONFIG`, then `./paperbank.json`, then
+`~/.config/paperbank/config.json`. Keys:
+
+| key | default | meaning |
+|---|---|---|
+| `root` | required | the data root |
+| `mailto` | null | contact address sent to Crossref (polite pool) |
+| `engine` / `fallback_engine` | `docling` / `pymupdf` | text engines, tried in order |
+| `engine_timeout_s`, `engine_threads` | 600, 8 | per-file limit and CPU threads for the engine |
+| `port` | 8890 | `serve` port, bound to 127.0.0.1 |
+| `pi` | `{"bin": "pi", "model": "matsci/deepseek-v4-pro", "thinking": "low", "jobs": 4, "timeout_s": 1800}` | analysis agent |
+
+## The data root
+
+```
+inbox/                     drop <name>.pdf (+ optional <name>.json sidecar); dotfiles are ignored
+library/<aa>/<sha256>/     paper.pdf pages.txt record.json crossref.json analysis.json tags.json events.jsonl
+review/<sha256>/           anything ingest could not settle, with reason.json
+by-name/                   symlinks FirstAuthor_Year_Journal_Short-title_<sha8>.pdf
+policy/policy.json         what counts (see `paperbank schema policy`)
+index.db                   SQLite FTS5 index, rebuildable with `paperbank reindex --full`
+log/                       ingest.jsonl analyse.jsonl reads/ pi/
+```
+
+### Upload contract
+
+1. Write `inbox/.<sha256>.pdf.part`.
+2. Check the sha256 on the receiving side.
+3. Rename it to `<sha256>.pdf`.
+
+Any name ending in `.pdf` that does not start with a dot is picked up. The optional sidecar
+`<name>.json` carries `{"source_name", "downloaded_at", "host_url"}`. A `"doi"` key in the
+sidecar forces that DOI, without the title check.
+
+## What ingest does
+
+| incoming | outcome |
+|---|---|
+| bytes already in the library or review (same sha256) | incoming deleted |
+| DOI on page 1–2 (or in the file name); registry title matches the page text at `title_match_min` | added |
+| same confirmed DOI as a library paper | incoming deleted |
+| accepted manuscript of a paper already present | incoming deleted |
+| publisher version of a manuscript already present | added, manuscript deleted |
+| page 1 says Supporting Information | added as `supporting-information`, linked to its parent by DOI |
+| no DOI, unconfirmed DOI, or text extraction failed | `review/`, never deleted |
+
+The citation record (`record.json` → `csl`) comes only from the DOI registry, through doi.org
+content negotiation, which covers Crossref and DataCite. Other identifiers fall back as follows:
+- arXiv ids resolve with the `[manubot]` extra;
+- otherwise a Crossref title query, confirmed against the page text.
+
+## Commands
+
+```
+paperbank ingest [--dry-run]
+paperbank filter --query '{"author": "Kitagawa", "year": {"gte": 2015}, "tags": {"all": ["mof"]}}' --json id,title,year
+paperbank search 'linker rotation barrier' [--in pages|meta|claims] [--where '<filter>'] [--limit 20]
+paperbank search 'Al(HCOO)3' --exact            # trigram substring search for formulas and codes
+paperbank read <id> --pages 1-5                 # ≤ 40 KB per call; follow "next" until null
+paperbank show <id>
+paperbank cite <id>... | --query '<filter>'  --as bibtex|ris|csl-json|text [--style harvard1]
+paperbank refs <id>                             # references in the library, and papers citing it
+paperbank tags list | add <id> <tag> | remove <id> <tag> | promote [--apply]
+paperbank analyse <id>... | --pending | --stale | --parked  [--jobs 4]
+paperbank review list | resolve <id> --doi <doi> | discard <id> --confirm
+paperbank link-si <si-id> <parent-id>
+paperbank reindex [--full]
+paperbank backup --to <dir>
+paperbank doctor
+paperbank serve [--port 8890] [--ensure]
+paperbank schema analysis|record|envelope|query|policy
+```
+
+An id is the sha256 or any unique prefix of at least 4 hex characters. `--json a,b` keeps only
+those fields in list results. `--format pretty` indents.
+
+Output:
+
+```json
+{"ok": true, "command": "filter", "data": {...}, "warnings": []}
+{"ok": false, "command": "show", "error": {"code": "unknown_id", "missing": "...", "fix": "paperbank filter ..."}}
+```
+
+A refusal exits with status 2. Every refusal names what was missing and the command that supplies it.
+
+## Analysis
+
+`analyse` runs four [pi](https://github.com/badlogic/pi-mono) sessions per paper:
+- core: question, claims, tags, summary;
+- methods: methods and materials;
+- measurements;
+- context: limitations and relations.
+
+Each session must read every page through `paperbank read`. A session that did not is rejected.
+Coverage is checked against paperbank's own read log and against pi's tool-call log.
+
+Code then verifies the output:
+- every quote is located on its page (normalised for ligatures, hyphenation and dashes) and stored
+  as `{page, start, end}`;
+- claims, measurements, limitations and relations with no located quote are dropped;
+- a measurement's value must appear in its quote;
+- relations must point at a DOI in the registry reference list;
+- items the agent itself answered "no" for in its verification step are dropped.
+
+An analysis records its prompt and policy digests. `analyse --stale` finds the ones that a later
+prompt or policy would judge differently.
+
+## Licence
+
+MIT. The optional PyMuPDF engine (`[pymupdf]`) is AGPL-3.0. Installing it is your choice, and
+paperbank runs without it. Docling (`[docling]`) is MIT.

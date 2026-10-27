@@ -1,0 +1,62 @@
+"""The policy decides what counts: dedupe actions, thresholds, markers, tag vocabulary.
+
+A policy is plain JSON. Its digest is the sha256 of its canonical form (sorted keys,
+no whitespace), so any analysis can say which policy judged it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+
+from .refusal import Refusal
+
+DEFAULT_POLICY = {
+    "version": 1,
+    "dedupe": {"sha256": "delete", "confirmed_doi": "delete", "unconfirmed": "review"},
+    "title_match_min": 0.85,
+    "si_patterns": [
+        r"^\W*supporting information",
+        r"^\W*supplementary (information|material|data)",
+        r"electronic supplementary information \(esi\) for",
+        r"^\W*supplemental (information|material)",
+    ],
+    "si_doi_suffixes": [r"\.s\d{3}$", r"/suppl(?:_file)?/.*$", r"\.sup-?\d+$"],
+    "manuscript_patterns": [
+        r"accepted manuscript",
+        r"author'?s? accepted manuscript",
+        r"just accepted",
+        r"this is the peer reviewed version",
+        r"arxiv:\d{4}\.\d{4,5}",
+    ],
+    "tag_vocabulary": [
+        "mof", "battery", "opd", "mlip", "simulation", "experiment", "review", "methods",
+        "static-siting", "host-dynamics", "transport-kinetics", "in-situ-xrd",
+    ],
+    "tag_promote_min_uses": 3,
+    "read_max_bytes": 40000,
+    "quote_max_words": 25,
+    "quote_fuzzy_min": 0.9,
+    "analysis_schema": "paperbank.analysis/1",
+}
+
+REQUIRED = set(DEFAULT_POLICY)
+
+
+def canonical(policy: dict) -> bytes:
+    return json.dumps(policy, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def digest(policy: dict) -> str:
+    return hashlib.sha256(canonical(policy)).hexdigest()
+
+
+def check(policy: dict) -> dict:
+    missing = sorted(REQUIRED - set(policy))
+    if missing:
+        raise Refusal(
+            "policy_incomplete",
+            f"policy keys {missing}",
+            "paperbank schema policy  # then add the keys, or delete the file to fall back to the default",
+        )
+    return policy

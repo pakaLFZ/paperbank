@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "paperbank"
+version = "0.1.0"
+description = "A file-based paper library an AI agent can operate: sha256-keyed CSL-JSON records, page-tagged text, SQLite FTS5 search, grounded per-paper analysis."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = ["jsonschema>=4"]
+
+[project.optional-dependencies]
+docling = ["docling>=2.100"]
+pymupdf = ["pymupdf>=1.24"]
+cite = ["citeproc-py>=0.6"]
+manubot = ["manubot>=0.6"]
+vectors = ["numpy>=1.24"]
+sqlite-vec = ["sqlite-vec>=0.1.6", "numpy>=1.24"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+paperbank = "paperbank.cli.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+paperbank = ["analyse/prompt.md"]

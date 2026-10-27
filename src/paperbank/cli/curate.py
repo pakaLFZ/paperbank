@@ -1,0 +1,89 @@
+"""Verbs that change judgements: analyse, review, link-si, schema."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+
+from .. import index as index_mod
+from ..analyse import runner
+from ..doi import normalise as normalise_doi
+from ..identity import resolve_prefix
+from ..refusal import Refusal
+from ..schemas import ALL
+from ..store import read_json, write_json
+from .library import open_store
+
+
+def cmd_analyse(args) -> dict:
+    cfg, store = open_store()
+    if args.ids:
+        papers = [resolve_prefix(i, store.library_ids()) for i in args.ids]
+    elif args.select:
+        papers = runner.select(store, args.select)
+    else:
+        raise Refusal("nothing_to_analyse", "paper ids, or one of --pending / --stale / --parked",
+                      "paperbank analyse --pending")
+    if args.limit:
+        papers = papers[: args.limit]
+    results = runner.analyse(store, cfg, papers, args.jobs or cfg["pi"]["jobs"])
+    with store.lock():
+        index_mod.refresh(store)
+    done = sum(r["status"] == "done" for r in results)
+    return {"requested": len(papers), "done": done, "parked": len(results) - done, "results": results}
+
+
+def cmd_review(args) -> dict:
+    _, store = open_store()
+    if args.action == "list":
+        out = []
+        for paper in store.review_ids():
+            folder = store.review_dir(paper)
+            record = read_json(folder / "record.json") or {}
+            out.append({"id": paper, "source_name": record.get("file", {}).get("source_name"),
+                        "reason": read_json(folder / "reason.json")})
+        return {"count": len(out), "papers": out}
+    if not args.id:
+        raise Refusal("missing_args", "a review id", f"paperbank review {args.action} <id>")
+    paper = resolve_prefix(args.id, store.review_ids())
+    folder = store.review_dir(paper)
+    if args.action == "discard":
+        if not args.confirm:
+            raise Refusal("needs_confirm", "--confirm, because discard deletes the PDF",
+                          f"paperbank review discard {paper[:12]} --confirm")
+        with store.lock():
+            store.log("ingest", {"action": "review-discarded", "id": paper})
+            shutil.rmtree(folder)
+        return {"id": paper, "discarded": True}
+    if not args.doi:
+        raise Refusal("missing_args", "--doi for the paper", f"paperbank review resolve {paper[:12]} --doi 10.xxxx/...")
+    record = read_json(folder / "record.json") or {}
+    sidecar = {**record.get("file", {}), "doi": normalise_doi(args.doi)}
+    with store.lock():
+        shutil.copy2(folder / "paper.pdf", store.inbox / f".{paper}.pdf.part")
+        write_json(store.inbox / f"{paper}.json", sidecar)
+        os.replace(store.inbox / f".{paper}.pdf.part", store.inbox / f"{paper}.pdf")
+        shutil.rmtree(folder)
+    return {"id": paper, "requeued": True, "doi": sidecar["doi"], "next": "paperbank ingest"}
+
+
+def cmd_link_si(args) -> dict:
+    _, store = open_store()
+    si = resolve_prefix(args.si, store.library_ids())
+    parent = resolve_prefix(args.parent, store.library_ids())
+    folder = store.paper_dir(si)
+    with store.lock():
+        record = read_json(folder / "record.json")
+        record["kind"] = "supporting-information"
+        record["parent"] = parent
+        write_json(folder / "record.json", record)
+        store.event(folder, "linked-parent", parent=parent, manual=True)
+        index_mod.refresh(store)
+    return {"si": si, "parent": parent}
+
+
+def cmd_schema(args) -> dict:
+    if args.name not in ALL:
+        raise Refusal("unknown_schema", f"one of {sorted(ALL)}", "paperbank schema record")
+    return json.loads(json.dumps(ALL[args.name]))

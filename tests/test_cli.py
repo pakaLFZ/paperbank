@@ -1,0 +1,93 @@
+import io
+import json
+import subprocess
+import sys
+from contextlib import redirect_stdout
+from pathlib import Path
+
+import jsonschema
+import pytest
+
+from paperbank.cli.main import main
+from paperbank.schemas import ENVELOPE
+
+ALPHA = "Alpha Framework Breathing Under Pressure\nA. Alpha\ndoi: 10.1234/alpha"
+
+
+def run(*argv):
+    out = io.StringIO()
+    with redirect_stdout(out):
+        code = main(list(argv))
+    body = json.loads(out.getvalue())
+    jsonschema.validate(body, ENVELOPE)
+    return code, body
+
+
+@pytest.fixture
+def filled(lib, drop):
+    drop("one", [ALPHA, "The CO2 uptake in Al(HCOO)3 is large."])
+    drop("two", ["Gamma Linker Rotation Barriers\ndoi: 10.1234/gamma"])
+    code, body = run("ingest")
+    assert code == 0 and body["data"]["counts"] == {"added": 2}
+    return lib
+
+
+def test_read_side_verbs(filled):
+    code, body = run("filter", "--query", '{"year": {"gte": 2020}}', "--json", "title,year")
+    assert body["data"]["papers"] == [{"title": "Alpha Framework Breathing Under Pressure", "year": 2020}]
+    code, body = run("search", "uptake")
+    assert body["data"]["hits"][0]["page"] == 2
+    code, body = run("search", "Al(HCOO)3", "--exact")
+    assert body["data"]["count"] == 1
+    alpha = body["data"]["hits"][0]["id"]
+    code, body = run("read", alpha[:8], "--pages", "1-2")
+    assert [p["page"] for p in body["data"]["pages"]] == [1, 2] and body["data"]["next"] is None
+    code, body = run("cite", alpha[:8], "--as", "bibtex")
+    assert body["data"]["text"].startswith("@article{Alpha2020Alpha,")
+    code, body = run("refs", alpha[:8])
+    assert body["data"]["cites_in_library"] == 1
+    code, body = run("tags", "add", alpha[:8], "Host Dynamics")
+    assert body["data"]["tags"] == ["host-dynamics"]
+    code, body = run("filter", "--query", '{"tags": {"all": ["host-dynamics"]}}')
+    assert body["data"]["count"] == 1
+
+
+def test_refusals_name_the_fix(filled):
+    for argv, wanted in ((["show", "zz"], "bad_id"), (["filter", "--query", '{"journal": 1}'], "bad_query"),
+                         (["filter", "--query", "{oops"], "bad_json"), (["schema", "nope"], "unknown_schema"),
+                         (["review", "discard"], "missing_args"), (["analyse"], "nothing_to_analyse")):
+        code, body = run(*argv)
+        assert code == 2 and body["error"]["code"] == wanted and body["error"]["fix"]
+
+
+def test_no_config_refused(tmp_path, monkeypatch):
+    monkeypatch.setenv("PAPERBANK_CONFIG", str(tmp_path / "missing.json"))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    code, body = run("filter", "--query", "{}")
+    assert code == 2 and body["error"]["fix"].startswith("paperbank init")
+
+
+def test_schema_and_backup(filled, tmp_path):
+    for name in ("analysis", "record", "envelope", "query", "policy"):
+        code, body = run("schema", name)
+        assert code == 0 and "$id" in body["data"]
+    code, body = run("backup", "--to", str(tmp_path / "bk"))
+    assert body["data"]["written"] == 2
+    code, body = run("backup", "--to", str(tmp_path / "bk"))
+    assert body["data"]["written"] == 0 and body["data"]["unchanged"] == 2
+
+
+def test_every_verb_exits_with_stdin_closed(filled):
+    for argv in (["doctor"], ["tags", "list"], ["review", "list"], ["reindex"], ["filter", "--query", "{}"]):
+        done = subprocess.run([sys.executable, "-m", "paperbank.cli.main", *argv], stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, timeout=120)
+        jsonschema.validate(json.loads(done.stdout), ENVELOPE)
+
+
+def test_source_files_stay_under_500_lines():
+    src = Path(__file__).resolve().parents[1]
+    banned = {"utils.py", "helpers.py", "misc.py", "common.py", "core.py"}
+    for path in list(src.glob("src/**/*.py")) + list(src.glob("tests/*.py")):
+        assert len(path.read_text().splitlines()) < 500, path
+        assert path.name not in banned, path
