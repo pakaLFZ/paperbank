@@ -153,7 +153,12 @@ def call_pi(cfg: dict, prompt: str, run: str, log_path: Path) -> tuple[list[dict
                 if event.get("type") in KEPT_EVENTS:
                     events.append(event)
                     log.write(json.dumps(event, ensure_ascii=False)[:200000] + "\n")
-            code = proc.wait(timeout=60)
+                if event.get("type") == "agent_end":
+                    break
+            try:
+                code = proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                code = 0 if any(e.get("type") == "agent_end" for e in events) else -1
         except (TimeoutError, subprocess.TimeoutExpired):
             code = -1
         finally:
