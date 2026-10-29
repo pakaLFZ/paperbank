@@ -1,4 +1,4 @@
-"""Verbs that build and maintain the library: init, ingest, show, read, reindex, backup, doctor, serve, open."""
+"""Verbs that build and maintain the library: init, ingest, show, read, figure, reindex, backup, doctor, serve, open."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import urllib.request
 from pathlib import Path
 
 from .. import config as config_mod
+from .. import figure as figure_mod
 from .. import index as index_mod
 from .. import pages as pages_mod
 from .. import pdftext, resolver
@@ -80,6 +81,14 @@ def cmd_read(args) -> dict:
                                                           if p.get("part", "1/1").split("/")[0] ==
                                                           p.get("part", "1/1").split("/")[1]]})
     return {"id": paper, **out}
+
+
+def cmd_figure(args) -> dict:
+    _, store = open_store()
+    paper = resolve_any(store, args.id)
+    name = f"{paper[:8]}_p{args.page}" + (f"_fig{args.figure}" if args.figure else "") + ".png"
+    out = Path(args.out).expanduser() if args.out else store.root / "shots" / name
+    return {"id": paper, **figure_mod.shot(store.locate(paper) / "paper.pdf", args.page, out, args.dpi, args.figure)}
 
 
 def cmd_reindex(args) -> dict:

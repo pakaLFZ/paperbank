@@ -68,6 +68,14 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--max-bytes", type=int)
     s.set_defaults(run=library.cmd_read)
 
+    s = sub.add_parser("figure", help="PNG of a page, or of one figure on it (--figure N): the drawings above its caption")
+    s.add_argument("id")
+    s.add_argument("--page", type=int, required=True)
+    s.add_argument("--figure", type=int, help="crop to Figure N on that page")
+    s.add_argument("--dpi", type=int, default=200)
+    s.add_argument("--out", help="PNG path (default <root>/shots/<id8>_p<page>[_fig<N>].png)")
+    s.set_defaults(run=library.cmd_figure)
+
     s = sub.add_parser("search", help="ranked full-text search")
     s.add_argument("text")
     s.add_argument("--in", dest="in_", choices=("pages", "meta", "claims"), default="pages")
