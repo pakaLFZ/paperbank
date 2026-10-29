@@ -24,7 +24,7 @@ EPILOG = """examples:
   paperbank read 3fa9c1 --pages 1-4
   paperbank open 3fa9c1 --page 4
   paperbank cite 3fa9c1 --as bibtex
-  paperbank analyse --pending --jobs 6
+  paperbank analyse --pending --jobs 16
   paperbank ideas list --query '{"gap": "G3"}'
   paperbank ideas novelty I03 --limit 8
   paperbank schema analysis
