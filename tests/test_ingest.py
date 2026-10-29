@@ -92,3 +92,14 @@ def test_reindex_keeps_ids_when_policy_changes(lib, drop):
     write_json(lib.policy_path, policy)
     index.refresh(lib, full=True)
     assert lib.library_ids() == [r["id"]]
+
+
+def test_parallel_preparation_files_in_inbox_order(lib, drop, monkeypatch):
+    cfg, store = open_store()
+    for n in range(6):
+        drop(f"p{n}", [ALPHA if n % 2 == 0 else "Gamma Linker Rotation Barriers\ndoi: 10.1234/gamma", str(n)])
+    with store.lock():
+        results = Ingest(store, {**cfg, "ingest_jobs": 3}).run()
+    assert [r["source"] for r in results] == [f"p{n}.pdf" for n in range(6)]
+    assert [r["action"] for r in results] == ["added", "added"] + ["duplicate-deleted"] * 4
+    assert not list(lib.inbox.iterdir())

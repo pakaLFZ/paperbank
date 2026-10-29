@@ -17,14 +17,14 @@ from .envelope import emit, refuse
 
 EPILOG = """examples:
   paperbank init --root /data/papers --mailto me@example.org
-  paperbank ingest
+  paperbank ingest --analyse
   paperbank filter --query '{"author": "Kitagawa", "year": {"gte": 2015}}' --json id,title,year
   paperbank search 'linker rotation barrier' --limit 10
   paperbank search 'Al(HCOO)3' --exact
   paperbank read 3fa9c1 --pages 1-4
   paperbank open 3fa9c1 --page 4
   paperbank cite 3fa9c1 --as bibtex
-  paperbank analyse --pending --jobs 4
+  paperbank analyse --pending --jobs 6
   paperbank ideas list --query '{"gap": "G3"}'
   paperbank ideas novelty I03 --limit 8
   paperbank schema analysis
@@ -52,8 +52,10 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--mailto", help="contact address sent to Crossref")
     s.set_defaults(run=library.cmd_init)
 
-    s = sub.add_parser("ingest", help="file every complete PDF in inbox/")
+    s = sub.add_parser("ingest", help="file every complete PDF in inbox/; --analyse then analyses every pending paper")
     s.add_argument("--dry-run", action="store_true")
+    s.add_argument("--analyse", action="store_true", help="run `analyse --pending` after filing")
+    s.add_argument("--jobs", type=int, help="analysis sessions at once with --analyse (default: pi.jobs)")
     s.set_defaults(run=library.cmd_ingest)
 
     s = sub.add_parser("show", help="record, analysis and tags of one paper")

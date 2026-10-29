@@ -27,8 +27,9 @@ The config is resolved from `$PAPERBANK_CONFIG`, then `./paperbank.json`, then
 | `mailto` | null | contact address sent to Crossref (polite pool) |
 | `engine` / `fallback_engine` | `docling` / `pymupdf` | text engines, tried in order |
 | `engine_timeout_s`, `engine_threads` | 600, 8 | per-file limit and CPU threads for the engine |
+| `ingest_jobs` | 4 | papers whose text extraction and DOI lookup run at once; filing stays one at a time |
 | `port` | 8890 | `serve` port, bound to 127.0.0.1 |
-| `pi` | `{"bin": "pi", "model": "matsci/deepseek-v4-pro", "thinking": "low", "jobs": 4, "timeout_s": 1800}` | analysis agent |
+| `pi` | `{"bin": "pi", "model": "matsci/deepseek-v4-pro", "thinking": "low", "jobs": 6, "timeout_s": 1800}` | analysis agent; `jobs` sessions at once |
 
 ## The data root
 
@@ -72,7 +73,7 @@ content negotiation, which covers Crossref and DataCite. Other identifiers fall 
 ## Commands
 
 ```
-paperbank ingest [--dry-run]
+paperbank ingest [--dry-run] [--analyse [--jobs 6]]   # --analyse: then `analyse --pending`
 paperbank filter --query '{"author": "Kitagawa", "year": {"gte": 2015}, "tags": {"all": ["mof"]}}' --json id,title,year
 paperbank search 'linker rotation barrier' [--in pages|meta|claims] [--where '<filter>'] [--limit 20]
 paperbank search 'Al(HCOO)3' --exact            # trigram substring search for formulas and codes
@@ -82,7 +83,7 @@ paperbank open <id> [--page N]                 # the PDF in your browser through
 paperbank cite <id>... | --query '<filter>'  --as bibtex|ris|csl-json|text [--style harvard1]
 paperbank refs <id>                             # references in the library, and papers citing it
 paperbank tags list | add <id> <tag> | remove <id> <tag> | promote [--apply]
-paperbank analyse <id>... | --pending | --stale | --parked  [--jobs 4]
+paperbank analyse <id>... | --pending | --stale | --parked  [--jobs 6]
 paperbank review list | resolve <id> --doi <doi> | discard <id> --confirm
 paperbank link-si <si-id> <parent-id>
 paperbank reindex [--full]

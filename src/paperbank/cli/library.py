@@ -48,7 +48,13 @@ def cmd_ingest(args) -> dict:
     counts: dict[str, int] = {}
     for r in results:
         counts[r["action"]] = counts.get(r["action"], 0) + 1
-    return {"counts": counts, "results": results}
+    if not args.analyse or args.dry_run:
+        return {"counts": counts, "results": results}
+    from ..analyse import runner
+    from .curate import analyse_papers
+
+    return {"counts": counts, "results": results,
+            "analysis": analyse_papers(cfg, store, runner.select(store, "pending"), args.jobs or cfg["pi"]["jobs"])}
 
 
 def cmd_show(args) -> dict:

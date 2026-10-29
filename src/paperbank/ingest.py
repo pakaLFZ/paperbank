@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import csl as csl_mod
@@ -99,17 +100,21 @@ class Ingest:
         self.conn = index_mod.connect(store.index_path)
 
     def run(self, dry_run: bool = False) -> list[dict]:
+        """Text extraction and DOI resolution run on `ingest_jobs` papers at once; filing stays one at a time,
+        in inbox order, so this process remains the only writer."""
         pdfs = sorted(p for p in self.store.inbox.glob("*.pdf") if not p.name.startswith("."))
         if dry_run:
             return [{"source": p.name, "action": "pending"} for p in pdfs]
         results = []
-        for pdf in pdfs:
-            try:
-                result = self.one(pdf)
-            except Exception as err:
-                result = self.failed(pdf, err)
-            self.store.log("ingest", result)
-            results.append(result)
+        with ThreadPoolExecutor(max_workers=max(1, self.cfg["ingest_jobs"])) as pool:
+            prepared = [(pdf, pool.submit(self.prepare, pdf)) for pdf in pdfs]
+            for pdf, future in prepared:
+                try:
+                    result = self.one(pdf, future.result())
+                except Exception as err:
+                    result = self.failed(pdf, err)
+                self.store.log("ingest", result)
+                results.append(result)
         self.conn.close()
         index_mod.refresh(self.store)
         return results
@@ -147,23 +152,37 @@ class Ingest:
         row = self.conn.execute("SELECT id FROM papers WHERE doi = ? AND kind = 'paper'", (doi,)).fetchone()
         return row[0] if row else None
 
-    def one(self, pdf: Path) -> dict:
+    def known(self, pid: str) -> bool:
+        return self.store.paper_dir(pid).is_dir() or self.store.review_dir(pid).is_dir()
+
+    def prepare(self, pdf: Path) -> dict:
+        """Everything about one incoming PDF that writes nothing: identity, page text and registry record."""
         data = pdf.read_bytes()
         pid = paper_id(data)
         meta = self.sidecar(pdf)
+        if self.known(pid):
+            return {"data": data, "pid": pid, "meta": meta}
+        pages, head_raw, engine, problems = extract_pages(self.cfg, pdf)
+        found = resolve(pages, head_raw, meta["source_name"], self.cfg, self.policy, forced=meta.get("doi")) \
+            if pages else None
+        return {"data": data, "pid": pid, "meta": meta, "pages": pages, "head_raw": head_raw, "engine": engine,
+                "problems": problems, "found": found}
+
+    def one(self, pdf: Path, prepared: dict) -> dict:
+        data, pid, meta = prepared["data"], prepared["pid"], prepared["meta"]
         result = {"source": meta["source_name"], "id": pid}
         if is_paper_id(pdf.stem) and pdf.stem != pid:
             result["warning"] = f"file name sha {pdf.stem[:12]} differs from content sha"
-        if self.store.paper_dir(pid).is_dir() or self.store.review_dir(pid).is_dir():
+        if self.known(pid):
             self.drop_incoming(pdf)
             return {**result, "action": "duplicate-deleted", "by": "sha256"}
-        pages, head_raw, engine, problems = extract_pages(self.cfg, pdf)
+        pages, head_raw, engine, problems, found = (prepared[k] for k in ("pages", "head_raw", "engine", "problems",
+                                                                          "found"))
         if not pages:
             self.to_review(pdf, pid, meta, [], "", {"reason": "text_extraction_failed", "problems": problems})
             return {**result, "action": "review", "reason": "text_extraction_failed"}
         is_si = has_marker(pages[0], self.policy["si_patterns"]) is not None
         is_ms = has_marker(pages[0] + "\n" + head_raw[:4000], self.policy["manuscript_patterns"]) is not None
-        found = resolve(pages, head_raw, meta["source_name"], self.cfg, self.policy, forced=meta.get("doi"))
         resolution = {"method": found["method"], "doi_candidates": found["candidates"],
                       "title_match": found["title_match"], "confirmed": found["confirmed"]}
         extra = {"engine": engine, "engine_problems": problems}

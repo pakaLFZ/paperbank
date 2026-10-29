@@ -15,7 +15,8 @@ DEFAULTS = {
     "fallback_engine": "pymupdf",
     "engine_timeout_s": 600,
     "engine_threads": 8,
-    "pi": {"bin": "pi", "model": "matsci/deepseek-v4-pro", "thinking": "low", "jobs": 4, "timeout_s": 1800},
+    "ingest_jobs": 4,
+    "pi": {"bin": "pi", "model": "matsci/deepseek-v4-pro", "thinking": "low", "jobs": 6, "timeout_s": 1800},
 }
 
 

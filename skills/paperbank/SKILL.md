@@ -42,7 +42,7 @@ number: [p. N].
 
 ## Maintain
 
-    paperbank ingest              # file new PDFs from inbox/
+    paperbank ingest --analyse    # file new PDFs from inbox/, then analyse every pending paper
     paperbank review list         # what ingest could not settle
     paperbank analyse --pending   # run the per-paper analysis on new papers
     paperbank doctor              # what is wrong and how to fix it

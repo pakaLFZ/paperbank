@@ -27,7 +27,11 @@ def cmd_analyse(args) -> dict:
                       "paperbank analyse --pending")
     if args.limit:
         papers = papers[: args.limit]
-    results = runner.analyse(store, cfg, papers, args.jobs or cfg["pi"]["jobs"])
+    return analyse_papers(cfg, store, papers, args.jobs or cfg["pi"]["jobs"])
+
+
+def analyse_papers(cfg, store, papers: list[str], jobs: int) -> dict:
+    results = runner.analyse(store, cfg, papers, jobs)
     try:
         with store.lock(wait_s=60):
             index = index_mod.refresh(store)
