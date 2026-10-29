@@ -37,6 +37,7 @@ number: [p. N].
 ## Look inside one paper
 
     paperbank show <id>        # record (registry metadata), analysis (claims, measurements with page quotes), tags
+    paperbank open <id> [--page N]   # show the user the PDF in their browser (through their VS Code window)
     paperbank refs <id>        # its references that are in the library, and library papers citing it
 
 ## Maintain

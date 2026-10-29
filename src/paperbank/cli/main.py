@@ -22,6 +22,7 @@ EPILOG = """examples:
   paperbank search 'linker rotation barrier' --limit 10
   paperbank search 'Al(HCOO)3' --exact
   paperbank read 3fa9c1 --pages 1-4
+  paperbank open 3fa9c1 --page 4
   paperbank cite 3fa9c1 --as bibtex
   paperbank analyse --pending --jobs 4
   paperbank ideas list --query '{"gap": "G3"}'
@@ -141,6 +142,12 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--port", type=int)
     s.add_argument("--ensure", action="store_true", help="start in the background unless already running")
     s.set_defaults(run=library.cmd_serve)
+
+    s = sub.add_parser("open", help="open a paper's PDF in your browser through VS Code (starts serve if needed)")
+    s.add_argument("id")
+    s.add_argument("--page", type=int, help="open at this page")
+    s.add_argument("--port", type=int)
+    s.set_defaults(run=library.cmd_open)
 
     s = sub.add_parser("schema", help="print a JSON Schema: analysis | record | envelope | query | policy | idea | gap | relation")
     s.add_argument("name")

@@ -1,4 +1,4 @@
-"""Verbs that build and maintain the library: init, ingest, show, read, reindex, backup, doctor, serve."""
+"""Verbs that build and maintain the library: init, ingest, show, read, reindex, backup, doctor, serve, open."""
 
 from __future__ import annotations
 
@@ -6,7 +6,10 @@ import importlib.util
 import json
 import os
 import shutil
+import socket
 import sqlite3
+import time
+import urllib.request
 from pathlib import Path
 
 from .. import config as config_mod
@@ -14,9 +17,11 @@ from .. import index as index_mod
 from .. import pages as pages_mod
 from .. import pdftext, resolver
 from .. import serve as serve_mod
+from .. import vscode
 from ..backup import backup
 from ..identity import resolve_prefix
 from ..ingest import Ingest
+from ..refusal import Refusal
 from ..store import Store, append_jsonl, now, read_json
 
 
@@ -89,6 +94,61 @@ def cmd_serve(args) -> dict:
         return serve_mod.ensure(store, port)
     serve_mod.serve_forever(store, port)
     return {}
+
+
+FIRST_LOAD_MS, SECOND_LOAD_MS = 6000, 4000
+
+
+def ask_server(port: int, path: str, body: dict, timeout: float = 40) -> dict | None:
+    request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", json.dumps(body).encode(),
+                                     {"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as answer:
+            return json.load(answer)
+    except Exception:
+        return None
+
+
+def cmd_open(args) -> dict:
+    """Open a paper's PDF in the user's browser through VS Code, and check that it loaded (folio's `folio open`).
+
+    serve starts if it is not running. Each open goes to a fresh loopback port the server opens for it, because a
+    forward VS Code already holds for a port is often dead and accepts while relaying nothing; the browser's page
+    load on that port is waited for, then on a second fresh port, and otherwise the ssh -L line is given."""
+    cfg, store = open_store()
+    if any(p.startswith(args.id) for p in store.review_ids()) and not any(p.startswith(args.id) for p in store.library_ids()):
+        raise Refusal("not_in_library", f"{args.id} in the library (it is in review/, which serve does not show)",
+                      "paperbank review list")
+    paper = resolve_prefix(args.id, store.library_ids())
+    port = args.port or cfg["port"]
+    served = serve_mod.ensure(store, port)
+    for _ in range(40):
+        if serve_mod.port_answers(port) == "paperbank":
+            break
+        time.sleep(0.25)
+    else:
+        raise Refusal("serve_not_answering", f"paperbank serve answering on port {port}",
+                      f"paperbank serve --port {port}  (and read {store.root / 'log' / 'serve.log'})")
+    path = f"/pdf/{paper}" + (f"#page={args.page}" if args.page else "")
+    held = f"http://127.0.0.1:{port}{path}"
+    tried = []
+    for wait_ms in (FIRST_LOAD_MS, SECOND_LOAD_MS):
+        fresh = ask_server(port, "/api/open-port", {})
+        if fresh is None:
+            raise Refusal("serve_too_old", f"a paperbank serve on port {port} that can open fresh ports",
+                          f"stop the running serve (pid in `ps`, port {port}) and rerun paperbank open")
+        url = f"http://127.0.0.1:{fresh['port']}{path}"
+        window = vscode.open_in_editor(url)
+        if window is None:
+            raise Refusal("no_vscode_window", "a VS Code window connected to this machine that accepts the open",
+                          f"open {held} in a browser on this machine, or connect VS Code (Remote-SSH) and rerun")
+        tried.append(fresh["port"])
+        loaded = ask_server(port, "/api/open-port/wait", {"port": fresh["port"], "after": fresh["loads"], "ms": wait_ms})
+        if loaded and loaded.get("loaded"):
+            return {"id": paper, "serve": served["state"], "url": url, "loaded": True, "socket": window,
+                    "ports_tried": tried}
+    raise Refusal("not_loaded", f"a browser load on ports {', '.join(map(str, tried))} (VS Code accepted, nothing loaded)",
+                  f"ssh -L {port}:127.0.0.1:{port} {socket.gethostname()}  then open http://localhost:{port}{path}")
 
 
 def cmd_doctor(args) -> dict:

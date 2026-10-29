@@ -78,6 +78,7 @@ paperbank search 'linker rotation barrier' [--in pages|meta|claims] [--where '<f
 paperbank search 'Al(HCOO)3' --exact            # trigram substring search for formulas and codes
 paperbank read <id> --pages 1-5                 # ≤ 40 KB per call; follow "next" until null
 paperbank show <id>
+paperbank open <id> [--page N]                 # the PDF in your browser through VS Code, load checked
 paperbank cite <id>... | --query '<filter>'  --as bibtex|ris|csl-json|text [--style harvard1]
 paperbank refs <id>                             # references in the library, and papers citing it
 paperbank tags list | add <id> <tag> | remove <id> <tag> | promote [--apply]
@@ -102,6 +103,24 @@ Output:
 ```
 
 A refusal exits with status 2. Every refusal names what was missing and the command that supplies it.
+
+## Opening a paper from a remote machine
+
+`paperbank open <id> [--page N]` opens the PDF in your browser when paperbank runs on a machine you reach through VS
+Code (Remote-SSH or a tunnel), from any shell on it, and checks that the page loaded. It is folio's `folio open`
+mechanism:
+
+- `serve` starts in the background if it is not running.
+- The server opens a fresh loopback port for this open (`POST /api/open-port`), because a forward VS Code already
+  holds for a port is often dead: it accepts and relays nothing.
+- paperbank asks VS Code through its command-line socket (`POST /` with `{"type": "openExternal", "uris": [URL]}`;
+  only `200 OK` counts), which forwards the port and opens the page on your machine. The socket in
+  `VSCODE_IPC_HOOK_CLI` is asked first, then every `vscode-ipc-*.sock` in its folder and in `$XDG_RUNTIME_DIR`,
+  newest first; dead sockets are passed over and the first answer decides. Each answer is waited for at most 5 s.
+- The browser's page load on that port is waited for (6 s), then on a second fresh port (4 s).
+
+Answers: `"loaded": true` with the URL; `no_vscode_window` (no VS Code accepted: open the printed address yourself);
+`not_loaded` (VS Code accepted but no browser loaded the page: the refusal gives the `ssh -L` line).
 
 ## Analysis
 

@@ -6,6 +6,12 @@
   GET /api/show/<id>                  record + analysis
   GET /pdf/<id>                       the PDF
   GET /                               a small search page
+  POST /api/open-port                 {"port", "loads"}: a new loopback port no VS Code forward has seen, same app
+  POST /api/open-port/wait            {"port", "after", "ms"} -> {"loaded"}: a browser page load beyond `after`
+
+Page loads are counted per port (a GET with Sec-Fetch-Dest document or iframe, or without that header one that
+accepts text/html), so `paperbank open` can tell a page that loaded from a forward that relays nothing (folio
+spec/live/vscode-open.md).
 """
 
 from __future__ import annotations
@@ -15,6 +21,7 @@ import json
 import socket
 import subprocess
 import sys
+import threading
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -45,7 +52,33 @@ def port_answers(port: int) -> str | None:
         return "other"
 
 
-def make_handler(store: Store):
+class Loads:
+    """Browser page loads per port, shared by every port the process listens on."""
+
+    def __init__(self) -> None:
+        self.counts: dict[int, int] = {}
+        self.changed = threading.Condition()
+
+    def add(self, port: int) -> None:
+        with self.changed:
+            self.counts[port] = self.counts.get(port, 0) + 1
+            self.changed.notify_all()
+
+    def wait(self, port: int, after: int, seconds: float) -> bool:
+        with self.changed:
+            return self.changed.wait_for(lambda: self.counts.get(port, 0) > after, timeout=seconds)
+
+
+def page_load(handler: BaseHTTPRequestHandler) -> bool:
+    dest = handler.headers.get("Sec-Fetch-Dest")
+    if dest:
+        return dest in ("document", "iframe")
+    return "text/html" in (handler.headers.get("Accept") or "")
+
+
+def make_handler(store: Store, loads: Loads | None = None):
+    loads = loads or Loads()
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args) -> None:
             return
@@ -60,7 +93,22 @@ def make_handler(store: Store):
         def json(self, data: object, code: int = 200) -> None:
             self.send(code, json.dumps(data, ensure_ascii=False).encode(), "application/json")
 
+        def do_POST(self) -> None:
+            url = urlparse(self.path)
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            if url.path == "/api/open-port":
+                server = ThreadingHTTPServer(("127.0.0.1", 0), type(self))
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+                port = server.server_address[1]
+                return self.json({"port": port, "loads": loads.counts.get(port, 0)})
+            if url.path == "/api/open-port/wait":
+                ms = min(float(body.get("ms", 0)), 30000.0)
+                return self.json({"loaded": loads.wait(int(body["port"]), int(body.get("after", 0)), ms / 1000)})
+            self.json({"ok": False, "error": {"code": "not_found", "missing": "a known path", "fix": "GET /"}}, 404)
+
         def do_GET(self) -> None:
+            if page_load(self):
+                loads.add(self.server.server_address[1])
             url = urlparse(self.path)
             args = {k: v[0] for k, v in parse_qs(url.query).items()}
             try:
