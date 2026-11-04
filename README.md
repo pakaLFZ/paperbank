@@ -64,6 +64,7 @@ sidecar forces that DOI, without the title check.
 | publisher version of a manuscript already present | added, manuscript deleted |
 | page 1 says Supporting Information | added as `supporting-information`, linked to its parent by DOI |
 | no DOI, unconfirmed DOI, or text extraction failed | `review/`, never deleted |
+| a long document (see below) under a confirmed DOI that is not its own | `review/` (`page_count_mismatch` or `doi_only_on_citation_page`) |
 
 The citation record (`record.json` → `csl`) comes only from the DOI registry, through doi.org
 content negotiation, which covers Crossref and DataCite. Other identifiers fall back as follows:
@@ -75,6 +76,39 @@ content" or "Recent citations". Ingest reads pages 1–2 cut at that heading (`r
 policy), so neither a DOI nor a title from that box can resolve or confirm a paper; DOIs right after the cover
 page's own "To cite this article:" line (`cite_line_patterns`) are tried first.
 
+A software manual, thesis or report prints the DOI and title of the paper it asks readers to cite, so the registry
+confirms that paper's record for it. A PDF of at least `long_document_pages` pages (policy, default 100) goes to
+`review/` instead of being filed when either holds:
+- it has more than `registry_pages_ratio_max` (default 3) times the pages of the registry record (`page` range or
+  `number-of-pages`): `page_count_mismatch`;
+- every page that carries the record's DOI also says how to cite it (`cite_page_patterns`, e.g. "how to cite",
+  "must be cited"): `doi_only_on_citation_page`.
+
+This check runs before the duplicate check, so such a PDF never replaces or is deleted as a copy of the paper it
+cites. A DOI given with `review resolve --doi` skips it.
+
+### Documents without a DOI
+
+Ingest never files a PDF without a confirmed DOI. A document with no DOI of its own is filed from `review/` by
+stating its metadata; it is filed at once, with its page text, index entry and by-name link:
+
+```
+paperbank review resolve <id> --no-doi --title "Multiwfn Manual" --author "Tian Lu" --year 2026 \
+    --kind manual --version 2026.11.3 --url http://sobereva.com/multiwfn/
+```
+
+| flag | CSL-JSON |
+|---|---|
+| `--title` (required) | `title` |
+| `--author` (required, repeat in order) | `author`: `"Given Family"` or `"Family, Given"`; one word is a family name |
+| `--year` (required) | `issued` |
+| `--kind manual\|thesis\|report\|book` | `type`: `document` with `genre` `Manual` (CSL has no manual type; BibTeX `@manual`), `thesis`, `report`, `book`; omitted: `document` |
+| `--version` | `version` (a book's `edition`) |
+| `--url`, `--publisher` | `URL`, `publisher` (a thesis's university) |
+
+The record carries no `DOI`, its `resolution.method` is `stated-no-doi` and `resolution.review_reason` keeps the
+review reason (for a reopened paper, the DOI it was filed under). Its id stays the sha256 of the PDF.
+
 A paper filed under the wrong DOI is corrected in three steps; its id stays the sha256 of the PDF:
 
 ```
@@ -82,6 +116,9 @@ paperbank review reopen <library id>                 # back to review/: record, 
 paperbank review resolve <id> --doi <correct doi>    # requeue with the right DOI
 paperbank ingest --analyse                           # refile, and redo the analysis made under the wrong title
 ```
+
+When the document has no DOI of its own, the second step is `review resolve <id> --no-doi ...` (above) and no
+ingest is needed.
 
 ## Commands
 
@@ -98,6 +135,8 @@ paperbank refs <id>                             # references in the library, and
 paperbank tags list | add <id> <tag> | remove <id> <tag> | promote [--apply]
 paperbank analyse <id>... | --pending | --stale | --parked  [--jobs 16]
 paperbank review list | resolve <id> --doi <doi> | discard <id> --confirm | reopen <library id>
+paperbank review resolve <id> --no-doi --title T --author A [--author B] --year Y [--kind manual|thesis|report|book]
+                         [--version V] [--url U] [--publisher P]   # file a document that has no DOI
 paperbank link-si <si-id> <parent-id>
 paperbank reindex [--full]
 paperbank backup --to <dir>

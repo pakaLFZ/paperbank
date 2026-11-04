@@ -69,8 +69,11 @@ RECORD = {
         "manuscript": {"type": "boolean"},
         "file": {"type": "object", "required": ["sha256", "bytes", "pages", "source_name"]},
         "csl": {"type": "object", "required": ["id", "type", "title", "citation-key"],
-                "description": "CSL-JSON from the DOI registry; never written by a model"},
-        "resolution": {"type": "object", "required": ["method", "confirmed"]},
+                "description": "CSL-JSON from the DOI registry, or, for a document without a DOI, stated by a person "
+                               "with `review resolve --no-doi`; never written by a model"},
+        "resolution": {"type": "object", "required": ["method", "confirmed"],
+                       "description": "method: doi-page | doi-filename | title-query | arxiv | manual (a DOI given to "
+                                      "`review resolve --doi`) | stated-no-doi"},
         "text": {"type": "object", "required": ["engine"]},
         "by_name": {"type": "string"},
     },

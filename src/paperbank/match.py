@@ -1,4 +1,4 @@
-"""Decisions on page-one text: title confirmation, Supporting Information, manuscripts, duplicates."""
+"""Decisions on page text: title confirmation, Supporting Information, manuscripts, duplicates, long documents."""
 
 from __future__ import annotations
 
@@ -52,3 +52,39 @@ def duplicate_action(
     if action == "delete":
         return {"action": "delete-incoming", "reason": "confirmed-doi-duplicate"}
     return {"action": "review", "reason": "doi-duplicate-policy-review"}
+
+
+def registry_pages(item: dict) -> int | None:
+    """Page count of a registry record: its `number-of-pages`, or the length of a `page` range like 580-592."""
+    stated = str(item.get("number-of-pages") or "").strip()
+    if stated.isdigit():
+        return int(stated)
+    span = re.fullmatch(r"\s*(\d+)\s*[-‐–—]\s*(\d+)\s*", str(item.get("page") or ""))
+    if span and int(span.group(2)) >= int(span.group(1)):
+        return int(span.group(2)) - int(span.group(1)) + 1
+    return None
+
+
+def long_document_doubt(pages: list[str], item: dict, policy: dict) -> dict | None:
+    """Why a PDF of at least `long_document_pages` pages should not be filed under this registry record, or None.
+
+    A software manual or a thesis prints the DOI and title of the paper it asks readers to cite. Such a PDF is far longer than that paper's registry record (`registry_pages_ratio_max`), or carries the record's DOI only on pages that tell the reader how to cite (`cite_page_patterns`)."""
+    if len(pages) < policy["long_document_pages"]:
+        return None
+    expected = registry_pages(item)
+    if expected and len(pages) > expected * policy["registry_pages_ratio_max"]:
+        return {"reason": "page_count_mismatch", "pdf_pages": len(pages), "registry_pages": expected}
+    doi = normalise(item.get("DOI") or "")
+    if not doi:
+        return None
+    doi_pages = []
+    for number, text in enumerate(pages, start=1):
+        if doi in normalise(text):
+            doi_pages.append(number)
+    if not doi_pages:
+        return None
+    for number in doi_pages:
+        page = normalise(pages[number - 1])
+        if not any(re.search(pattern, page) for pattern in policy["cite_page_patterns"]):
+            return None
+    return {"reason": "doi_only_on_citation_page", "pdf_pages": len(pages), "doi_pages": doi_pages}

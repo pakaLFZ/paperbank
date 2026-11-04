@@ -25,6 +25,12 @@ DEFAULT_POLICY = {
         r"^\W*(you may also like|you might also like|related content|related articles|recent citations|people also read|more like this|similar articles)\W*$",
     ],
     "cite_line_patterns": [r"to cite this (article|paper)\W"],
+    "long_document_pages": 100,
+    "registry_pages_ratio_max": 3,
+    "cite_page_patterns": [
+        r"how to cite", r"please cite", r"must be cited", r"should be cited", r"cite (it|this|them) as",
+        r"citing (this|the) (software|program|manual|document)",
+    ],
     "si_doi_suffixes": [r"\.s\d{3}$", r"/suppl(?:_file)?/.*$", r"\.sup-?\d+$"],
     "manuscript_patterns": [
         r"accepted manuscript",
