@@ -28,3 +28,6 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 paperbank = ["analyse/prompt.md"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

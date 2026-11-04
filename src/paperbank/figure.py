@@ -70,7 +70,14 @@ def figure_clip(page, number: int):
             cap_rect |= r
             prev = r
         region |= cap_rect
-        return (region + (-MARGIN, -MARGIN, MARGIN, MARGIN)) & page.rect
+        floor = 0.0
+        for t, _ in lines:
+            if t.y1 <= region.y0 and t.x1 > region.x0 - 5 and t.x0 < region.x1 + 5:
+                floor = max(floor, t.y1)
+        clip = (region + (-MARGIN, -MARGIN, MARGIN, MARGIN)) & page.rect
+        if clip.y0 < floor:
+            clip = pymupdf.Rect(clip.x0, floor, clip.x1, clip.y1)
+        return clip
     return None
 
 
