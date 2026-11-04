@@ -18,8 +18,9 @@ from . import doi as doi_mod
 from . import index as index_mod
 from . import pdftext, resolver
 from .identity import is_paper_id, paper_id
-from .match import duplicate_action, has_marker, title_match, without_related_blocks
-from .pages import tag
+from .match import duplicate_action, has_marker, long_document_doubt, title_match, without_related_blocks
+from .pages import tag, untag
+from .refusal import Refusal
 from .store import Store, now, read_json, write_json
 
 MAX_DOI_TRIES = 6
@@ -210,6 +211,10 @@ class Ingest:
             self.add(pdf, record, pages, found["raw"])
             return {**result, "action": "added", "kind": "supporting-information", "parent": parent,
                     "parent_doi": doi}
+        doubt = None if found["method"] == "manual" else long_document_doubt(pages, item, self.policy)
+        if doubt:
+            self.to_review(pdf, pid, meta, pages, engine, {**doubt, "doi": doi, **resolution}, found)
+            return {**result, "action": "review", "reason": doubt["reason"]}
         owner = self.doi_owner(doi) if doi else None
         record = self.record(pid, data, meta, pages, extra, resolution, csl_mod.stored(item, pid),
                              kind="paper", parent=None, parent_doi=None, manuscript=is_ms)
@@ -253,7 +258,9 @@ class Ingest:
         record["by_name"] = csl_mod.by_name(item, pid)
         return record
 
-    def add(self, pdf: Path, record: dict, pages: list[str], raw: bytes | None) -> None:
+    def add(self, pdf: Path, record: dict, pages: list[str], raw: bytes | None, carried: tuple[Path, ...] = (),
+            event: str = "added") -> None:
+        """File one PDF; `carried` files (a review folder's events.jsonl and tags.json) are kept in the new folder."""
         pid = record["id"]
         stage = self.store.staging(pid)
         if raw:
@@ -262,11 +269,14 @@ class Ingest:
         (stage / "pages.txt").write_text(tag(pages))
         write_json(stage / "record.json", record)
         write_json(stage / "tags.json", [])
+        for path in carried:
+            if path.is_file():
+                shutil.copy2(path, stage / path.name)
         shutil.copy2(pdf, stage / "paper.pdf")
         if paper_id((stage / "paper.pdf").read_bytes()) != pid:
             shutil.rmtree(stage)
             raise RuntimeError("copied PDF does not match its sha256")
-        self.store.event(stage, "added", source=record["file"]["source_name"])
+        self.store.event(stage, event, source=record["file"]["source_name"])
         self.store.commit_folder(stage, self.store.paper_dir(pid))
         self.drop_incoming(pdf)
         self.store.link_by_name(record["by_name"], pid)
@@ -313,3 +323,38 @@ class Ingest:
         self.store.event(folder, "review", **{k: v for k, v in reason.items() if isinstance(v, (str, int, float))})
         if paper_id((folder / "paper.pdf").read_bytes()) == pid:
             self.drop_incoming(pdf)
+
+
+def file_without_doi(store: Store, cfg: dict, paper: str, item: dict) -> dict:
+    """File a review/ item under citation metadata a person states (`review resolve --no-doi`), for a document with no DOI of its own. Its id stays the sha256 of the PDF; its page text is the review folder's, or is extracted now. The caller holds the store's write lock."""
+    folder = store.review_dir(paper)
+    pdf = folder / "paper.pdf"
+    data = pdf.read_bytes()
+    if paper_id(data) != paper:
+        raise Refusal("pdf_changed", f"review/{paper}/paper.pdf whose sha256 is its folder name",
+                      f"paperbank review discard {paper[:12]} --confirm  # then add the PDF to inbox/ again")
+    old = read_json(folder / "record.json") or {}
+    engine = (old.get("text") or {}).get("engine") or ""
+    problems: list[str] = []
+    if (folder / "pages.txt").is_file():
+        pages = untag((folder / "pages.txt").read_text())
+    else:
+        pages, _, engine, problems = extract_pages(cfg, pdf)
+    if not pages:
+        raise Refusal("no_text", f"page text for {paper[:12]} (extraction failed: {'; '.join(problems)})",
+                      "paperbank doctor  # check the text engines, then rerun this resolve")
+    meta = {}
+    for key, value in (old.get("file") or {}).items():
+        if key not in ("sha256", "bytes", "pages"):
+            meta[key] = value
+    resolution = {"method": "stated-no-doi", "confirmed": True, "stated_at": now(),
+                  "review_reason": read_json(folder / "reason.json")}
+    ingest = Ingest(store, cfg)
+    record = ingest.record(paper, data, meta, pages, {"engine": engine, "engine_problems": problems}, resolution,
+                           item, kind="paper", parent=None, parent_doi=None, manuscript=False)
+    ingest.add(pdf, record, pages, None, carried=(folder / "events.jsonl", folder / "tags.json"),
+               event="filed-without-doi")
+    ingest.conn.close()
+    store.log("ingest", {"action": "filed-without-doi", "id": paper, "title": item.get("title")})
+    shutil.rmtree(folder)
+    return {"id": paper, "action": "added", "doi": None, "title": item.get("title"), "by_name": record["by_name"]}

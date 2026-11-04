@@ -46,5 +46,10 @@ number: [p. N].
     paperbank review list         # what ingest could not settle
     paperbank review reopen <id>  # a library paper filed under the wrong DOI goes back to review/; then
     paperbank review resolve <id> --doi <correct doi> && paperbank ingest --analyse   # refiled, same id
+    paperbank review resolve <id> --no-doi --title "Multiwfn Manual" --author "Tian Lu" --year 2026 --kind manual --version 2026.11.3 --url http://sobereva.com/multiwfn/
+                                  # a manual, thesis, report or book with no DOI of its own: filed now, under that title
+
+Ingest never files without a confirmed DOI. A PDF of 100+ pages whose DOI belongs to a much shorter paper, or appears only
+on a "how to cite" page, goes to review/ (reason `page_count_mismatch` or `doi_only_on_citation_page`): file it with `--no-doi`.
     paperbank analyse --pending   # run the per-paper analysis on new papers
     paperbank doctor              # what is wrong and how to fix it

@@ -125,11 +125,21 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--limit", type=int, default=10)
     s.set_defaults(run=ideas.cmd_ideas)
 
-    s = sub.add_parser("review", help="list | resolve <id> --doi X | discard <id> --confirm | reopen <library id>: move a paper filed under a wrong DOI back to review/, then resolve it")
+    s = sub.add_parser("review", help="list | resolve <id> --doi X | resolve <id> --no-doi --title T --author A --year Y | discard <id> --confirm | reopen <library id>: move a paper filed under a wrong DOI back to review/, then resolve it")
     s.add_argument("action", choices=("list", "resolve", "discard", "reopen"))
     s.add_argument("id", nargs="?", help="a review id (resolve, discard) or a library id (reopen)")
-    s.add_argument("--doi")
+    s.add_argument("--doi", help="requeue under this DOI; the next ingest files it")
     s.add_argument("--confirm", action="store_true")
+    s.add_argument("--no-doi", action="store_true",
+                   help="file it now, without a DOI, under the metadata below (a manual, thesis, report or book)")
+    s.add_argument("--title", help="with --no-doi: the document's own title")
+    s.add_argument("--author", action="append", help="with --no-doi: 'Given Family' or 'Family, Given'; repeat in order")
+    s.add_argument("--year", type=int, help="with --no-doi: year issued")
+    s.add_argument("--kind", choices=("manual", "thesis", "report", "book"),
+                   help="with --no-doi: CSL type document (genre Manual), thesis, report or book; omitted: document")
+    s.add_argument("--version", help="with --no-doi: version (a book's edition)")
+    s.add_argument("--url", help="with --no-doi: where the document is published")
+    s.add_argument("--publisher", help="with --no-doi: publisher, or a thesis's university")
     s.set_defaults(run=curate.cmd_review)
 
     s = sub.add_parser("link-si", help="mark a library item as Supporting Information of a parent")

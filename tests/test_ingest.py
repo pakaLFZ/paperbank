@@ -125,13 +125,49 @@ def test_reopen_then_resolve_refiles_under_the_same_id(lib, drop):
     from types import SimpleNamespace as Args
     drop("one", [ALPHA, "Gamma Linker Rotation Barriers"])
     [r] = ingest()
-    reopened = curate.cmd_review(Args(action="reopen", id=r["id"][:10], doi=None, confirm=False))
+    reopened = curate.cmd_review(Args(action="reopen", id=r["id"][:10], doi=None, confirm=False, no_doi=False))
     assert reopened["previous_doi"] == "10.1234/alpha" and not lib.paper_dir(r["id"]).exists()
     assert read_json(lib.review_dir(r["id"]) / "reason.json")["reason"] == "reopened"
     assert not list((lib.root / "by-name").iterdir())
     assert index.connect(lib.index_path).execute("SELECT count(*) FROM papers").fetchone()[0] == 0
-    curate.cmd_review(Args(action="resolve", id=r["id"][:10], doi="10.1234/gamma", confirm=False))
+    curate.cmd_review(Args(action="resolve", id=r["id"][:10], doi="10.1234/gamma", confirm=False, no_doi=False))
     [again] = ingest()
     assert again["id"] == r["id"] and again["doi"] == "10.1234/gamma"
     assert read_json(lib.paper_dir(r["id"]) / "record.json")["csl"]["title"] == "Gamma Linker Rotation Barriers"
     assert [p.name.split("_")[0] for p in (lib.root / "by-name").iterdir()] == ["Gamma"]
+
+
+def long_documents_from(lib, pages_min):
+    from paperbank.store import write_json
+    policy = lib.policy()
+    policy["long_document_pages"] = pages_min
+    write_json(lib.policy_path, policy)
+
+
+def test_long_document_under_a_short_registry_record_goes_to_review(lib, drop, monkeypatch):
+    from conftest import REGISTRY
+    monkeypatch.setitem(REGISTRY, "10.1234/alpha", {**REGISTRY["10.1234/alpha"], "page": "100-101"})
+    long_documents_from(lib, 4)
+    drop("manual", [ALPHA, "chapter 1", "chapter 2", "chapter 3", "chapter 4", "chapter 5", "chapter 6"])
+    [r] = ingest()
+    assert r["action"] == "review" and r["reason"] == "page_count_mismatch"
+    reason = read_json(lib.review_dir(r["id"]) / "reason.json")
+    assert reason["pdf_pages"] == 7 and reason["registry_pages"] == 2 and reason["doi"] == "10.1234/alpha"
+    drop("paper", [ALPHA, "results", "methods", "references"])
+    [short] = ingest()
+    assert short["action"] == "added"
+
+
+def test_long_document_citing_a_paper_goes_to_review_and_nothing_is_deleted(lib, drop):
+    long_documents_from(lib, 4)
+    drop("paper", [ALPHA, "results"])
+    [paper] = ingest()
+    cover = "Alpha Framework Breathing Under Pressure\nSoftware Manual, version 3"
+    drop("manual", [cover, "How to cite: A. Alpha, J. A (2020), doi: 10.1234/alpha", "chapter 1", "chapter 2"])
+    [r] = ingest()
+    assert r["action"] == "review" and r["reason"] == "doi_only_on_citation_page"
+    assert read_json(lib.review_dir(r["id"]) / "reason.json")["doi_pages"] == [2]
+    assert lib.library_ids() == [paper["id"]]
+    drop("book", [cover + "\ndoi: 10.1234/alpha", "How to cite: doi: 10.1234/alpha", "chapter 1", "chapter 2"])
+    [book] = ingest()
+    assert book["action"] == "duplicate-deleted"

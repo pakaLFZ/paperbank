@@ -1,4 +1,4 @@
-"""Registry CSL-JSON to the stored record's CSL, the citation key and the by-name file name."""
+"""Registry CSL-JSON (or the CSL a person states for a document without a DOI) to the stored record's CSL, the citation key and the by-name file name."""
 
 from __future__ import annotations
 
@@ -12,6 +12,8 @@ SHORT_TITLE_WORDS = 6
 CROSSREF_TO_CSL_TYPE = {"journal-article": "article-journal", "proceedings-article": "paper-conference",
                         "book-chapter": "chapter", "posted-content": "article", "dissertation": "thesis",
                         "monograph": "book", "edited-book": "book", "reference-entry": "entry"}
+STATED_KIND_TO_CSL_TYPE = {"manual": "document", "thesis": "thesis", "report": "report", "book": "book",
+                           None: "document"}
 
 
 def ascii_fold(text: str) -> str:
@@ -47,6 +49,37 @@ def stored(raw: dict, paper: str) -> dict:
     return item
 
 
+def person(name: str) -> dict:
+    """'Tian Lu' or 'Lu, Tian' to {"family": "Lu", "given": "Tian"}; a single word is a family name."""
+    if "," in name:
+        family, given = name.split(",", 1)
+    else:
+        given, _, family = name.strip().rpartition(" ")
+    out = {"family": family.strip()}
+    if given.strip():
+        out["given"] = given.strip()
+    return out
+
+
+def stated(paper: str, *, title: str, authors: list[str], issued: int, kind: str | None, url: str | None = None,
+           version: str | None = None, publisher: str | None = None) -> dict:
+    """CSL-JSON for a document without a DOI, from metadata a person states. A manual is CSL type `document` with genre `Manual` (CSL has no manual type); a book's version is its `edition`."""
+    item = {"type": STATED_KIND_TO_CSL_TYPE[kind], "title": title, "issued": {"date-parts": [[issued]]}, "author": []}
+    for name in authors:
+        item["author"].append(person(name))
+    if kind == "manual":
+        item["genre"] = "Manual"
+    if version:
+        item["edition" if kind == "book" else "version"] = version
+    if url:
+        item["URL"] = url
+    if publisher:
+        item["publisher"] = publisher
+    item["id"] = paper
+    item["citation-key"] = citation_key(item)
+    return item
+
+
 def year(item: dict) -> int | None:
     for key in ("issued", "published-print", "published-online", "published"):
         parts = (item.get(key) or {}).get("date-parts") or []
@@ -76,7 +109,8 @@ def citation_key(item: dict) -> str:
 
 
 def journal_abbrev(item: dict) -> str:
-    name = item.get("container-title-short") or item.get("container-title") or item.get("publisher") or "NoVenue"
+    name = (item.get("container-title-short") or item.get("container-title") or item.get("publisher")
+            or item.get("genre") or "NoVenue")
     return re.sub(r"[^A-Za-z0-9]", "", ascii_fold(name))[:30] or "NoVenue"
 
 

@@ -38,11 +38,13 @@ def to_bibtex(item: dict) -> str:
         ("number", item.get("issue")),
         ("pages", (item.get("page") or "").replace("-", "--") or None),
         ("publisher", item.get("publisher")),
+        ("edition", item.get("edition")),
+        ("version", item.get("version")),
         ("doi", item.get("DOI")),
         ("url", item.get("URL")),
     ]
     body = ",\n".join(f"  {k} = {braces(str(v))}" for k, v in fields if v)
-    kind = BIBTEX_TYPE.get(item.get("type", ""), "misc")
+    kind = "manual" if item.get("genre") == "Manual" else BIBTEX_TYPE.get(item.get("type", ""), "misc")
     return f"@{kind}{{{item.get('citation-key', item.get('id', 'unknown'))},\n{body}\n}}\n"
 
 

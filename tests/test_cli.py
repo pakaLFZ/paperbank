@@ -85,6 +85,52 @@ def test_every_verb_exits_with_stdin_closed(filled):
         jsonschema.validate(json.loads(done.stdout), ENVELOPE)
 
 
+def test_review_resolve_without_doi_files_a_manual(lib, drop):
+    drop("manual", ["Wavefunction Analyzer\nSoftware Manual\nTian Lu", "Independent gradient model (IGM) analysis"])
+    code, body = run("ingest")
+    [item] = body["data"]["results"]
+    assert item["reason"] == "no_doi_found"
+    short = item["id"][:10]
+    code, body = run("review", "resolve", short, "--no-doi", "--author", "Tian Lu")
+    assert code == 2 and body["error"]["code"] == "missing_args" and "--title" in body["error"]["missing"]
+    assert "--no-doi" in body["error"]["fix"]
+    code, body = run("review", "resolve", short, "--no-doi", "--doi", "10.1234/alpha")
+    assert code == 2 and body["error"]["code"] == "conflicting_args"
+    code, body = run("review", "resolve", short, "--no-doi", "--title", "Multiwfn Manual", "--author", "Tian Lu",
+                     "--year", "2026", "--kind", "manual", "--version", "2026.11.3", "--url", "http://sobereva.com/multiwfn/")
+    assert code == 0 and body["data"]["by_name"] == f"Lu_2026_Manual_Multiwfn-Manual_{item['id'][:8]}.pdf"
+    assert not lib.review_dir(item["id"]).exists() and (lib.root / "by-name" / body["data"]["by_name"]).exists()
+    code, body = run("show", short)
+    csl = body["data"]["record"]["csl"]
+    assert body["data"]["location"] == "library" and body["data"]["record"]["resolution"]["method"] == "stated-no-doi"
+    assert csl["type"] == "document" and csl["genre"] == "Manual" and csl["version"] == "2026.11.3"
+    assert csl["author"] == [{"family": "Lu", "given": "Tian"}] and "DOI" not in csl and csl["id"] == item["id"]
+    code, body = run("search", "IGM analysis")
+    assert body["data"]["hits"][0]["id"] == item["id"] and body["data"]["hits"][0]["page"] == 2
+    code, body = run("filter", "--query", '{"doi": null, "type": "document"}', "--json", "id")
+    assert body["data"]["papers"] == [{"id": item["id"]}]
+    code, body = run("cite", short, "--as", "bibtex")
+    assert body["data"]["text"].startswith("@manual{Lu2026Multiwfn,") and "version = {2026.11.3}" in body["data"]["text"]
+
+
+def test_reopened_paper_refiled_without_doi_keeps_its_history(filled):
+    code, body = run("filter", "--query", '{"doi": "10.1234/alpha"}', "--json", "id")
+    alpha = body["data"]["papers"][0]["id"]
+    code, body = run("review", "reopen", alpha[:10])
+    assert "--no-doi" in body["data"]["next_without_doi"]
+    code, body = run("review", "resolve", alpha[:10], "--no-doi", "--title", "Alpha Thesis", "--author", "Alpha, A.",
+                     "--year", "2021", "--kind", "thesis", "--publisher", "University A")
+    folder = filled.paper_dir(alpha)
+    assert code == 0 and not (folder / "crossref.json").exists()
+    actions = [json.loads(line)["action"] for line in (folder / "events.jsonl").read_text().splitlines()]
+    assert actions == ["added", "reopened", "filed-without-doi"]
+    code, body = run("filter", "--query", '{"doi": "10.1234/alpha"}')
+    assert body["data"]["count"] == 0
+    code, body = run("show", alpha[:10])
+    assert body["data"]["record"]["csl"]["type"] == "thesis"
+    assert body["data"]["record"]["resolution"]["review_reason"]["previous_doi"] == "10.1234/alpha"
+
+
 def test_source_files_stay_under_500_lines():
     src = Path(__file__).resolve().parents[1]
     banned = {"utils.py", "helpers.py", "misc.py", "common.py", "core.py"}

@@ -6,10 +6,12 @@ import json
 import os
 import shutil
 
+from .. import csl as csl_mod
 from .. import index as index_mod
 from ..analyse import runner
 from ..doi import normalise as normalise_doi
 from ..identity import resolve_prefix
+from ..ingest import file_without_doi
 from ..refusal import Refusal
 from ..schemas import ALL
 from ..store import now, read_json, write_json
@@ -42,8 +44,29 @@ def analyse_papers(cfg, store, papers: list[str], jobs: int) -> dict:
             "results": results}
 
 
+NO_DOI_FIX = 'paperbank review resolve {} --no-doi --title "<title>" --author "<Given Family>" --year <YYYY> --kind manual'
+
+
+def resolve_without_doi(cfg, store, paper: str, args) -> dict:
+    """File a review item that has no DOI of its own (a manual, thesis, report or book) under the metadata given."""
+    if args.doi:
+        raise Refusal("conflicting_args", "either --doi or --no-doi, not both",
+                      f"paperbank review resolve {paper[:12]} --doi {args.doi}")
+    missing = []
+    for flag, value in (("--title", args.title), ("--author", args.author), ("--year", args.year)):
+        if not value:
+            missing.append(flag)
+    if missing:
+        raise Refusal("missing_args", f"{', '.join(missing)} for a document filed without a DOI",
+                      NO_DOI_FIX.format(paper[:12]))
+    item = csl_mod.stated(paper, title=args.title, authors=args.author, issued=args.year, kind=args.kind,
+                          url=args.url, version=args.version, publisher=args.publisher)
+    with store.lock():
+        return file_without_doi(store, cfg, paper, item)
+
+
 def cmd_review(args) -> dict:
-    _, store = open_store()
+    cfg, store = open_store()
     if args.action == "list":
         out = []
         for paper in store.review_ids():
@@ -66,8 +89,11 @@ def cmd_review(args) -> dict:
             store.log("ingest", {"action": "review-discarded", "id": paper})
             shutil.rmtree(folder)
         return {"id": paper, "discarded": True}
+    if args.no_doi:
+        return resolve_without_doi(cfg, store, paper, args)
     if not args.doi:
-        raise Refusal("missing_args", "--doi for the paper", f"paperbank review resolve {paper[:12]} --doi 10.xxxx/...")
+        raise Refusal("missing_args", "--doi for the paper, or --no-doi with its title, author and year",
+                      f"paperbank review resolve {paper[:12]} --doi 10.xxxx/...   or   {NO_DOI_FIX.format(paper[:12])}")
     record = read_json(folder / "record.json") or {}
     sidecar = {**record.get("file", {}), "doi": normalise_doi(args.doi)}
     with store.lock():
@@ -98,7 +124,8 @@ def reopen(store, paper: str) -> dict:
             index_mod.delete(conn, paper)
         conn.close()
     return {"id": paper, "reopened": True, **previous,
-            "next": f"paperbank review resolve {paper[:12]} --doi 10.xxxx/... && paperbank ingest"}
+            "next": f"paperbank review resolve {paper[:12]} --doi 10.xxxx/... && paperbank ingest",
+            "next_without_doi": NO_DOI_FIX.format(paper[:12])}
 
 
 def cmd_link_si(args) -> dict:
