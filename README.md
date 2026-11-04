@@ -70,6 +70,19 @@ content negotiation, which covers Crossref and DataCite. Other identifiers fall 
 - arXiv ids resolve with the `[manubot]` extra;
 - otherwise a Crossref title query, confirmed against the page text.
 
+Publisher cover pages (IOP, Taylor & Francis) list other papers under "You may also like", "Related
+content" or "Recent citations". Ingest reads pages 1–2 cut at that heading (`related_block_patterns` in the
+policy), so neither a DOI nor a title from that box can resolve or confirm a paper; DOIs right after the cover
+page's own "To cite this article:" line (`cite_line_patterns`) are tried first.
+
+A paper filed under the wrong DOI is corrected in three steps; its id stays the sha256 of the PDF:
+
+```
+paperbank review reopen <library id>                 # back to review/: record, by-name link and index entry go
+paperbank review resolve <id> --doi <correct doi>    # requeue with the right DOI
+paperbank ingest --analyse                           # refile, and redo the analysis made under the wrong title
+```
+
 ## Commands
 
 ```
@@ -84,7 +97,7 @@ paperbank cite <id>... | --query '<filter>'  --as bibtex|ris|csl-json|text [--st
 paperbank refs <id>                             # references in the library, and papers citing it
 paperbank tags list | add <id> <tag> | remove <id> <tag> | promote [--apply]
 paperbank analyse <id>... | --pending | --stale | --parked  [--jobs 16]
-paperbank review list | resolve <id> --doi <doi> | discard <id> --confirm
+paperbank review list | resolve <id> --doi <doi> | discard <id> --confirm | reopen <library id>
 paperbank link-si <si-id> <parent-id>
 paperbank reindex [--full]
 paperbank backup --to <dir>

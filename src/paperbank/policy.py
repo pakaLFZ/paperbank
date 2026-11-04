@@ -21,6 +21,10 @@ DEFAULT_POLICY = {
         r"electronic supplementary information \(esi\) for",
         r"^\W*supplemental (information|material)",
     ],
+    "related_block_patterns": [
+        r"^\W*(you may also like|you might also like|related content|related articles|recent citations|people also read|more like this|similar articles)\W*$",
+    ],
+    "cite_line_patterns": [r"to cite this (article|paper)\W"],
     "si_doi_suffixes": [r"\.s\d{3}$", r"/suppl(?:_file)?/.*$", r"\.sup-?\d+$"],
     "manuscript_patterns": [
         r"accepted manuscript",

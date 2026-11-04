@@ -27,9 +27,23 @@ def candidates(text: str) -> list[str]:
     joined = re.sub(r"(10\.\d{4,9}/\S*?)-\n(\S)", r"\1\2", text)
     found: list[str] = []
     for match in DOI_IN_TEXT.finditer(joined):
-        doi = normalise(match.group(0))
+        doi = normalise(match.group(0).split("](")[0])
         if "/" in doi and doi.split("/", 1)[1] and doi not in found:
             found.append(doi)
+    return found
+
+
+def cited(text: str, cite_line_patterns: list[str], reach: int = 300) -> list[str]:
+    """DOIs starting within `reach` characters after a cover page's own citation line ("To cite this article: ...")."""
+    found: list[str] = []
+    for pattern in cite_line_patterns:
+        for line in re.finditer(pattern, text, re.IGNORECASE):
+            for hit in DOI_IN_TEXT.finditer(text, line.end()):
+                if hit.start() - line.end() > reach:
+                    break
+                doi = normalise(hit.group(0).split("](")[0])
+                if doi not in found:
+                    found.append(doi)
     return found
 
 

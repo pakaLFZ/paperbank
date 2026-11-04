@@ -33,17 +33,17 @@ def docling_pages(path: str, threads: int) -> list[str]:
 
 
 def raw_head(path: str, count: int = 2) -> str:
-    """Plain text of the first pages including running headers and footers, where DOIs usually sit."""
+    """Plain text of the first pages including running headers and footers, where DOIs usually sit; pages are separated by a form feed."""
     try:
         import pymupdf
 
         with pymupdf.open(path) as doc:
-            return "\n".join(doc[i].get_text("text") for i in range(min(count, len(doc))))
+            return "\f".join(doc[i].get_text("text") for i in range(min(count, len(doc))))
     except ImportError:
         import pypdfium2
 
         doc = pypdfium2.PdfDocument(path)
-        return "\n".join(doc[i].get_textpage().get_text_range() for i in range(min(count, len(doc))))
+        return "\f".join(doc[i].get_textpage().get_text_range() for i in range(min(count, len(doc))))
 
 
 def main() -> None:

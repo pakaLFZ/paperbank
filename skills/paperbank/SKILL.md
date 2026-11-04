@@ -44,5 +44,7 @@ number: [p. N].
 
     paperbank ingest --analyse    # file new PDFs from inbox/, then analyse every pending paper
     paperbank review list         # what ingest could not settle
+    paperbank review reopen <id>  # a library paper filed under the wrong DOI goes back to review/; then
+    paperbank review resolve <id> --doi <correct doi> && paperbank ingest --analyse   # refiled, same id
     paperbank analyse --pending   # run the per-paper analysis on new papers
     paperbank doctor              # what is wrong and how to fix it

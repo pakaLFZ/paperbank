@@ -18,7 +18,7 @@ from . import doi as doi_mod
 from . import index as index_mod
 from . import pdftext, resolver
 from .identity import is_paper_id, paper_id
-from .match import duplicate_action, has_marker, title_match
+from .match import duplicate_action, has_marker, title_match, without_related_blocks
 from .pages import tag
 from .store import Store, now, read_json, write_json
 
@@ -44,17 +44,27 @@ def resolve(pages: list[str], head_raw: str, source_name: str, cfg: dict, policy
             forced: str | None = None) -> dict:
     """Return {"raw", "item", "method", "title_match", "confirmed", "candidates"} (raw/item may be None).
 
-    A forced DOI (from `paperbank review resolve --doi`) is accepted without the title check.
+    A forced DOI (from `paperbank review resolve --doi`) is accepted without the title check. Everything else is
+    read from pages 1-2 cut at a publisher's related-articles box, so neither a DOI nor a title from that box can
+    resolve or confirm the paper; DOIs on the cover page's own citation line are tried first.
     """
-    head = "\n".join(pages[:2]) + "\n" + head_raw
+    related = policy["related_block_patterns"]
+    head_pages = [without_related_blocks(page, related) for page in pages[:2]]
+    for raw_page in head_raw.split("\f"):
+        head_pages.append(without_related_blocks(raw_page, related))
+    head = "\n".join(head_pages)
     if forced:
         got = resolver.csl_for_doi(forced, cfg.get("mailto"))
         if got:
             return {"raw": got[0], "item": got[1], "method": "manual", "title_match": None, "confirmed": True,
                     "candidates": [forced]}
-    first = pages[0] if pages else ""
+    first = head_pages[0] if pages else ""
     mailto = cfg.get("mailto")
-    candidates = doi_mod.without_si_suffix(doi_mod.candidates(head), policy["si_doi_suffixes"])
+    found_dois = doi_mod.cited(head, policy["cite_line_patterns"])
+    for doi in doi_mod.candidates(head):
+        if doi not in found_dois:
+            found_dois.append(doi)
+    candidates = doi_mod.without_si_suffix(found_dois, policy["si_doi_suffixes"])
     from_name = doi_mod.from_filename(source_name or "")
     if from_name and from_name not in candidates:
         candidates.append(from_name)

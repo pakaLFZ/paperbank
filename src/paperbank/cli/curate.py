@@ -12,7 +12,7 @@ from ..doi import normalise as normalise_doi
 from ..identity import resolve_prefix
 from ..refusal import Refusal
 from ..schemas import ALL
-from ..store import read_json, write_json
+from ..store import now, read_json, write_json
 from .library import open_store
 
 
@@ -54,6 +54,8 @@ def cmd_review(args) -> dict:
         return {"count": len(out), "papers": out}
     if not args.id:
         raise Refusal("missing_args", "a review id", f"paperbank review {args.action} <id>")
+    if args.action == "reopen":
+        return reopen(store, resolve_prefix(args.id, store.library_ids()))
     paper = resolve_prefix(args.id, store.review_ids())
     folder = store.review_dir(paper)
     if args.action == "discard":
@@ -74,6 +76,29 @@ def cmd_review(args) -> dict:
         os.replace(store.inbox / f".{paper}.pdf.part", store.inbox / f"{paper}.pdf")
         shutil.rmtree(folder)
     return {"id": paper, "requeued": True, "doi": sidecar["doi"], "next": "paperbank ingest"}
+
+
+def reopen(store, paper: str) -> dict:
+    """Move a library paper filed under the wrong DOI back to review/. Its id (the PDF's sha256) stays; its citation record, by-name link and index entry go, and so does the analysis written under the wrong title once `review resolve` refiles it."""
+    folder = store.paper_dir(paper)
+    with store.lock():
+        record = read_json(folder / "record.json")
+        previous = {"previous_doi": record["csl"].get("DOI"), "previous_title": record["csl"].get("title"),
+                    "previous_by_name": record.get("by_name"), "previous_resolution": record.get("resolution")}
+        store.unlink_by_name(paper)
+        os.replace(folder, store.review_dir(paper))
+        folder = store.review_dir(paper)
+        write_json(folder / "reason.json", {"reason": "reopened", **previous, "at": now()})
+        write_json(folder / "record.json", {"schema": record["schema"], "id": paper, "kind": "unresolved",
+                                            "file": record["file"], "text": {"engine": record["text"]["engine"]}})
+        store.event(folder, "reopened", previous_doi=previous["previous_doi"] or "")
+        store.log("ingest", {"action": "reopened", "id": paper, "previous_doi": previous["previous_doi"]})
+        conn = index_mod.connect(store.index_path)
+        with conn:
+            index_mod.delete(conn, paper)
+        conn.close()
+    return {"id": paper, "reopened": True, **previous,
+            "next": f"paperbank review resolve {paper[:12]} --doi 10.xxxx/... && paperbank ingest"}
 
 
 def cmd_link_si(args) -> dict:

@@ -2,7 +2,7 @@ import pytest
 
 from paperbank import citeformat, csl, doi, identity, pages, policy, query, tags
 from paperbank.locate import locate
-from paperbank.match import duplicate_action, has_marker, title_match
+from paperbank.match import duplicate_action, has_marker, title_match, without_related_blocks
 from paperbank.refusal import Refusal
 from paperbank.textnorm import normalise_with_map
 
@@ -149,3 +149,14 @@ def test_policy_digest_ignores_key_order():
     assert policy.digest(a) == policy.digest(b)
     with pytest.raises(Refusal):
         policy.check({"version": 1})
+
+
+def test_related_articles_box_cut_and_cite_line_dois_first():
+    page = ("Own Title\nTo cite this article: A Author 2014 New J. Phys. 16 123016\n\n## You may also like\n\n"
+            "- [Other Title -](/article/10.1088/1742-6596/1247/1/012008)\nThis content was downloaded")
+    patterns = policy.DEFAULT_POLICY["related_block_patterns"]
+    assert without_related_blocks(page, patterns) == "Own Title\nTo cite this article: A Author 2014 New J. Phys. 16 123016\n"
+    assert without_related_blocks("Related content in the abstract\nmore", patterns).endswith("more")
+    tf = "To cite this article: B Writer (2019) A title, J. X, 12:3, DOI: 10.1080/1234.2019.1 more 10.1/zzz"
+    assert doi.cited(tf, policy.DEFAULT_POLICY["cite_line_patterns"], reach=60) == ["10.1080/1234.2019.1"]
+    assert doi.candidates("[doi:10.1088/1367-2630/16/12/123016](http://dx.doi.org/10.1088/x)")[0] == "10.1088/1367-2630/16/12/123016"

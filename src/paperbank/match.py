@@ -18,6 +18,17 @@ def title_match(title: str, page_text: str) -> float:
     return sum(w in page_words for w in title_words) / len(title_words)
 
 
+def without_related_blocks(page_text: str, patterns: list[str]) -> str:
+    """The page cut at the first line that heads a publisher's related-articles box ("You may also like"); that box runs to the end of the cover page and names other papers' titles and DOIs."""
+    lines = page_text.split("\n")
+    for number, line in enumerate(lines):
+        folded = normalise(line)
+        for pattern in patterns:
+            if re.search(pattern, folded):
+                return "\n".join(lines[:number])
+    return page_text
+
+
 def has_marker(page_text: str, patterns: list[str]) -> str | None:
     head = normalise(page_text[:4000])
     for pattern in patterns:

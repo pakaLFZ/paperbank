@@ -103,3 +103,35 @@ def test_parallel_preparation_files_in_inbox_order(lib, drop, monkeypatch):
     assert [r["source"] for r in results] == [f"p{n}.pdf" for n in range(6)]
     assert [r["action"] for r in results] == ["added", "added"] + ["duplicate-deleted"] * 4
     assert not list(lib.inbox.iterdir())
+
+
+IOP_COVER = ("PAPER OPEN ACCESS\nAlpha Framework Breathing Under Pressure\n"
+             "To cite this article: A Alpha et al 2020 J. A 1 100\nView the article online for updates and enhancements.\n"
+             "You may also like\nGamma Linker Rotation Barriers\nC Gamma et al.\n- doi: 10.1234/gamma\n"
+             "This content was downloaded from IP address 10.0.0.1 on 04/11/2026 at 07:39")
+
+
+def test_cover_page_related_articles_neither_resolve_nor_confirm(lib, drop):
+    drop("iop", [IOP_COVER, ALPHA])
+    [r] = ingest()
+    assert r["action"] == "added" and r["doi"] == "10.1234/alpha"
+    drop("iop-only-related", [IOP_COVER.replace("Alpha Framework Breathing Under Pressure", "Delta Paper"), "body"])
+    [only] = ingest()
+    assert only["action"] == "review" and only["reason"] == "no_doi_found"
+
+
+def test_reopen_then_resolve_refiles_under_the_same_id(lib, drop):
+    from paperbank.cli import curate
+    from types import SimpleNamespace as Args
+    drop("one", [ALPHA, "Gamma Linker Rotation Barriers"])
+    [r] = ingest()
+    reopened = curate.cmd_review(Args(action="reopen", id=r["id"][:10], doi=None, confirm=False))
+    assert reopened["previous_doi"] == "10.1234/alpha" and not lib.paper_dir(r["id"]).exists()
+    assert read_json(lib.review_dir(r["id"]) / "reason.json")["reason"] == "reopened"
+    assert not list((lib.root / "by-name").iterdir())
+    assert index.connect(lib.index_path).execute("SELECT count(*) FROM papers").fetchone()[0] == 0
+    curate.cmd_review(Args(action="resolve", id=r["id"][:10], doi="10.1234/gamma", confirm=False))
+    [again] = ingest()
+    assert again["id"] == r["id"] and again["doi"] == "10.1234/gamma"
+    assert read_json(lib.paper_dir(r["id"]) / "record.json")["csl"]["title"] == "Gamma Linker Rotation Barriers"
+    assert [p.name.split("_")[0] for p in (lib.root / "by-name").iterdir()] == ["Gamma"]

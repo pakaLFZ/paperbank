@@ -125,9 +125,9 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--limit", type=int, default=10)
     s.set_defaults(run=ideas.cmd_ideas)
 
-    s = sub.add_parser("review", help="list | resolve <id> --doi X | discard <id> --confirm")
-    s.add_argument("action", choices=("list", "resolve", "discard"))
-    s.add_argument("id", nargs="?")
+    s = sub.add_parser("review", help="list | resolve <id> --doi X | discard <id> --confirm | reopen <library id>: move a paper filed under a wrong DOI back to review/, then resolve it")
+    s.add_argument("action", choices=("list", "resolve", "discard", "reopen"))
+    s.add_argument("id", nargs="?", help="a review id (resolve, discard) or a library id (reopen)")
     s.add_argument("--doi")
     s.add_argument("--confirm", action="store_true")
     s.set_defaults(run=curate.cmd_review)
