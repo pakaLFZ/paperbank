@@ -12,8 +12,7 @@ SHORT_TITLE_WORDS = 6
 CROSSREF_TO_CSL_TYPE = {"journal-article": "article-journal", "proceedings-article": "paper-conference",
                         "book-chapter": "chapter", "posted-content": "article", "dissertation": "thesis",
                         "monograph": "book", "edited-book": "book", "reference-entry": "entry"}
-STATED_KIND_TO_CSL_TYPE = {"manual": "document", "thesis": "thesis", "report": "report", "book": "book",
-                           None: "document"}
+STATED_KINDS_WITH_CSL_TYPE = ("thesis", "report", "book")
 
 
 def ascii_fold(text: str) -> str:
@@ -63,12 +62,12 @@ def person(name: str) -> dict:
 
 def stated(paper: str, *, title: str, authors: list[str], issued: int, kind: str | None, url: str | None = None,
            version: str | None = None, publisher: str | None = None) -> dict:
-    """CSL-JSON for a document without a DOI, from metadata a person states. A manual is CSL type `document` with genre `Manual` (CSL has no manual type); a book's version is its `edition`."""
-    item = {"type": STATED_KIND_TO_CSL_TYPE[kind], "title": title, "issued": {"date-parts": [[issued]]}, "author": []}
+    """CSL-JSON for a document without a DOI, from metadata a person states. A thesis, report or book keeps its CSL type; any other kind is CSL type `document` with the kind as genre (`manual` gives `Manual`, `lecture` gives `Lecture`); with no author the record carries an empty author list; a book's version is its `edition`."""
+    item = {"type": kind if kind in STATED_KINDS_WITH_CSL_TYPE else "document", "title": title, "issued": {"date-parts": [[issued]]}, "author": []}
     for name in authors:
         item["author"].append(person(name))
-    if kind == "manual":
-        item["genre"] = "Manual"
+    if kind and kind not in STATED_KINDS_WITH_CSL_TYPE:
+        item["genre"] = kind.capitalize()
     if version:
         item["edition" if kind == "book" else "version"] = version
     if url:

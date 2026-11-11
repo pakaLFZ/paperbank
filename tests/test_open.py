@@ -51,7 +51,7 @@ def dead(path):
 
 
 def test_request_and_answer_follow_vscode():
-    message = vscode.open_request("http://127.0.0.1:9/pdf/ab")
+    message = vscode.open_request(["http://127.0.0.1:9/pdf/ab"])
     assert message.startswith(b"POST / HTTP/1.1\r\n") and message.endswith(b'{"type": "openExternal", "uris": ["http://127.0.0.1:9/pdf/ab"]}')
     assert vscode.accepted(b"HTTP/1.1 200 OK\r\n\r\n") and not vscode.accepted(b"HTTP/1.1 403 Forbidden\r\n")
 

@@ -9,6 +9,11 @@ per window and per reconnect and never deletes the old files), so it is asked fi
 vscode-ipc-*.sock in its folder and in $XDG_RUNTIME_DIR, newest first. A socket nobody listens on is passed over;
 the first one that answers decides, so a refusal is not retried on other windows. Each answer is waited for at most
 ANSWER_S. The `code` command is not used: it can wait forever on a socket that accepts and never replies.
+
+Several addresses go in one request: VS Code opens the `uris` of one request one after another, awaiting each, and
+answers only when all are open. Separate requests sent close together lose all but the first. A request with no
+uris is answered at once, so it finds the live window before the long request is sent, and the long request is
+waited for up to MANY_S, never re-sent to another window.
 """
 
 from __future__ import annotations
@@ -23,11 +28,12 @@ ENV = "VSCODE_IPC_HOOK_CLI"
 NAME = re.compile(r"^vscode-ipc-.*\.sock$")
 ANSWER_S = 5.0
 ANSWER_LIMIT = 64 * 1024
+MANY_S = 600.0
 
 
-def open_request(url: str) -> bytes:
-    """The whole HTTP message VS Code's own `code` shim sends to open an address."""
-    body = json.dumps({"type": "openExternal", "uris": [url]}).encode()
+def open_request(urls: list[str]) -> bytes:
+    """The whole HTTP message VS Code's own `code` shim sends to open addresses."""
+    body = json.dumps({"type": "openExternal", "uris": urls}).encode()
     head = ("POST / HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nAccept: application/json\r\n"
             f"Connection: close\r\nContent-Length: {len(body)}\r\n\r\n").encode()
     return head + body
@@ -76,10 +82,31 @@ def ask(path: str, message: bytes, timeout: float) -> bytes | None:
 
 def open_in_editor(url: str, env: dict | None = None, timeout: float = ANSWER_S) -> str | None:
     """The socket whose VS Code accepted the open request, or None when none did."""
-    message = open_request(url)
+    return first_accepting([url], env, timeout)
+
+
+def live_window(env: dict | None = None, timeout: float = ANSWER_S) -> str | None:
+    """The first socket whose VS Code answers an empty open request, or None."""
+    return first_accepting([], env, timeout)
+
+
+def first_accepting(urls: list[str], env: dict | None, timeout: float) -> str | None:
+    message = open_request(urls)
     for path in sockets(dict(os.environ if env is None else env)):
         answer = ask(path, message, timeout)
         if answer is None or not answer:
             continue
         return path if accepted(answer) else None
     return None
+
+
+def open_all(urls: list[str], env: dict | None = None) -> dict | None:
+    """Open every address in one request to the live window; None when no window answers.
+
+    {"socket", "answered"}: answered is False when VS Code was still opening (for instance waiting on the user to
+    confirm an external site) after MANY_S; it keeps opening the rest on its own."""
+    window = live_window(env)
+    if window is None:
+        return None
+    answer = ask(window, open_request(urls), MANY_S)
+    return {"socket": window, "answered": bool(answer) and accepted(answer)}

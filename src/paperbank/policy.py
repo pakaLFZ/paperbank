@@ -21,6 +21,19 @@ DEFAULT_POLICY = {
         r"electronic supplementary information \(esi\) for",
         r"^\W*supplemental (information|material)",
     ],
+    "si_line_patterns": [
+        r"^\W*(supporting|supplementary|supplemental) (information|materials?|data|text|figures?) for\b",
+        r"^\W*electronic supplementary information\b",
+        r"^\W*this pdf file includes\b",
+    ],
+    "si_line_window": 60,
+    "si_filename_patterns": [
+        r"[_\-. ](sm|si|esi|esm|supp|suppl|supplementary|supporting)([_\-. (]|\d|$)",
+        r"moesm\d",
+        r"-sup-\d{4}",
+        r"(^|[^a-z])mmc\d+\.pdf$",
+    ],
+    "duplicate_pages_diff_max": 2,
     "related_block_patterns": [
         r"^\W*(you may also like|you might also like|related content|related articles|recent citations|people also read|more like this|similar articles)\W*$",
     ],

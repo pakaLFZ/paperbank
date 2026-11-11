@@ -6,6 +6,8 @@
   by-name/                        symlinks FirstAuthor_Year_Journal_Short-title_<sha8>.pdf
   policy/policy.json              the active policy
   log/                            ingest.jsonl analyse.jsonl reads/
+  requests/<batch>.json           papers wanted in the library (paperbank request)
+  openalex/                       runs/<UTC time>-<action>.json, works.json (every OpenAlex work found, by id)
   index.db, vectors/
 """
 

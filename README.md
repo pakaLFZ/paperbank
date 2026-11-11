@@ -28,6 +28,7 @@ The config is resolved from `$PAPERBANK_CONFIG`, then `./paperbank.json`, then
 | `engine` / `fallback_engine` | `docling` / `pymupdf` | text engines, tried in order |
 | `engine_timeout_s`, `engine_threads` | 600, 8 | per-file limit and CPU threads for the engine |
 | `ingest_jobs` | 8 | papers whose text extraction and DOI lookup run at once; filing stays one at a time |
+| `openalex_key_file` | null | file holding an OpenAlex API key, used only after the free budget answers 429 (`$OPENALEX_API_KEY` wins) |
 | `port` | 8890 | `serve` port, bound to 127.0.0.1 |
 | `pi` | `{"bin": "pi", "model": "matsci/deepseek-v4-pro", "thinking": "low", "jobs": 16, "timeout_s": 1800}` | analysis agent; `jobs` sessions at once |
 
@@ -41,6 +42,8 @@ by-name/                   symlinks FirstAuthor_Year_Journal_Short-title_<sha8>.
 policy/policy.json         what counts (see `paperbank schema policy`)
 index.db                   SQLite FTS5 index, rebuildable with `paperbank reindex --full`
 log/                       ingest.jsonl analyse.jsonl reads/ pi/
+requests/<batch>.json      papers wanted in the library, one file per batch
+openalex/                  runs/<UTC time>-<action>.json, works.json: every OpenAlex work found, by OpenAlex id
 ```
 
 ### Upload contract
@@ -59,10 +62,13 @@ sidecar forces that DOI, without the title check.
 |---|---|
 | bytes already in the library or review (same sha256) | incoming deleted |
 | DOI on page 1–2 (or in the file name); registry title matches the page text at `title_match_min` | added |
-| same confirmed DOI as a library paper | incoming deleted |
+| same confirmed DOI as a library paper, page count within `duplicate_pages_diff_max` | incoming deleted; its sha256, size, pages and name recorded in the paper's `events.jsonl` |
+| same confirmed DOI as a library paper, page count further apart | `review/` (`doi_duplicate_different_length`) |
 | accepted manuscript of a paper already present | incoming deleted |
 | publisher version of a manuscript already present | added, manuscript deleted |
-| page 1 says Supporting Information | added as `supporting-information`, linked to its parent by DOI |
+| page 1 says Supporting Information: `si_patterns` at its start, or `si_line_patterns` ("Supplementary Materials for", "Electronic Supplementary Information", "This PDF file includes") at the start of any of its first `si_line_window` lines | added as `supporting-information`, linked to its article by DOI; held unlinked until the article arrives |
+| file name marks a supplement (`si_filename_patterns`: `_sm`, `_si_001`, `MOESM1_ESM`, `-sup-0001`, `mmc1`) and its DOI is already filed | added as `supporting-information` of that paper |
+| sidecar `{"supplement_of": "<library id>", "doi": "<the article's DOI>"}`, or `review resolve <id> --supplement-of <library id>` | added as `supporting-information` of that paper |
 | no DOI, unconfirmed DOI, or text extraction failed | `review/`, never deleted |
 | a long document (see below) under a confirmed DOI that is not its own | `review/` (`page_count_mismatch` or `doi_only_on_citation_page`) |
 
@@ -100,9 +106,9 @@ paperbank review resolve <id> --no-doi --title "Multiwfn Manual" --author "Tian 
 | flag | CSL-JSON |
 |---|---|
 | `--title` (required) | `title` |
-| `--author` (required, repeat in order) | `author`: `"Given Family"` or `"Family, Given"`; one word is a family name |
+| `--author` (repeat in order; omitted: no author) | `author`: `"Given Family"` or `"Family, Given"`; one word is a family name |
 | `--year` (required) | `issued` |
-| `--kind manual\|thesis\|report\|book` | `type`: `document` with `genre` `Manual` (CSL has no manual type; BibTeX `@manual`), `thesis`, `report`, `book`; omitted: `document` |
+| `--kind <any word>` | `thesis`, `report`, `book` keep that `type`; any other kind is `type` `document` with the kind as `genre` (`manual` → `Manual`, BibTeX `@manual`; `lecture` → `Lecture`); omitted: `document` |
 | `--version` | `version` (a book's `edition`) |
 | `--url`, `--publisher` | `URL`, `publisher` (a thesis's university) |
 
@@ -135,7 +141,8 @@ paperbank refs <id>                             # references in the library, and
 paperbank tags list | add <id> <tag> | remove <id> <tag> | promote [--apply]
 paperbank analyse <id>... | --pending | --stale | --parked  [--jobs 16]
 paperbank review list | resolve <id> --doi <doi> | discard <id> --confirm | reopen <library id>
-paperbank review resolve <id> --no-doi --title T --author A [--author B] --year Y [--kind manual|thesis|report|book]
+paperbank review resolve <id> --supplement-of <library id>   # file a review item as a supplement of that article
+paperbank review resolve <id> --no-doi --title T [--author A ...] --year Y [--kind <kind>]
                          [--version V] [--url U] [--publisher P]   # file a document that has no DOI
 paperbank link-si <si-id> <parent-id>
 paperbank reindex [--full]
@@ -143,6 +150,10 @@ paperbank backup --to <dir>
 paperbank doctor
 paperbank serve [--port 8890] [--ensure]
 paperbank schema analysis|record|envelope|query|policy
+paperbank openalex search '<query>' ['<query>'...] [--per-query 25] [--year-from 2015] [--grep '<regex>']
+paperbank openalex cites|refs|find <W-id | DOI | title>... [--limit 1000] [--grep '<regex>'] [--no-log]
+paperbank request add <W-id | DOI | title>... --batch <name> [--reason '...'] [--note '...']
+paperbank request list [--batch <name>] | open --batch <name> [--limit 50] | drop [<W-id | DOI>...] --batch <name>
 ```
 
 An id is the sha256 or any unique prefix of at least 4 hex characters. `--json a,b` keeps only
@@ -156,6 +167,33 @@ Output:
 ```
 
 A refusal exits with status 2. Every refusal names what was missing and the command that supplies it.
+
+## Searching outside the library: OpenAlex
+
+`paperbank openalex` searches the OpenAlex catalogue, not the library. `search` runs every query in parallel;
+`cites` lists every work citing the seeds (forward hop); `refs` lists the seeds' references (backward hop);
+`find` resolves a DOI or title to its OpenAlex record. Each work comes back with `id` (OpenAlex), `year`,
+`cited`, `doi`, `title`, `abstract`, `references`, `origin` (the queries or seeds that found it) and `paperbank`
+(the library id when its DOI is already in the library, else null). Works are sorted by how many queries or
+seeds found them, then by citations.
+
+Every run is recorded under `<root>/openalex/`: `runs/<UTC time>-<action>.json` holds the run, and
+`works.json` folds every run into one record per OpenAlex id with the runs that found it. These are search
+history, never library papers: a paper joins the library only as a PDF through `ingest`.
+
+Requests go out without a key, on OpenAlex's free budget shared by everyone on the same IP. When OpenAlex
+answers 429 (budget used up) or 401 (paging past the first page needs a key), the rest of the run sends the key from `$OPENALEX_API_KEY` or `openalex_key_file`, and the
+result says `"keyed": true`.
+
+## Requesting papers
+
+`paperbank request` keeps papers wanted in the library in named batches (`<root>/requests/<batch>.json`), so
+an agent can ask for the PDFs it cannot fetch. `add` resolves each id, DOI or title through OpenAlex and queues
+it with an optional reason. `list` shows each batch with every paper `pending` or `received`: received means a
+library paper now has that DOI, so uploading the PDF and running `ingest` settles it. `open --batch <name>` sends
+the publisher page of every pending paper (doi.org, or the OpenAlex page when there is no DOI) to your browser
+through your VS Code window, all in one request: VS Code opens them one after another and the command returns when all are open. If VS Code asks whether to open an external site, choose to trust doi.org once. `drop` removes papers from a batch, or the whole batch when no
+paper is named.
 
 ## Opening a paper from a remote machine
 

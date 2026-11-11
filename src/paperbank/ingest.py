@@ -1,8 +1,11 @@
 """Inbox to library: identify, deduplicate, resolve, extract, file, index.
 
 Nothing is deleted except an incoming copy whose bytes (sha256) or confirmed DOI already
-belong to a library paper, and an accepted manuscript replaced by its publisher version.
-Every other doubt goes to review/.
+belong to a library paper, and an accepted manuscript replaced by its publisher version. A DOI duplicate is
+deleted only when its page count is within the policy's `duplicate_pages_diff_max` of the stored paper's, and
+its sha256, size, pages and source name are written into the stored paper's events.jsonl. A supplement (marked by
+its page 1, by its file name when its DOI is already filed, or stated with `supplement_of`) is filed as its own
+item under its article. Every other doubt goes to review/.
 """
 
 from __future__ import annotations
@@ -18,7 +21,8 @@ from . import doi as doi_mod
 from . import index as index_mod
 from . import pdftext, resolver
 from .identity import is_paper_id, paper_id
-from .match import duplicate_action, has_marker, long_document_doubt, title_match, without_related_blocks
+from .match import (duplicate_action, has_marker, long_document_doubt, supplement_filename, supplement_marker,
+                    title_match, without_related_blocks)
 from .pages import tag, untag
 from .refusal import Refusal
 from .store import Store, now, read_json, write_json
@@ -149,8 +153,9 @@ class Ingest:
         clean = {k: v.strip("\x00 ") if isinstance(v, str) else v for k, v in meta.items()}
         out = {"source_name": clean.get("source_name") or pdf.name, "downloaded_at": clean.get("downloaded_at"),
                "host_url": clean.get("host_url"), "received_at": now()}
-        if clean.get("doi"):
-            out["doi"] = clean["doi"]
+        for key in ("doi", "supplement_of"):
+            if clean.get(key):
+                out[key] = clean[key]
         return out
 
     def drop_incoming(self, pdf: Path) -> None:
@@ -192,7 +197,7 @@ class Ingest:
         if not pages:
             self.to_review(pdf, pid, meta, [], "", {"reason": "text_extraction_failed", "problems": problems})
             return {**result, "action": "review", "reason": "text_extraction_failed"}
-        is_si = has_marker(pages[0], self.policy["si_patterns"]) is not None
+        si_marker = supplement_marker(pages[0], head_raw.split("\f")[0], self.policy)
         is_ms = has_marker(pages[0] + "\n" + head_raw[:4000], self.policy["manuscript_patterns"]) is not None
         resolution = {"method": found["method"], "doi_candidates": found["candidates"],
                       "title_match": found["title_match"], "confirmed": found["confirmed"]}
@@ -204,8 +209,17 @@ class Ingest:
         item = found["item"]
         resolution.update(registry=resolver.registry_of(item), fetched_at=now())
         doi = (item.get("DOI") or "").lower() or None
-        if is_si:
-            parent = self.doi_owner(doi) if doi else None
+        owner = self.doi_owner(doi) if doi else None
+        stated_parent = meta.get("supplement_of")
+        if stated_parent and not self.store.paper_dir(stated_parent).is_dir():
+            self.to_review(pdf, pid, meta, pages, engine, {"reason": "supplement_parent_missing",
+                                                           "supplement_of": stated_parent, **resolution}, found)
+            return {**result, "action": "review", "reason": "supplement_parent_missing"}
+        if not si_marker and owner and not stated_parent:
+            si_marker = supplement_filename(meta["source_name"], self.policy)
+        if stated_parent or si_marker:
+            parent = stated_parent or owner
+            resolution["supplement_by"] = "stated" if stated_parent else si_marker
             record = self.record(pid, data, meta, pages, extra, resolution, self.si_csl(item, pid),
                                  kind="supporting-information", parent=parent, parent_doi=doi, manuscript=False)
             self.add(pdf, record, pages, found["raw"])
@@ -215,14 +229,19 @@ class Ingest:
         if doubt:
             self.to_review(pdf, pid, meta, pages, engine, {**doubt, "doi": doi, **resolution}, found)
             return {**result, "action": "review", "reason": doubt["reason"]}
-        owner = self.doi_owner(doi) if doi else None
         record = self.record(pid, data, meta, pages, extra, resolution, csl_mod.stored(item, pid),
                              kind="paper", parent=None, parent_doi=None, manuscript=is_ms)
         if owner:
             existing = read_json(self.store.paper_dir(owner) / "record.json")
             decision = duplicate_action(incoming_manuscript=is_ms, existing_manuscript=existing.get("manuscript", False),
                                         policy_dedupe=self.policy["dedupe"])
+            stored_pages = existing.get("file", {}).get("pages") or 0
+            if decision["action"] == "delete-incoming" and \
+                    abs(len(pages) - stored_pages) > self.policy["duplicate_pages_diff_max"]:
+                decision = {"action": "review", "reason": "doi_duplicate_different_length"}
             if decision["action"] == "delete-incoming":
+                self.store.event(self.store.paper_dir(owner), "duplicate-deleted", sha256=pid, bytes=len(data),
+                                 pages=len(pages), source=meta["source_name"], reason=decision["reason"])
                 self.drop_incoming(pdf)
                 return {**result, "action": "duplicate-deleted", "by": "doi", "doi": doi, "duplicate_of": owner,
                         "reason": decision["reason"]}

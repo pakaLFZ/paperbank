@@ -62,10 +62,15 @@ def cmd_show(args) -> dict:
     _, store = open_store()
     paper = resolve_any(store, args.id)
     folder = store.locate(paper)
+    conn = index_mod.connect(store.index_path)
+    supplements = []
+    for (si,) in conn.execute("SELECT id FROM papers WHERE parent = ? ORDER BY id", (paper,)).fetchall():
+        supplements.append({"id": si, "pdf": str(store.paper_dir(si) / "paper.pdf")})
+    conn.close()
     return {"id": paper, "location": folder.parent.name if folder.parent.name == "review" else "library",
             "record": read_json(folder / "record.json"), "analysis": read_json(folder / "analysis.json"),
             "tags": read_json(folder / "tags.json", []), "reason": read_json(folder / "reason.json"),
-            "pdf": str(folder / "paper.pdf")}
+            "pdf": str(folder / "paper.pdf"), "supplements": supplements}
 
 
 def cmd_read(args) -> dict:

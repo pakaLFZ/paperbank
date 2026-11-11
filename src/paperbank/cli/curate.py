@@ -48,18 +48,18 @@ NO_DOI_FIX = 'paperbank review resolve {} --no-doi --title "<title>" --author "<
 
 
 def resolve_without_doi(cfg, store, paper: str, args) -> dict:
-    """File a review item that has no DOI of its own (a manual, thesis, report or book) under the metadata given."""
+    """File a review item that has no DOI of its own (a manual, thesis, report, book, lecture or any other kind) under the metadata given."""
     if args.doi:
         raise Refusal("conflicting_args", "either --doi or --no-doi, not both",
                       f"paperbank review resolve {paper[:12]} --doi {args.doi}")
     missing = []
-    for flag, value in (("--title", args.title), ("--author", args.author), ("--year", args.year)):
+    for flag, value in (("--title", args.title), ("--year", args.year)):
         if not value:
             missing.append(flag)
     if missing:
         raise Refusal("missing_args", f"{', '.join(missing)} for a document filed without a DOI",
                       NO_DOI_FIX.format(paper[:12]))
-    item = csl_mod.stated(paper, title=args.title, authors=args.author, issued=args.year, kind=args.kind,
+    item = csl_mod.stated(paper, title=args.title, authors=args.author or [], issued=args.year, kind=args.kind,
                           url=args.url, version=args.version, publisher=args.publisher)
     with store.lock():
         return file_without_doi(store, cfg, paper, item)
@@ -91,17 +91,31 @@ def cmd_review(args) -> dict:
         return {"id": paper, "discarded": True}
     if args.no_doi:
         return resolve_without_doi(cfg, store, paper, args)
-    if not args.doi:
-        raise Refusal("missing_args", "--doi for the paper, or --no-doi with its title, author and year",
-                      f"paperbank review resolve {paper[:12]} --doi 10.xxxx/...   or   {NO_DOI_FIX.format(paper[:12])}")
     record = read_json(folder / "record.json") or {}
-    sidecar = {**record.get("file", {}), "doi": normalise_doi(args.doi)}
+    if getattr(args, "supplement_of", None):
+        sidecar = {**record.get("file", {}), **supplement_sidecar(store, paper, args.supplement_of)}
+    elif args.doi:
+        sidecar = {**record.get("file", {}), "doi": normalise_doi(args.doi)}
+    else:
+        raise Refusal("missing_args", "--doi for the paper, --supplement-of its article, or --no-doi with its title, author and year",
+                      f"paperbank review resolve {paper[:12]} --doi 10.xxxx/...   or   paperbank review resolve {paper[:12]} --supplement-of <library id>   or   {NO_DOI_FIX.format(paper[:12])}")
     with store.lock():
         shutil.copy2(folder / "paper.pdf", store.inbox / f".{paper}.pdf.part")
         write_json(store.inbox / f"{paper}.json", sidecar)
         os.replace(store.inbox / f".{paper}.pdf.part", store.inbox / f"{paper}.pdf")
         shutil.rmtree(folder)
-    return {"id": paper, "requeued": True, "doi": sidecar["doi"], "next": "paperbank ingest"}
+    return {"id": paper, "requeued": True, "doi": sidecar["doi"], "supplement_of": sidecar.get("supplement_of"),
+            "next": "paperbank ingest"}
+
+
+def supplement_sidecar(store, paper: str, article_prefix: str) -> dict:
+    """The inbox sidecar that files a review item as a supplement of a library article: the article's DOI, which page 1 of a supplement usually prints, and `supplement_of`, its id."""
+    article = resolve_prefix(article_prefix, store.library_ids())
+    doi = (read_json(store.paper_dir(article) / "record.json")["csl"].get("DOI") or "").lower()
+    if not doi:
+        raise Refusal("article_without_doi", f"a DOI on the article {article[:12]}, which the supplement is filed under",
+                      f"paperbank review resolve {paper[:12]} --doi <the supplement's DOI> && paperbank ingest && paperbank link-si <its id> {article[:12]}")
+    return {"doi": doi, "supplement_of": article}
 
 
 def reopen(store, paper: str) -> dict:

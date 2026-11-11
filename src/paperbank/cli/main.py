@@ -12,7 +12,7 @@ import argparse
 import sys
 
 from ..refusal import Refusal
-from . import curate, find, ideas, library
+from . import curate, find, ideas, library, literature, requests
 from .envelope import emit, refuse
 
 EPILOG = """examples:
@@ -27,6 +27,10 @@ EPILOG = """examples:
   paperbank analyse --pending --jobs 16
   paperbank ideas list --query '{"gap": "G3"}'
   paperbank ideas novelty I03 --limit 8
+  paperbank openalex search 'Voronoi diagram of spheres voids' 'beta-complex cavities' --grep 'void|channel'
+  paperbank openalex cites 10.1088/0953-8984/5/32/001 --json id,year,title,paperbank
+  paperbank request add W1975254742 10.1002/jcc.20369 --batch voronoi-cavities --reason 'S-network origin'
+  paperbank request open --batch voronoi-cavities
   paperbank schema analysis
 """
 
@@ -125,18 +129,39 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--limit", type=int, default=10)
     s.set_defaults(run=ideas.cmd_ideas)
 
-    s = sub.add_parser("review", help="list | resolve <id> --doi X | resolve <id> --no-doi --title T --author A --year Y | discard <id> --confirm | reopen <library id>: move a paper filed under a wrong DOI back to review/, then resolve it")
+    s = sub.add_parser("openalex", help="search | cites | refs | find: works outside the library, with abstracts; logged to <root>/openalex")
+    s.add_argument("action", choices=literature.ACTIONS)
+    s.add_argument("terms", nargs="*", help="queries (search), or OpenAlex ids, DOIs or titles (cites, refs, find)")
+    s.add_argument("--grep", help="keep works whose title or abstract matches this regex, case-insensitive")
+    s.add_argument("--per-query", type=int, default=25, help="works per query for search")
+    s.add_argument("--year-from", type=int, help="search only works published from this year")
+    s.add_argument("--limit", type=int, default=1000, help="most citing works per seed for cites")
+    s.add_argument("--no-log", action="store_true", help="do not record this run under <root>/openalex")
+    s.set_defaults(run=literature.cmd_openalex)
+
+    s = sub.add_parser("request", help="add | list | open | drop: papers wanted in the library, in named batches; open shows their publisher pages in your browser")
+    s.add_argument("action", choices=requests.ACTIONS)
+    s.add_argument("works", nargs="*", help="OpenAlex ids, DOIs or titles (add, drop)")
+    s.add_argument("--batch", help="batch name (required except for list)")
+    s.add_argument("--reason", help="why these papers are wanted (add)")
+    s.add_argument("--note", help="what the batch is for (add)")
+    s.add_argument("--limit", type=int, default=50, help="most pages to open at once (open)")
+    s.set_defaults(run=requests.cmd_request)
+
+    s = sub.add_parser("review", help="list | resolve <id> --doi X | resolve <id> --supplement-of <library id> | resolve <id> --no-doi --title T --author A --year Y | discard <id> --confirm | reopen <library id>: move a paper filed under a wrong DOI back to review/, then resolve it")
     s.add_argument("action", choices=("list", "resolve", "discard", "reopen"))
     s.add_argument("id", nargs="?", help="a review id (resolve, discard) or a library id (reopen)")
     s.add_argument("--doi", help="requeue under this DOI; the next ingest files it")
+    s.add_argument("--supplement-of", dest="supplement_of", metavar="LIBRARY_ID",
+                   help="requeue as a supplement (SI, ESI, Supplementary Materials) of this library article; the next ingest files it under the article")
     s.add_argument("--confirm", action="store_true")
     s.add_argument("--no-doi", action="store_true",
-                   help="file it now, without a DOI, under the metadata below (a manual, thesis, report or book)")
+                   help="file it now, without a DOI, under the metadata below (a manual, thesis, report, book, lecture or any other kind)")
     s.add_argument("--title", help="with --no-doi: the document's own title")
-    s.add_argument("--author", action="append", help="with --no-doi: 'Given Family' or 'Family, Given'; repeat in order")
+    s.add_argument("--author", action="append", help="with --no-doi: 'Given Family' or 'Family, Given'; repeat in order; omitted: no author")
     s.add_argument("--year", type=int, help="with --no-doi: year issued")
-    s.add_argument("--kind", choices=("manual", "thesis", "report", "book"),
-                   help="with --no-doi: CSL type document (genre Manual), thesis, report or book; omitted: document")
+    s.add_argument("--kind",
+                   help="with --no-doi: thesis, report or book keep that CSL type; any other kind (manual, lecture, ...) is CSL type document with the kind as genre; omitted: document")
     s.add_argument("--version", help="with --no-doi: version (a book's edition)")
     s.add_argument("--url", help="with --no-doi: where the document is published")
     s.add_argument("--publisher", help="with --no-doi: publisher, or a thesis's university")

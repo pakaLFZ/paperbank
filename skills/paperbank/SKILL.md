@@ -40,6 +40,27 @@ number: [p. N].
     paperbank open <id> [--page N]   # show the user the PDF in their browser (through their VS Code window)
     paperbank refs <id>        # its references that are in the library, and library papers citing it
 
+## Search outside the library (OpenAlex)
+
+    paperbank openalex search 'q1' 'q2' ... --grep 'void|channel'     # 15-30 phrasings at once, abstracts included
+    paperbank openalex cites <W-id|DOI> ... --json id,year,title,paperbank   # follow-ups: works citing the seeds
+    paperbank openalex refs <W-id|DOI>                                 # the seeds' references
+    paperbank openalex find '<DOI or title>'                           # the W-id of one work
+
+Search wide (many phrasings, the same method has different names in different fields), then hop forward
+from the 3-6 central works, then read abstracts of what survives `--grep`. `paperbank` in each work is the
+library id when it is already held. Every run is recorded under `<root>/openalex/`.
+
+## Ask the user for papers
+
+    paperbank request add <W-id|DOI>... --batch <topic> --reason 'why it matters'   # queue papers you need
+    paperbank request list [--batch <topic>]                                        # pending / received
+    paperbank request open --batch <topic>      # the user's command: publisher pages open in their browser
+
+Queue a paper when the question needs its full text and `paperbank` in its OpenAlex record is null. Tell the
+user the batch name and the command `paperbank request open --batch <topic>`; after they upload and
+`paperbank ingest`, the paper shows as received.
+
 ## Maintain
 
     paperbank ingest --analyse    # file new PDFs from inbox/, then analyse every pending paper

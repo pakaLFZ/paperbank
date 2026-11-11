@@ -37,6 +37,29 @@ def has_marker(page_text: str, patterns: list[str]) -> str | None:
     return None
 
 
+def supplement_marker(page_text: str, raw_page: str, policy: dict) -> str | None:
+    """The pattern that marks page 1 as a supplement: a policy `si_patterns` match at the very start of the page, or a `si_line_patterns` match at the start of any of its first `si_line_window` lines in either the engine's text or the raw text, since an engine may move the "Supplementary Materials for" title below a contents box."""
+    found = has_marker(page_text, policy["si_patterns"])
+    if found:
+        return found
+    for text in (page_text, raw_page):
+        for line in text.split("\n")[:policy["si_line_window"]]:
+            folded = normalise(line)
+            for pattern in policy["si_line_patterns"]:
+                if re.search(pattern, folded):
+                    return pattern
+    return None
+
+
+def supplement_filename(source_name: str, policy: dict) -> str | None:
+    """The policy `si_filename_patterns` match in a file name (`_sm`, `_si_001`, `MOESM1_ESM`, `-sup-0001`), or None."""
+    name = (source_name or "").lower()
+    for pattern in policy["si_filename_patterns"]:
+        if re.search(pattern, name):
+            return pattern
+    return None
+
+
 def duplicate_action(
     *,
     incoming_manuscript: bool,

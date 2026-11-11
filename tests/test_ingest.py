@@ -171,3 +171,48 @@ def test_long_document_citing_a_paper_goes_to_review_and_nothing_is_deleted(lib,
     drop("book", [cover + "\ndoi: 10.1234/alpha", "How to cite: doi: 10.1234/alpha", "chapter 1", "chapter 2"])
     [book] = ingest()
     assert book["action"] == "duplicate-deleted"
+
+
+def test_supplement_title_below_a_contents_box_files_under_its_article(lib, drop):
+    drop("paper", [ALPHA])
+    [paper] = ingest()
+    drop("supplement", ["This file contains:\nFigs. S1 to S3\nSupplementary Materials for\n"
+                        "Alpha Framework Breathing Under Pressure\ndoi: 10.1234/alpha", "Fig. S1", "Fig. S2", "Fig. S3"])
+    [si] = ingest()
+    assert si["action"] == "added" and si["kind"] == "supporting-information" and si["parent"] == paper["id"]
+
+
+def test_supplement_named_by_file_when_its_doi_is_filed(lib, drop):
+    drop("alpha", [ALPHA])
+    [paper] = ingest()
+    drop("alpha_si_001", [ALPHA, "Table S1"])
+    [si] = ingest()
+    assert si["kind"] == "supporting-information" and si["parent"] == paper["id"]
+
+
+def test_doi_duplicate_of_other_length_is_reviewed_and_deleted_one_is_recorded(lib, drop):
+    drop("one", [ALPHA])
+    [first] = ingest()
+    drop("long", [ALPHA, "a", "b", "c", "d"])
+    drop("near", [ALPHA, "cover"])
+    results = {r["source"]: r for r in ingest()}
+    assert results["long.pdf"]["action"] == "review"
+    assert results["long.pdf"]["reason"] == "doi_duplicate_different_length"
+    assert results["near.pdf"]["action"] == "duplicate-deleted"
+    events = (lib.paper_dir(first["id"]) / "events.jsonl").read_text()
+    assert results["near.pdf"]["id"] in events and "duplicate-deleted" in events
+
+
+def test_review_resolve_supplement_of_files_the_supplement(lib, drop):
+    from tests.test_cli import run
+
+    drop("one", [ALPHA])
+    [paper] = ingest()
+    drop("long", [ALPHA, "a", "b", "c", "d"])
+    [held] = ingest()
+    code, body = run("review", "resolve", held["id"][:12], "--supplement-of", paper["id"][:12])
+    assert code == 0 and body["data"]["supplement_of"] == paper["id"]
+    [si] = ingest()
+    assert si["kind"] == "supporting-information" and si["parent"] == paper["id"]
+    code, body = run("show", paper["id"][:12])
+    assert [s["id"] for s in body["data"]["supplements"]] == [si["id"]]
