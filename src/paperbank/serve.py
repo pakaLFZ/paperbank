@@ -35,6 +35,9 @@ from .refusal import Refusal
 from .store import Store, read_json
 
 READER_VERSION = 2
+# A desktop shell (Tauri v2) serves the web app from its own origin and talks to this server: those origins, and
+# only those, may read its answers. A browser on the server's own address needs no header.
+APP_ORIGINS = ("tauri://localhost", "http://tauri.localhost", "https://tauri.localhost")
 
 
 def port_answers(port: int) -> str | None:
@@ -81,8 +84,23 @@ def make_handler(store: Store, loads: Loads | None = None):
         def log_message(self, *args) -> None:
             return
 
+        def cors(self) -> None:
+            origin = self.headers.get("Origin")
+            if origin in APP_ORIGINS:
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+
+        def do_OPTIONS(self) -> None:
+            self.send_response(204)
+            self.cors()
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Filename, Range")
+            self.send_header("Access-Control-Max-Age", "86400")
+            self.end_headers()
+
         def send(self, code: int, body: bytes, kind: str, cache: str = "no-store") -> None:
             self.send_response(code)
+            self.cors()
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", cache)
@@ -104,12 +122,14 @@ def make_handler(store: Store, loads: Loads | None = None):
                     start, end = max(0, len(data) - int(wanted[2])), len(data) - 1
                 if start > end:
                     self.send_response(416)
+                    self.cors()
                     self.send_header("Content-Range", f"bytes */{len(data)}")
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
                 self.send_response(206)
                 self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
+            self.cors()
             self.send_header("Content-Type", "application/pdf")
             self.send_header("Accept-Ranges", "bytes")
             self.send_header("Content-Length", str(end - start + 1))

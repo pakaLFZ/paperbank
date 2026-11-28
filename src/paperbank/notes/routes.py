@@ -149,6 +149,7 @@ def attached(handler, store, path: str) -> bool:
 
 def events(handler, store, after: int | None) -> None:
     handler.send_response(200)
+    handler.cors()
     handler.send_header("Content-Type", "text/event-stream")
     handler.send_header("Cache-Control", "no-cache")
     handler.end_headers()

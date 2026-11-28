@@ -1,0 +1,6 @@
+graft spec
+graft skills
+graft tests
+graft web
+prune web/node_modules
+global-exclude __pycache__ *.py[cod] .DS_Store

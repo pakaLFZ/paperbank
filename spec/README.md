@@ -20,3 +20,4 @@ The standing rules of the repository (identity is the PDF's sha256, the PDF is n
 | `comments/` | `mentions.md` | `@` in a comment searches the library and links a paper |
 | | `attachments.md` | Files attached to a comment, images previewed |
 | `library/` | `layout.md` | The Library and Notes pages share one column and one search-field width |
+| `app/` | `desktop.md` | The Tauri v2 desktop app: local, fully agentic; the seams in place, the shell, the agent's routes and verbs; the publishable wheel it starts |

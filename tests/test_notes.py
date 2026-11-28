@@ -64,6 +64,18 @@ def test_attached_files_and_pdf_ranges(http, filled):
         assert answer.headers["Content-Range"] == f"bytes 0-9/{len(whole)}"
 
 
+def test_desktop_origin_may_read(http):
+    request = urllib.request.Request(http.base + "/api/library", headers={"Origin": "tauri://localhost"})
+    with urllib.request.urlopen(request, timeout=10) as answer:
+        assert answer.headers["Access-Control-Allow-Origin"] == "tauri://localhost"
+    request = urllib.request.Request(http.base + "/api/library", headers={"Origin": "https://example.org"})
+    with urllib.request.urlopen(request, timeout=10) as answer:
+        assert answer.headers["Access-Control-Allow-Origin"] is None
+    request = urllib.request.Request(http.base + "/api/notes", method="OPTIONS", headers={"Origin": "http://tauri.localhost"})
+    with urllib.request.urlopen(request, timeout=10) as answer:
+        assert answer.status == 204 and "PATCH" in answer.headers["Access-Control-Allow-Methods"]
+
+
 def test_shape_checks_and_labels():
     assert shape.cite_label("Kai Peksa; B. Lang", 2015) == "Peksa & Lang 2015"
     assert shape.cite_label("Kai Peksa; B. Lang; C. Wu", 2015) == "Peksa et al. 2015"

@@ -1,5 +1,6 @@
 import katex from "katex";
 import MarkdownIt, { type StateBlock, type StateInline } from "markdown-it";
+import { server } from "../api";
 
 export function renderMath(tex: string, display: boolean): string {
   return katex.renderToString(tex, { displayMode: display, throwOnError: false, output: "html" });
@@ -64,6 +65,12 @@ md.renderer.rules.link_open = (tokens, index, options, env, self) => {
     tokens[index].attrSet("rel", "noreferrer");
   }
   return defaultLink ? defaultLink(tokens, index, options, env, self) : self.renderToken(tokens, index, options);
+};
+
+const defaultImage = md.renderer.rules.image!;
+md.renderer.rules.image = (tokens, index, options, env, self) => {
+  tokens[index].attrSet("src", server(String(tokens[index].attrGet("src") ?? "")));
+  return defaultImage(tokens, index, options, env, self);
 };
 
 export function renderMarkdown(text: string): string {

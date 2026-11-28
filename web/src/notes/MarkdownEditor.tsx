@@ -14,6 +14,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { useEffect, useRef, type RefObject } from "react";
+import { server } from "../api";
 import { insertFiles, paperMentions } from "./attach";
 import { renderMath } from "./markdown";
 
@@ -57,7 +58,7 @@ class ImageWidget extends WidgetType {
   }
   toDOM() {
     const image = document.createElement("img");
-    image.src = this.src;
+    image.src = server(this.src);
     image.alt = this.alt;
     image.className = "pb-image";
     return image;

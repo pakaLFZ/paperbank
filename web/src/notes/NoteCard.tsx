@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { MessageCircle } from "lucide-react";
 import { useMemo } from "react";
-import type { Note } from "../api";
+import { server, type Note } from "../api";
 import { go } from "../nav";
 import { renderMarkdown } from "./markdown";
 
@@ -44,7 +44,7 @@ export function Quote({ note, clamp }: { note: Note; clamp?: boolean }) {
   if (note.shot) {
     return (
       <img
-        src={`/shot/${note.id}.png`}
+        src={server(`/shot/${note.id}.png`)}
         alt={`Marked area on page ${note.page}`}
         loading="lazy"
         draggable={false}

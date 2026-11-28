@@ -1,6 +1,7 @@
 import { AnnotationMode, getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from "pdfjs-dist";
 import { EventBus, PDFFindController, PDFLinkService, PDFViewer, SpreadMode } from "pdfjs-dist/web/pdf_viewer.mjs";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { server } from "../api";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -35,7 +36,7 @@ export async function openViewer(container: HTMLDivElement, paper: string): Prom
   });
   links.setViewer(viewer);
   const task = getDocument({
-    url: `/pdf/${paper}`,
+    url: server(`/pdf/${paper}`),
     cMapUrl: "/assets/pdfjs/cmaps/",
     cMapPacked: true,
     standardFontDataUrl: "/assets/pdfjs/standard_fonts/",

@@ -131,6 +131,12 @@ def test_reopened_paper_refiled_without_doi_keeps_its_history(filled):
     assert body["data"]["record"]["resolution"]["review_reason"]["previous_doi"] == "10.1234/alpha"
 
 
+def test_web_app_is_built_into_the_package():
+    web = Path(__file__).resolve().parent.parent / "src" / "paperbank" / "web"
+    assert (web / "index.html").is_file(), "cd web && pnpm install && pnpm build"
+    assert list((web / "assets").glob("index-*.js")), "cd web && pnpm install && pnpm build"
+
+
 def test_source_files_stay_under_500_lines():
     src = Path(__file__).resolve().parents[1]
     banned = {"utils.py", "helpers.py", "misc.py", "common.py", "core.py"}

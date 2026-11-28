@@ -72,6 +72,17 @@ export type NoteQuery = {
   limit?: number;
 };
 
+/*
+ * Where the paperbank server answers. In a browser the page comes from the server itself, so paths stay relative;
+ * a desktop shell (Tauri) serves the page from its bundle and sets window.__PAPERBANK_SERVER__ to the local
+ * server it started, e.g. "http://127.0.0.1:8890". Every server address in the app goes through server().
+ */
+const SERVER = ((window as { __PAPERBANK_SERVER__?: string }).__PAPERBANK_SERVER__ ?? "").replace(/\/$/, "");
+
+export function server(path: string): string {
+  return path.startsWith("/") ? SERVER + path : path;
+}
+
 export type Attached = { url: string; name: string; size: number; type: string };
 
 /* Files chosen in a comment but not yet stored: their local address, and the lasting one when the upload lands. */
@@ -79,7 +90,7 @@ const uploading = new Map<string, Promise<string>>();
 
 export function uploadFile(file: File): { address: string; saved: Promise<string> } {
   const address = URL.createObjectURL(file);
-  const saved = fetch("/api/files", { method: "POST", body: file, headers: { "X-Filename": encodeURIComponent(file.name) } })
+  const saved = fetch(server("/api/files"), { method: "POST", body: file, headers: { "X-Filename": encodeURIComponent(file.name) } })
     .then((answer) => answer.json())
     .then((stored: Attached & { error?: { missing: string } }) => {
       if (stored.error) throw new Error(stored.error.missing);
@@ -106,7 +117,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     init.body = JSON.stringify(body);
     init.headers = { "Content-Type": "application/json" };
   }
-  const answer = await fetch(path, init);
+  const answer = await fetch(server(path), init);
   const data = await answer.json();
   if (!answer.ok) {
     const error = data?.error;
@@ -150,7 +161,7 @@ let source: EventSource | null = null;
 export function onNoteEvent(listener: (event: NoteEvent) => void): () => void {
   listeners.add(listener);
   if (!source) {
-    source = new EventSource("/api/events");
+    source = new EventSource(server("/api/events"));
     source.onmessage = (message) => {
       const event = JSON.parse(message.data) as NoteEvent;
       for (const each of listeners) each(event);

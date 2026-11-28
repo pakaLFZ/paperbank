@@ -1,5 +1,5 @@
 import { PDFDocument, PDFHexString, PDFString, type PDFPage } from "pdf-lib";
-import type { Note } from "../api";
+import { server, type Note } from "../api";
 
 /*
  * A copy of the paper with the reader's marks written in as standard PDF annotations (Highlight, Underline, Ink,
@@ -30,7 +30,7 @@ function place(page: PDFPage) {
 }
 
 export async function exportWithMarks(paper: string, notes: Note[]): Promise<Blob> {
-  const bytes = await fetch(`/pdf/${paper}`).then((answer) => answer.arrayBuffer());
+  const bytes = await fetch(server(`/pdf/${paper}`)).then((answer) => answer.arrayBuffer());
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   const pages = doc.getPages();
   for (const note of notes) {

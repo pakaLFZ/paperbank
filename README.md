@@ -206,23 +206,30 @@ web app served by `paperbank serve` on 127.0.0.1, with three places:
 | place | what it does |
 |---|---|
 | Library (`/`) | one search over titles, authors and abstracts, and over the full text with the page of each hit; with no search, every paper, last read or annotated first |
-| Reader (`/read/<id>?page=N&note=<note id>&find=<words>`) | the PDF (pdf.js), its contents, find in the paper, and the marks below; reopens at the page last read |
-| Notes (`/notes?q=<words>`) | every note as a card: the quote under its marker colour, or the picture of the marked area, the comment, the tags and the reference (`Peksa et al. 2015, p. 4`); one search over quotes, comments, replies, tags and references; filters by colour, tag, commented, deleted |
+| Reader (`/read/<id>?page=N&note=<note id>&find=<words>`) | the PDF (pdf.js), one page or two side by side, its contents, find in the paper, and the marks below; reopens at the page last read |
+| Notes (`/notes?q=<words>`) | every note as a card: an area's picture or the commented words under their marker colour, the comment, the tags and the reference (`Peksa et al. 2015, p. 4`); one search over quotes, comments, replies, tags and references; filters by colour, tag, commented, deleted |
 
 Marks, each kept in `<root>/notes/notes.db` (never in the PDF, whose bytes are its id):
 
 | tool | key | makes |
 |---|---|---|
-| Select | V | select words: a bar offers a colour (highlight), underline, comment, copy with reference; click a mark to open it |
+| Select | V | select words: a bar offers a colour (highlight), underline, comment (C), copy with reference; click a mark to select it |
 | Highlight, Underline | H, U | every selection becomes that mark at once |
 | Draw | P | pen strokes; strokes within 1.4 s are one note, with a picture of the area |
+| Erase | E | press or drag over a mark to remove it; on a drawing, only the stroke under it |
 | Mark an area | R | a box over a figure, an equation or a table; its picture is kept and the comment box opens |
 | Write on the page | T | words in the marker colour, drawn on the page itself |
 | Pin a comment | N | a comment at a spot |
 
+Highlights, underlines, drawings and words on the page are marks on the page; areas, commented words and pinned
+comments are notes, and only notes are listed in the notes panel and on the Notes page. The eye button hides every mark.
+Every write shows at once and reaches the server after: a new mark, its comment box, a sent comment, a delete.
+
 A comment is Markdown with LaTeX (`$E_\mathrm{ads}$`, `$$...$$`), previewed as it is typed: away from the cursor's line
-the marks fold away and math is typeset. Ctrl+Enter keeps it, Esc leaves the mark without one, and a click elsewhere
-keeps what was typed. An opened note saves its comment as it is edited and holds a thread of replies, the reader's and
+the marks fold away, math is typeset and images show. Enter sends, Shift+Enter starts a new line, Esc leaves the mark
+without one, and a click elsewhere keeps what was typed. `@` searches the library and links a paper
+(`[@Alpha 2020](/read/<id>)`, opened in the reader with a click). Files are attached with the paperclip, by pasting or
+by dropping them; each is kept once under its sha256 in `<root>/notes/files/` and images show in place. An opened note saves its comment as it is edited and holds a thread of replies, the reader's and
 agents'. Colours are plain; the last ones picked come first, and any other comes from the picker. Hovering a link in
 the paper (a citation, a figure, an equation) shows where it leads; following one leaves a Back button. Download gives
 the PDF with the marks written in as standard PDF annotations (Highlight, Underline, Ink, FreeText, Square, Text, each
@@ -241,6 +248,22 @@ paperbank notes export <paper id>                # the paper's notes as Markdown
 
 The web app's source is `web/` (React, pdf.js, CodeMirror); `cd web && pnpm install && pnpm build` writes it into
 `src/paperbank/web`, which the package ships, so running paperbank needs no Node.
+
+## Publishing
+
+The wheel carries the built web app, so build it first; `tests/test_cli.py` fails when it is missing.
+
+```bash
+cd web && pnpm install && pnpm build && cd ..
+.venv/bin/pytest -q
+python -m pip install build twine
+python -m build                  # dist/paperbank-<version>.tar.gz and dist/paperbank-<version>-py3-none-any.whl
+python -m twine check dist/*
+python -m twine upload dist/*    # PyPI credentials or a trusted-publisher token
+```
+
+The version lives in `src/paperbank/__init__.py` only. The source archive also carries `spec/`, `skills/`, `tests/`
+and the web app's source.
 
 ## Opening a paper from a remote machine
 

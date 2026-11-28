@@ -1,7 +1,7 @@
 import { ArrowLeft, BookOpen, Download, Eye, EyeOff, PanelLeft, PanelRight, Search } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, onNoteEvent, type NewNote, type Note, type Paper } from "../api";
+import { api, onNoteEvent, server, type NewNote, type Note, type Paper } from "../api";
 import { linkClick, type Route } from "../nav";
 import { useColors } from "../notes/colors";
 import { isComment } from "../notes/NoteCard";
@@ -433,7 +433,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   };
 
   const exportMarkdown = async () => {
-    const text = await fetch(`/api/export/${route.paper}.md`).then((answer) => answer.text());
+    const text = await fetch(server(`/api/export/${route.paper}.md`)).then((answer) => answer.text());
     download(new Blob([text], { type: "text/markdown" }), `${(paper?.label ?? "notes").replace(/[^\w .&-]+/g, "")} notes.md`);
   };
 
@@ -532,7 +532,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
                 </button>
               </Popover.Close>
               <Popover.Close asChild>
-                <a href={`/pdf/${route.paper}`} download className="flex h-8 items-center rounded-[var(--radius-control)] px-2.5 text-[13px] hover:bg-[var(--color-hover)]">
+                <a href={server(`/pdf/${route.paper}`)} download className="flex h-8 items-center rounded-[var(--radius-control)] px-2.5 text-[13px] hover:bg-[var(--color-hover)]">
                   Original PDF
                 </a>
               </Popover.Close>
