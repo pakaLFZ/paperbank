@@ -4,9 +4,9 @@ import { MarkdownEditor } from "../notes/MarkdownEditor";
 import { IconButton } from "../ui/controls";
 
 /*
- * The comment box that opens beside a fresh mark, in folio's manner: it floats with a lift, Ctrl+Enter or Send
- * keeps it, Esc leaves the mark without a comment, and a press anywhere else keeps what was typed (an empty box
- * just closes).
+ * The comment box that opens the instant an area or a passage is chosen, in folio's manner: it floats with a lift,
+ * Enter or Send sends at once (Shift+Enter starts a new line), Esc leaves the mark without a comment, and a press
+ * anywhere else keeps what was typed (an empty box just closes).
  */
 export function Composer({ initial, onDone }: { initial: string; onDone: (text: string | null) => void }) {
   const [text, setText] = useState(initial);
@@ -40,9 +40,10 @@ export function Composer({ initial, onDone }: { initial: string; onDone: (text: 
         onCancel={() => onDone(null)}
         placeholder="Comment in Markdown"
         autoFocus
+        enterSends
         className="max-h-[40vh] min-w-0 flex-1 overflow-y-auto py-0.5"
       />
-      <IconButton label="Keep" keys="Ctrl Enter" className="size-7" onClick={() => onDone(latest.current.trim() ? latest.current : null)}>
+      <IconButton label="Send" keys="Enter" className="size-7" onClick={() => onDone(latest.current.trim() ? latest.current : null)}>
         <CornerDownLeft size={14} strokeWidth={1.8} />
       </IconButton>
     </div>

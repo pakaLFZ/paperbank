@@ -6,7 +6,7 @@ import { api, onNoteEvent, type Note } from "../api";
 import { go } from "../nav";
 import { SearchField, TopBar } from "../ui/TopBar";
 import { colorName } from "./ColorDots";
-import { NoteCard } from "./NoteCard";
+import { isComment, NoteCard } from "./NoteCard";
 import { NoteDetail } from "./NoteDetail";
 
 type Filters = { color: string | null; tag: string | null; commented: boolean; deleted: boolean };
@@ -21,7 +21,7 @@ export function NotesPage({ initial }: { initial: string }) {
   const load = useCallback(() => {
     api
       .notes({ q, color: filters.color ?? undefined, tag: filters.tag ?? undefined, commented: filters.commented, deleted: filters.deleted, limit: 400 })
-      .then((found) => setNotes(found.notes));
+      .then((found) => setNotes(found.notes.filter(isComment)));
     api.meta().then(setMeta);
   }, [q, filters]);
 
@@ -75,7 +75,7 @@ export function NotesPage({ initial }: { initial: string }) {
         </div>
         {notes && notes.length === 0 ? (
           <p className="mt-16 text-center text-[var(--color-ink-faint)]">
-            {q || filters.color || filters.tag || filters.commented ? "Nothing matches." : filters.deleted ? "Nothing deleted." : "Marks and comments you make while reading gather here."}
+            {q || filters.color || filters.tag || filters.commented ? "Nothing matches." : filters.deleted ? "Nothing deleted." : "Comments you make while reading gather here."}
           </p>
         ) : null}
         <div className="mt-8 gap-4 [column-fill:balance] sm:columns-2 xl:columns-3">

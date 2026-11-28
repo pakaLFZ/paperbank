@@ -1,4 +1,4 @@
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, insertNewlineAndIndent } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 import { syntaxTree } from "@codemirror/language";
 import { EditorState, RangeSetBuilder, type Range } from "@codemirror/state";
@@ -145,10 +145,12 @@ const look = EditorView.theme({
   ".cm-scroller": { fontFamily: "var(--font-sans)", lineHeight: "1.55" },
 });
 
-export function MarkdownEditor({ value, onChange, onSubmit, onCancel, placeholder, autoFocus, className }: {
+export function MarkdownEditor({ value, onChange, onSubmit, onCancel, placeholder, autoFocus, className, enterSends = false }: {
   value: string;
   onChange: (value: string) => void;
   onSubmit?: () => void;
+  /** Enter sends and Shift+Enter starts a new line, as in a chat box; otherwise Ctrl+Enter sends. */
+  enterSends?: boolean;
   onCancel?: () => void;
   placeholder?: string;
   autoFocus?: boolean;
@@ -156,12 +158,14 @@ export function MarkdownEditor({ value, onChange, onSubmit, onCancel, placeholde
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const handlers = useRef({ onChange, onSubmit, onCancel });
-  handlers.current = { onChange, onSubmit, onCancel };
+  const handlers = useRef({ onChange, onSubmit, onCancel, enterSends });
+  handlers.current = { onChange, onSubmit, onCancel, enterSends };
 
   useEffect(() => {
     const keys = keymap.of([
       { key: "Mod-Enter", run: () => (handlers.current.onSubmit?.(), true) },
+      { key: "Enter", run: () => (handlers.current.enterSends ? (handlers.current.onSubmit?.(), true) : false) },
+      { key: "Shift-Enter", run: insertNewlineAndIndent },
       { key: "Escape", run: () => (handlers.current.onCancel?.(), Boolean(handlers.current.onCancel)) },
       ...defaultKeymap,
       ...historyKeymap,

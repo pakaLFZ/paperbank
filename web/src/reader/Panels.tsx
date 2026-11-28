@@ -9,17 +9,23 @@ import { IconButton } from "../ui/controls";
 
 type OutlineItem = { title: string; dest: string | unknown[] | null; items: OutlineItem[] };
 
+/**
+ * A floating pane over the page; the page never moves for it. The right pane, as cavitas's panel does, reaches to
+ * the corner and keeps the reader's corner buttons where they stand, so opening it swaps nothing and moves nothing:
+ * the buttons end up inside it, in its header slot.
+ */
 export function Pane({ side, open, children }: { side: "left" | "right"; open: boolean; children: ReactNode }) {
   return (
     <aside
       aria-hidden={!open}
       className={clsx(
-        "glass fixed bottom-3 top-[60px] z-20 overflow-y-auto rounded-[var(--radius-pane)] transition-[transform,opacity] duration-300 [transition-timing-function:var(--ease)]",
-        side === "left" ? "left-3 w-[min(var(--rail-w),calc(100vw-24px))] p-2" : "right-3 w-[min(var(--panel-w),calc(100vw-24px))] p-3",
+        "glass fixed z-20 flex flex-col rounded-[var(--radius-pane)] transition-[transform,opacity] duration-300 [transition-timing-function:var(--ease)]",
+        side === "left" ? "bottom-3 left-3 top-[60px] w-[min(var(--rail-w),calc(100vw-24px))]" : "bottom-1 right-1 top-1 w-[min(calc(var(--panel-w)+8px),calc(100vw-8px))]",
         open ? "translate-x-0 opacity-100" : clsx("pointer-events-none opacity-0", side === "left" ? "-translate-x-4" : "translate-x-4"),
       )}
     >
-      {children}
+      {side === "right" ? <div className="h-11 shrink-0" aria-hidden /> : null}
+      <div className={clsx("min-h-0 flex-1 overflow-y-auto", side === "left" ? "p-2" : "p-3")}>{children}</div>
     </aside>
   );
 }
@@ -91,7 +97,7 @@ export function PaperNotes({ notes, selected, onSelect, onChange }: {
     openRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [selected, present]);
   if (!notes.length) {
-    return <p className="px-2 py-6 text-center text-[13px] text-[var(--color-ink-faint)]">Select words to mark them, or pick a tool below.</p>;
+    return <p className="px-2 py-6 text-center text-[13px] text-[var(--color-ink-faint)]">Mark an area, or select words and comment on them.</p>;
   }
   return (
     <div className="flex flex-col">

@@ -34,7 +34,7 @@ export function LibraryPage({ initial }: { initial: string }) {
   return (
     <div className="h-full overflow-y-auto">
       <TopBar place="library" />
-      <main className="mx-auto max-w-[860px] px-4 pb-24 pt-6 sm:px-6">
+      <main className="mx-auto box-content max-w-[860px] px-4 pb-24 pt-6 sm:px-6">
         <SearchField value={q} onChange={setQ} placeholder="Search titles, authors and the full text" />
         {error ? <p className="mt-8 text-[var(--color-danger)]">{error}</p> : null}
         {found && found.papers.length === 0 && pages.length === 0 ? (

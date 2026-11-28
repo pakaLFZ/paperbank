@@ -1,0 +1,22 @@
+# Feature specifications
+
+Each file records a feature as the user described it. Code follows the spec. When a description changes, the new demand is first restated to the user and confirmed, then this folder is updated, and only then is the code changed. A file holds at most 500 lines and covers one topic.
+
+Every file has the same parts:
+
+- **Demand**: what the user asked for. A line marked *(user, date)* is the user's own description, quoted where the words matter. A line marked *(from code)* was written down from what paperbank does and has not yet been confirmed by the user. Where the two disagree, the user's line decides.
+- **Behaviour**: what a person or an agent sees, stated so that it can be checked.
+- **Never**: the designs that were tried or proposed and rejected, so they are not built again.
+- **Status**: where the code does not yet meet the demand.
+- **Where it lives** and **Checks**: the code and the tests that hold it.
+
+The standing rules of the repository (identity is the PDF's sha256, the PDF is never modified, every refusal names its fix) are in `CLAUDE.md`; the reader's visual brief is `web/PRODUCT.md`.
+
+| Folder | File | Topic |
+|--------|------|-------|
+| `reader/` | `panels.md` | The contents and notes panels float over the page; the corner buttons stand still and the open notes panel takes them in, as cavitas's panel does |
+| | `marks-and-comments.md` | Marks (highlight, underline, pen, words on the page) stay on the page; areas and commented passages are notes; the comment box opens at once, Enter sends, sending is optimistic; marks can be hidden |
+| | `rendering.md` | Smooth scroll and zoom; one page or two pages side by side |
+| `comments/` | `mentions.md` | `@` in a comment searches the library and links a paper |
+| | `attachments.md` | Files attached to a comment, images previewed |
+| `library/` | `layout.md` | The Library and Notes pages share one column and one search-field width |

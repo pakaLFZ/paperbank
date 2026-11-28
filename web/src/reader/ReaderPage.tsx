@@ -1,9 +1,10 @@
-import { ArrowLeft, Download, PanelLeft, PanelRight, Search } from "lucide-react";
+import { ArrowLeft, Download, Eye, EyeOff, PanelLeft, PanelRight, Search } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, onNoteEvent, type Note, type Paper } from "../api";
+import { api, onNoteEvent, type NewNote, type Note, type Paper } from "../api";
 import { linkClick, type Route } from "../nav";
 import { useColors } from "../notes/colors";
+import { isComment } from "../notes/NoteCard";
 import { citationText } from "../notes/NoteDetail";
 import { IconButton, ThemeButton } from "../ui/controls";
 import { download, exportWithMarks } from "./exportPdf";
@@ -28,6 +29,16 @@ function useDark(): boolean {
   return dark;
 }
 
+const MARKS_SHOWN = "paperbank.marksShown";
+
+function storedMarksShown(): boolean {
+  try {
+    return localStorage.getItem(MARKS_SHOWN) !== "0";
+  } catch {
+    return true;
+  }
+}
+
 function typing(target: EventTarget | null): boolean {
   return Boolean((target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable=true], .cm-editor"));
 }
@@ -47,13 +58,22 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   const [right, setRight] = useState(Boolean(route.note));
   const [finding, setFinding] = useState<string | null>(route.find);
   const [zoomShown, setZoomShown] = useState(false);
+  const [marksShown, setMarksShown] = useState(storedMarksShown);
+  const unsettled = useRef(new Set<string>());
+  const created = useRef(new Map<string, Promise<Note>>());
   const { color } = useColors();
   const dark = useDark();
   const inkTimer = useRef<number | undefined>(undefined);
   const peek = usePeek(container, view?.pdf ?? null);
 
   const loadNotes = useCallback(() => {
-    api.notes({ paper: route.paper, limit: 1000 }).then((found) => setNotes(found.notes));
+    api.notes({ paper: route.paper, limit: 1000 }).then((found) =>
+      setNotes((list) => {
+        const kept = [...found.notes];
+        for (const note of list) if (unsettled.current.has(note.id)) kept.push(note);
+        return kept;
+      }),
+    );
   }, [route.paper]);
 
   useEffect(() => {
@@ -115,6 +135,74 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
 
   const upsert = (note: Note) => setNotes((list) => (list.some((n) => n.id === note.id) ? list.map((n) => (n.id === note.id ? { ...n, ...note } : n)) : [...list, note]).filter((n) => !n.deleted));
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(MARKS_SHOWN, marksShown ? "1" : "0");
+    } catch {
+      /* the choice then lasts for this visit only */
+    }
+  }, [marksShown]);
+
+  /* A new note is on the page and in the list the instant it is made; the server's copy replaces it when it answers. */
+  const draft = (fields: NewNote, shot?: () => string | null): Note => {
+    const now = new Date().toISOString();
+    const local: Note = {
+      id: `local-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      paper: fields.paper,
+      page: fields.page,
+      kind: fields.kind,
+      color: fields.color,
+      anchor: fields.anchor,
+      quote: fields.quote ?? "",
+      body: fields.body ?? "",
+      tags: [],
+      author: "",
+      created: now,
+      updated: now,
+      deleted: null,
+      shot: false,
+    };
+    setNotes((list) => [...list, local]);
+    unsettled.current.add(local.id);
+    const saving = new Promise<void>((resolve) => requestAnimationFrame(() => resolve())).then(() =>
+      api.create({ ...fields, shot: shot?.() ?? undefined }),
+    );
+    created.current.set(local.id, saving);
+    saving.then(
+      (real) => {
+        unsettled.current.delete(local.id);
+        setNotes((list) => {
+          const mine = list.find((n) => n.id === local.id);
+          const rest = list.filter((n) => n.id !== local.id && n.id !== real.id);
+          if (!mine) return rest;
+          rest.push({ ...real, body: mine.body });
+          return rest;
+        });
+        setComposer((open) => (open && open.id === local.id ? { ...real, body: open.body } : open));
+        setSelected((was) => (was === local.id ? real.id : was));
+      },
+      () => {
+        unsettled.current.delete(local.id);
+        setNotes((list) => list.filter((n) => n.id !== local.id));
+        setComposer((open) => (open && open.id === local.id ? null : open));
+      },
+    );
+    return local;
+  };
+
+  const serverId = async (id: string): Promise<string> => {
+    const saving = created.current.get(id);
+    return saving ? (await saving).id : id;
+  };
+
+  const removeNote = (id: string) => {
+    setNotes((list) => list.filter((n) => n.id !== id));
+    void serverId(id).then((real) => {
+      setNotes((list) => list.filter((n) => n.id !== real));
+      return api.remove(real);
+    });
+  };
+
   const flushInk = useCallback(() => {
     window.clearTimeout(inkTimer.current);
     setInk((draft) => {
@@ -137,11 +225,10 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     [flushInk],
   );
 
-  const mark = async (kind: "highlight" | "underline", chosen: Selected, markColor: string, comment: boolean) => {
+  const mark = (kind: "highlight" | "underline", chosen: Selected, markColor: string, comment: boolean) => {
     window.getSelection()?.removeAllRanges();
     setSelection(null);
-    const note = await api.create({ paper: route.paper, page: chosen.page, kind, anchor: { rects: chosen.rects }, color: markColor, quote: chosen.quote });
-    upsert(note);
+    const note = draft({ paper: route.paper, page: chosen.page, kind, anchor: { rects: chosen.rects }, color: markColor, quote: chosen.quote });
     if (comment) setComposer(note);
   };
 
@@ -150,7 +237,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     if ((event.target as HTMLElement).closest(".pb-draw button, [role=toolbar]")) return;
     const chosen = readSelection();
     if (chosen) {
-      if (tool === "highlight" || tool === "underline") void mark(tool, chosen, color, false);
+      if (tool === "highlight" || tool === "underline") mark(tool, chosen, color, false);
       else setSelection(chosen);
       return;
     }
@@ -159,26 +246,20 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     if (!pageEl || (event.target as HTMLElement).closest(".annotationLayer a")) return;
     const page = Number(pageEl.dataset.pageNumber);
     const rect = pageEl.getBoundingClientRect();
-    const hit = hitNote(notes.filter((n) => n.page === page), toPage(pageEl, event.clientX, event.clientY), rect.height / rect.width);
+    const hit = marksShown ? hitNote(notes.filter((n) => n.page === page), toPage(pageEl, event.clientX, event.clientY), rect.height / rect.width) : null;
     setSelected(hit ? hit.id : null);
-    if (hit) setRight(true);
+    if (hit && isComment(hit)) setRight(true);
   };
 
-  const onRegion = async (page: number, box: Box) => {
+  const onRegion = (page: number, box: Box) => {
     const div = pageDiv(container.current!, page);
-    const shot = div ? shotOf(div, box) : null;
-    const note = await api.create({ paper: route.paper, page, kind: "region", anchor: { box }, color, shot: shot ?? undefined });
-    upsert(note);
-    setComposer(note);
+    setComposer(draft({ paper: route.paper, page, kind: "region", anchor: { box }, color }, () => (div ? shotOf(div, box) : null)));
   };
 
-  const onPin = async (page: number, point: Point) => {
+  const onPin = (page: number, point: Point) => {
     const div = pageDiv(container.current!, page);
     const around: Box = [Math.max(0, point[0] - 0.2), Math.max(0, point[1] - 0.05), Math.min(1, point[0] + 0.2), Math.min(1, point[1] + 0.05)];
-    const shot = div ? shotOf(div, around) : null;
-    const note = await api.create({ paper: route.paper, page, kind: "note", anchor: { point }, color, shot: shot ?? undefined });
-    upsert(note);
-    setComposer(note);
+    setComposer(draft({ paper: route.paper, page, kind: "note", anchor: { point }, color }, () => (div ? shotOf(div, around) : null)));
   };
 
   const onTextDone = async (draft: TextDraft) => {
@@ -192,11 +273,10 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
 
   const onComposed = async (note: Note, text: string | null) => {
     setComposer(null);
-    if (text !== null) upsert(await api.update(note.id, { body: text }));
-    else if (note.kind === "note" && !note.body.trim()) {
-      await api.remove(note.id);
-      setNotes((list) => list.filter((n) => n.id !== note.id));
-    }
+    if (text !== null) {
+      setNotes((list) => list.map((n) => (n.id === note.id ? { ...n, body: text } : n)));
+      upsert(await api.update(await serverId(note.id), { body: text }));
+    } else if (note.kind === "note" && !note.body.trim()) removeNote(note.id);
   };
 
   const onStroke = (page: number, path: number[][]) => {
@@ -237,12 +317,12 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
         return;
       }
       if ((event.key === "Delete" || event.key === "Backspace") && selected) {
-        void api.remove(selected).then(() => setNotes((list) => list.filter((n) => n.id !== selected)));
+        removeNote(selected);
         setSelected(null);
         return;
       }
       if (event.key.toLowerCase() === "c" && selection) {
-        void mark("highlight", selection, color, true);
+        mark("highlight", selection, color, true);
         return;
       }
       const choice = TOOLS.find((t) => t.key.toLowerCase() === event.key.toLowerCase());
@@ -298,8 +378,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       <div
         ref={container}
         onMouseUp={onMouseUp}
-        className="absolute bottom-0 top-[52px] overflow-auto pb-24 pt-2 transition-[left,right] duration-300 [transition-timing-function:var(--ease)]"
-        style={{ left: left ? "calc(var(--rail-w) + 24px)" : 0, right: right ? "calc(var(--panel-w) + 24px)" : 0 }}
+        className="absolute inset-x-0 bottom-0 top-[52px] overflow-auto pb-24 pt-2"
       >
         <div className="pdfViewer" />
       </div>
@@ -314,6 +393,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
                 page={page}
                 host={host}
                 notes={notes.filter((n) => n.page === page)}
+                marksShown={marksShown}
                 selected={selected}
                 dark={dark}
                 tool={tool}
@@ -324,11 +404,11 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
                 textDraft={textDraft && textDraft.page === page ? textDraft : null}
                 onPick={(note) => {
                   setSelected(note.id);
-                  setRight(true);
+                  if (isComment(note)) setRight(true);
                 }}
                 onStroke={onStroke}
-                onRegion={(p, box) => void onRegion(p, box)}
-                onPin={(p, point) => void onPin(p, point)}
+                onRegion={onRegion}
+                onPin={onPin}
                 onText={setTextDraft}
                 onTextDone={(draft) => void onTextDone(draft)}
                 onComposed={(note, text) => void onComposed(note, text)}
@@ -357,6 +437,9 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
         >
           {Math.round(scale * 100)}%
         </span>
+        <IconButton label={marksShown ? "Hide marks" : "Show marks"} active={!marksShown} onClick={() => setMarksShown(!marksShown)}>
+          {marksShown ? <Eye size={16} strokeWidth={1.6} /> : <EyeOff size={16} strokeWidth={1.6} />}
+        </IconButton>
         <IconButton label="Find in this paper" keys="Ctrl F" onClick={() => setFinding((was) => (was === null ? "" : null))}>
           <Search size={16} strokeWidth={1.6} />
         </IconButton>
@@ -403,7 +486,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       </Pane>
       <Pane side="right" open={right}>
         <PaperNotes
-          notes={[...notes].sort((a, b) => a.page - b.page || (noteBounds(a.anchor)?.[1] ?? 0) - (noteBounds(b.anchor)?.[1] ?? 0))}
+          notes={notes.filter(isComment).sort((a, b) => a.page - b.page || (noteBounds(a.anchor)?.[1] ?? 0) - (noteBounds(b.anchor)?.[1] ?? 0))}
           selected={selected}
           onSelect={(note) => {
             setSelected(note?.id ?? null);
@@ -426,8 +509,8 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       {selection && selectionAt ? (
         <SelectionBar
           at={selectionAt}
-          onMark={(kind, markColor) => void mark(kind, selection, markColor, false)}
-          onComment={(markColor) => void mark("highlight", selection, markColor, true)}
+          onMark={(kind, markColor) => mark(kind, selection, markColor, false)}
+          onComment={(markColor) => mark("highlight", selection, markColor, true)}
           onCopy={() => navigator.clipboard.writeText(citationText({ quote: selection.quote, body: "", page: selection.page, source: paper } as Note))}
         />
       ) : null}

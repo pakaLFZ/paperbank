@@ -4,6 +4,13 @@ import { useMemo } from "react";
 import type { Note } from "../api";
 import { renderMarkdown } from "./markdown";
 
+/** What the notes lists hold: an area, a pinned comment, or marked words that carry a comment. A plain highlight, underline, pen stroke or word written on the page stays a mark on the page only. */
+export function isComment(note: Note): boolean {
+  if (note.kind === "region" || note.kind === "note") return true;
+  if (note.kind === "highlight" || note.kind === "underline") return Boolean(note.body.trim() || note.replies);
+  return false;
+}
+
 export function reference(note: Note): string {
   return `${note.source?.label ?? "Unknown"}, p. ${note.page}`;
 }

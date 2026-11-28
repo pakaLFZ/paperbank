@@ -1,0 +1,33 @@
+# Reader: marks, notes and the comment box
+
+## Demand
+
+- "there should be an option to not show annotation" *(user, 2026-11-28)*
+- "line and highlight they dont go to note part. only dash line square select and line select, and automatically at instant speed show input bar, which, ennter send (shift enter is next line), and send should be instant (optimisitic)" *(user, 2026-11-28)*. Reading: a plain underline or highlight is a mark on the page only; an area framed with the dashed-square tool, and selected words commented on, are notes and appear in the notes lists. For both, the comment box opens the instant the area or comment is chosen.
+
+## Behaviour
+
+- **Marks and notes.** The notes panel and the Notes page list a note when it is an area, a pinned comment, or a highlight/underline that carries a comment or replies. A plain highlight, underline, pen stroke or word written on the page is drawn on the page and listed nowhere. Clicking such a mark selects it (Delete removes it) but does not open the notes panel.
+- **Show or hide marks.** An eye button in the reader's top-right row hides every mark on every page and shows them again. While hidden, clicking the page selects nothing. The choice is remembered in this browser.
+- **Instant comment box.** Framing an area, or choosing Comment (or C) on selected words, shows the mark and the comment box in the same frame: the note is created locally first, the server's copy replaces it when it answers, and its picture is taken after the box is on screen.
+- **Sending.** Enter sends; Shift+Enter starts a new line; Esc leaves the mark without a comment; a press elsewhere keeps what was typed. The comment shows at once; the server write follows.
+- If the server refuses the new note, the local one disappears.
+
+## Never
+
+- A highlight or underline without a comment as a card in the notes lists.
+- A comment box that waits for the server before it appears.
+- Ctrl+Enter as the only way to send from the reader's comment box.
+
+## Status
+
+- Met in the code; not yet looked at in a browser by the user.
+- Pinned comments (the pin tool) are kept in the lists; the demand named only areas and selected words. *(from code)*
+
+## Where it lives
+
+- `web/src/reader/ReaderPage.tsx` (`draft`, `serverId`, `removeNote`, `onComposed`, the eye button), `web/src/reader/PageLayer.tsx` (`marksShown`), `web/src/reader/Composer.tsx`, `web/src/notes/MarkdownEditor.tsx` (`enterSends`), `web/src/notes/NoteCard.tsx` (`isComment`), `web/src/notes/NotesPage.tsx`.
+
+## Checks
+
+- `cd web && pnpm build`. No browser test yet.

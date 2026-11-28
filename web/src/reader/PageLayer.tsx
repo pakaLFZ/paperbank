@@ -13,10 +13,11 @@ export type TextDraft = { page: number; point: Point; text: string };
 const pct = (v: number) => `${v * 100}%`;
 
 /** Everything paperbank draws on one page: the marks, the stroke or box being drawn, and any open comment box. */
-export function PageLayer({ page, host, notes, selected, dark, tool, color, aspect, ink, composer, textDraft, onPick, onStroke, onRegion, onPin, onText, onTextDone, onComposed }: {
+export function PageLayer({ page, host, notes, marksShown, selected, dark, tool, color, aspect, ink, composer, textDraft, onPick, onStroke, onRegion, onPin, onText, onTextDone, onComposed }: {
   page: number;
   host: Host;
   notes: Note[];
+  marksShown: boolean;
   selected: string | null;
   dark: boolean;
   tool: Tool;
@@ -80,10 +81,10 @@ export function PageLayer({ page, host, notes, selected, dark, tool, color, aspe
 
   return (
     <>
-      {createPortal(<UnderMarks notes={notes} selected={selected} dark={dark} />, host.under)}
+      {marksShown ? createPortal(<UnderMarks notes={notes} selected={selected} dark={dark} />, host.under) : null}
       {createPortal(
         <>
-          <OverMarks notes={notes} selected={selected} aspect={aspect} onPick={onPick} />
+          {marksShown ? <OverMarks notes={notes} selected={selected} aspect={aspect} onPick={onPick} /> : null}
           {ink ? (
             <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 1 ${aspect}`} preserveAspectRatio="none">
               {ink.map((path, k) => (
