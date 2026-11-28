@@ -126,3 +126,14 @@ def test_watch_prints_only_the_reader(filled, capsys):
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [(line["kind"], line["text"]) for line in lines] == [("note", "look here"), ("message", "thanks")]
     assert lines[0]["read"] == f"paperbank notes show {mine['id']}"
+
+
+def test_backup_keeps_notes(filled, tmp_path):
+    notes = Notes(filled.root / "notes")
+    paper = run("filter", "--query", "{}")[1]["data"]["papers"][0]["id"]
+    notes.create({"paper": paper, "page": 1, "kind": "region", "anchor": {"box": [0, 0, 0.5, 0.5]}, "body": "kept"},
+                 "user", "", shot=b"\x89PNG")
+    code, body = run("backup", "--to", str(tmp_path / "bk"))
+    assert code == 0
+    copy = Notes(tmp_path / "bk" / "notes")
+    assert copy.search("kept")[0]["body"] == "kept" and list((tmp_path / "bk" / "notes" / "shots").glob("*.png"))

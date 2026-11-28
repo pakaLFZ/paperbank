@@ -142,7 +142,8 @@ def make_handler(store: Store, loads: Loads | None = None):
             url = urlparse(self.path)
             args = {k: v[0] for k, v in parse_qs(url.query).items()}
             if url.path == "/api/events":
-                return reader.events(self, store, int(args.get("after") or 0))
+                after = args.get("after") or self.headers.get("Last-Event-ID")
+                return reader.events(self, store, int(after) if after else None)
             try:
                 conn = index_mod.connect(store.index_path, readonly=True)
                 try:

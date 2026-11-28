@@ -16,6 +16,7 @@ import time
 from .. import index as index_mod
 from ..identity import resolve_prefix
 from ..notes import routes
+from ..notes.export import export_markdown
 from ..notes.db import READER, Notes
 from ..notes.shape import KINDS
 from ..refusal import Refusal
@@ -59,28 +60,6 @@ def watch(notes: Notes, after: int | None, once: bool) -> dict:
         if once:
             return {"after": seq, "printed": printed}
         time.sleep(1.0)
-
-
-def export_markdown(notes: Notes, conn, paper: str) -> str:
-    summary = routes.paper_rows(conn, "id = ?", (paper,))[0]
-    lines = [f"# {summary['title']}", "", f"{summary['label']}, {summary['container'] or ''}".rstrip(", "), ""]
-    for note in notes.search(paper=paper, limit=10000):
-        lines.append(f"## p. {note['page']}")
-        lines.append("")
-        if note["quote"]:
-            lines.append("> " + note["quote"].replace("\n", "\n> "))
-            lines.append(f"> ({summary['label']}, p. {note['page']})")
-            lines.append("")
-        if note["body"]:
-            lines.append(note["body"])
-            lines.append("")
-        for message in notes.get(note["id"])["messages"]:
-            lines.append(f"**{message['author']}:** {message['body']}")
-            lines.append("")
-        if note["tags"]:
-            lines.append(" ".join("#" + t for t in note["tags"]))
-            lines.append("")
-    return "\n".join(lines)
 
 
 def cmd_notes(args) -> dict:

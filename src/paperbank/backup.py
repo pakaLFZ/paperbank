@@ -1,6 +1,7 @@
 """Small-file backup: one JSON per paper (record, analysis, manual tags) sharded by id, plus a manifest.
 
-Ideas (items, gaps, relations) are copied as they are. No PDFs, page text, registry reference lists or index. Output is deterministic (sorted keys),
+Ideas (items, gaps, relations) are copied as they are; the reader's notes.db as a consistent SQLite snapshot, with the
+pictures of marked areas. No PDFs, page text, registry reference lists or index. Output is deterministic (sorted keys),
 so a re-run with nothing changed leaves the files byte-identical.
 """
 
@@ -8,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 from pathlib import Path
 
 from . import policy as policy_mod
@@ -53,6 +55,19 @@ def backup(store: Store, target: Path) -> dict:
             out = target / "ideas" / path.relative_to(ideas)
             if not out.is_file() or out.read_bytes() != path.read_bytes():
                 out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(path.read_bytes())
+                copied += 1
+    notes = store.root / "notes"
+    if (notes / "notes.db").is_file():
+        (target / "notes" / "shots").mkdir(parents=True, exist_ok=True)
+        source = sqlite3.connect(f"file:{notes / 'notes.db'}?mode=ro", uri=True)
+        snapshot = sqlite3.connect(target / "notes" / "notes.db")
+        source.backup(snapshot)
+        snapshot.close()
+        source.close()
+        for path in sorted((notes / "shots").glob("*.png")):
+            out = target / "notes" / "shots" / path.name
+            if not out.is_file():
                 out.write_bytes(path.read_bytes())
                 copied += 1
     (target / "policy.json").write_text(text(store.policy()))

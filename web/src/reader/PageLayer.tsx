@@ -1,0 +1,165 @@
+import { useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { Note } from "../api";
+import { fill } from "../notes/colors";
+import { Composer } from "./Composer";
+import { boxOf, clampPoint, noteBounds, toPage, type Box, type Point } from "./geometry";
+import { OverMarks, UnderMarks } from "./Marks";
+import type { Tool } from "./Toolbar";
+
+export type Host = { under: HTMLElement; over: HTMLElement };
+export type TextDraft = { page: number; point: Point; text: string };
+
+const pct = (v: number) => `${v * 100}%`;
+
+/** Everything paperbank draws on one page: the marks, the stroke or box being drawn, and any open comment box. */
+export function PageLayer({ page, host, notes, selected, dark, tool, color, aspect, ink, composer, textDraft, onPick, onStroke, onRegion, onPin, onText, onTextDone, onComposed }: {
+  page: number;
+  host: Host;
+  notes: Note[];
+  selected: string | null;
+  dark: boolean;
+  tool: Tool;
+  color: string;
+  aspect: number;
+  ink: number[][][] | null;
+  composer: Note | null;
+  textDraft: TextDraft | null;
+  onPick: (note: Note) => void;
+  onStroke: (page: number, path: number[][]) => void;
+  onRegion: (page: number, box: Box) => void;
+  onPin: (page: number, point: Point) => void;
+  onText: (draft: TextDraft) => void;
+  onTextDone: (draft: TextDraft) => void;
+  onComposed: (note: Note, text: string | null) => void;
+}) {
+  const surface = useRef<HTMLDivElement>(null);
+  const [stroke, setStroke] = useState<number[][] | null>(null);
+  const [drag, setDrag] = useState<{ from: Point; to: Point } | null>(null);
+  const drawing = tool === "pen" || tool === "region" || tool === "text" || tool === "note";
+  const pageEl = () => host.over.parentElement as HTMLElement;
+
+  const down = (event: React.PointerEvent) => {
+    if (event.button !== 0) return;
+    const point = clampPoint(toPage(pageEl(), event.clientX, event.clientY));
+    if (tool === "pen") {
+      surface.current?.setPointerCapture(event.pointerId);
+      setStroke([point]);
+    } else if (tool === "region") {
+      surface.current?.setPointerCapture(event.pointerId);
+      setDrag({ from: point, to: point });
+    }
+  };
+  const move = (event: React.PointerEvent) => {
+    if (!stroke && !drag) return;
+    const point = clampPoint(toPage(pageEl(), event.clientX, event.clientY));
+    if (stroke) {
+      const last = stroke[stroke.length - 1];
+      if (Math.hypot(point[0] - last[0], (point[1] - last[1]) * aspect) > 0.0015) setStroke([...stroke, point]);
+    }
+    if (drag) setDrag({ ...drag, to: point });
+  };
+  const up = (event: React.PointerEvent) => {
+    const point = clampPoint(toPage(pageEl(), event.clientX, event.clientY));
+    if (stroke) {
+      if (stroke.length > 1) onStroke(page, stroke);
+      setStroke(null);
+    } else if (drag) {
+      const box = boxOf(drag.from, point);
+      setDrag(null);
+      if (box[2] - box[0] > 0.01 && box[3] - box[1] > 0.006) onRegion(page, box);
+    } else if (tool === "note") {
+      onPin(page, point);
+    } else if (tool === "text") {
+      onText({ page, point, text: "" });
+    }
+  };
+
+  const composerBox = composer ? noteBounds(composer.anchor) : null;
+  const composerBelow = composerBox ? composerBox[3] < 0.72 : true;
+
+  return (
+    <>
+      {createPortal(<UnderMarks notes={notes} selected={selected} dark={dark} />, host.under)}
+      {createPortal(
+        <>
+          <OverMarks notes={notes} selected={selected} aspect={aspect} onPick={onPick} />
+          {ink ? (
+            <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 1 ${aspect}`} preserveAspectRatio="none">
+              {ink.map((path, k) => (
+                <polyline key={k} points={path.map(([x, y]) => `${x},${y * aspect}`).join(" ")} stroke={color} strokeWidth={0.003} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+              ))}
+            </svg>
+          ) : null}
+          {drawing ? (
+            <div
+              ref={surface}
+              className="absolute inset-0 touch-none"
+              style={{ pointerEvents: "auto", cursor: tool === "text" ? "text" : "crosshair" }}
+              onPointerDown={down}
+              onPointerMove={move}
+              onPointerUp={up}
+            >
+              {stroke ? (
+                <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 1 ${aspect}`} preserveAspectRatio="none">
+                  <polyline points={stroke.map(([x, y]) => `${x},${y * aspect}`).join(" ")} stroke={color} strokeWidth={0.003} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              ) : null}
+              {drag ? (
+                <div
+                  className="pointer-events-none absolute rounded-[3px]"
+                  style={{
+                    left: pct(Math.min(drag.from[0], drag.to[0])),
+                    top: pct(Math.min(drag.from[1], drag.to[1])),
+                    width: pct(Math.abs(drag.to[0] - drag.from[0])),
+                    height: pct(Math.abs(drag.to[1] - drag.from[1])),
+                    boxShadow: `0 0 0 1.5px ${color}`,
+                    background: fill(color, 0.1),
+                  }}
+                />
+              ) : null}
+            </div>
+          ) : null}
+          {textDraft ? (
+            <textarea
+              autoFocus
+              value={textDraft.text}
+              onChange={(event) => onText({ ...textDraft, text: event.target.value })}
+              onBlur={() => onTextDone(textDraft)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" || (event.key === "Enter" && (event.metaKey || event.ctrlKey))) (event.target as HTMLTextAreaElement).blur();
+              }}
+              onPointerDown={(event) => event.stopPropagation()}
+              placeholder="Write"
+              aria-label="Write on the page"
+              rows={2}
+              className="absolute resize-none rounded-[3px] bg-transparent font-medium leading-[1.25] outline outline-1 outline-dashed"
+              style={{
+                left: pct(textDraft.point[0]),
+                top: pct(textDraft.point[1]),
+                width: pct(Math.min(0.34, 0.98 - textDraft.point[0])),
+                color,
+                outlineColor: color,
+                fontSize: "1.4cqh",
+                pointerEvents: "auto",
+              }}
+            />
+          ) : null}
+          {composer && composerBox ? (
+            <div
+              className="absolute z-10"
+              style={{
+                left: `clamp(0px, ${pct(composerBox[0])}, calc(100% - min(340px, 80vw)))`,
+                top: composerBelow ? `calc(${pct(composerBox[3])} + 10px)` : undefined,
+                bottom: composerBelow ? undefined : `calc(${pct(1 - composerBox[1])} + 10px)`,
+              }}
+            >
+              <Composer initial={composer.body} onDone={(text) => onComposed(composer, text)} />
+            </div>
+          ) : null}
+        </>,
+        host.over,
+      )}
+    </>
+  );
+}

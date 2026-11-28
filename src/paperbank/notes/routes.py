@@ -12,6 +12,7 @@
   DELETE /api/notes/<id>/messages/<mid>  take back one of the reader's own replies
   GET    /api/notes-meta                 tags and colours in use
   POST   /api/reading                    {paper, page}
+  GET    /api/export/<paper id>.md       the paper's notes as Markdown
   GET    /api/events?after=<seq>         server-sent events, one per write, from any writer (an agent's CLI too)
   GET    /shot/<note id>.png             the picture of a region note
   GET    /assets/..., any other page     the built web app (src/paperbank/web)
@@ -97,12 +98,13 @@ def static(handler, path: str) -> bool:
     return False
 
 
-def events(handler, store, after: int) -> None:
+def events(handler, store, after: int | None) -> None:
     handler.send_response(200)
     handler.send_header("Content-Type", "text/event-stream")
     handler.send_header("Cache-Control", "no-cache")
     handler.end_headers()
     notes = notes_for(store)
+    after = notes.last_seq() if after is None else after
     quiet = 0.0
     try:
         while True:
@@ -127,9 +129,6 @@ def events(handler, store, after: int) -> None:
 
 def handle(handler, method: str, path: str, args: dict, body: dict, store, conn) -> bool:
     """Answer one request if it belongs to the reader; False leaves it to serve's own routes."""
-    if method == "GET" and path == "/api/events":
-        events(handler, store, int(args.get("after") or 0))
-        return True
     if method == "GET" and (path.startswith("/assets/") or path in ("/", "/notes") or path.startswith("/read/")):
         return static(handler, path)
     if not (path.startswith("/api/") or path.startswith("/shot/")):
@@ -165,6 +164,11 @@ def route(handler, method: str, path: str, args: dict, body: dict, conn, notes: 
         if not target.is_file():
             raise Refusal("no_shot", f"a picture for note {Path(path).stem}", "GET /api/notes/<id>")
         handler.send(200, target.read_bytes(), "image/png", cache="public, max-age=31536000, immutable")
+        return True
+    if method == "GET" and path.startswith("/api/export/") and path.endswith(".md"):
+        from .export import export_markdown
+        paper = resolve_prefix(Path(path).stem, ids)
+        handler.send(200, export_markdown(notes, conn, paper).encode(), "text/markdown; charset=utf-8")
         return True
     if path == "/api/notes" and method == "GET":
         found = notes.search(args.get("q", ""), paper=args.get("paper"), color=args.get("color"),

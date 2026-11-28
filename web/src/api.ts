@@ -1,0 +1,134 @@
+export type Paper = {
+  id: string;
+  title: string;
+  authors: string | null;
+  year: number | null;
+  container: string | null;
+  container_short: string | null;
+  doi: string | null;
+  kind: string | null;
+  total_pages: number | null;
+  label: string;
+  read?: { page: number; at: string } | null;
+  noted?: string | null;
+};
+
+export type PageHit = { id: string; page: number; snippet: string; title: string; year: number | null };
+
+export type Kind = "highlight" | "underline" | "region" | "ink" | "text" | "note";
+
+export type Anchor = {
+  rects?: number[][];
+  box?: number[];
+  paths?: number[][][];
+  width?: number;
+  size?: number;
+  point?: number[];
+};
+
+export type Message = { id: string; note: string; author: string; body: string; at: string };
+
+export type Note = {
+  id: string;
+  paper: string;
+  page: number;
+  kind: Kind;
+  color: string;
+  anchor: Anchor;
+  quote: string;
+  body: string;
+  tags: string[];
+  author: string;
+  created: string;
+  updated: string;
+  deleted: string | null;
+  shot: boolean;
+  snippet?: string | null;
+  replies?: number;
+  messages?: Message[];
+  source?: Paper | null;
+};
+
+export type NewNote = {
+  paper: string;
+  page: number;
+  kind: Kind;
+  anchor: Anchor;
+  color: string;
+  quote?: string;
+  body?: string;
+  tags?: string[];
+  shot?: string;
+};
+
+export type NoteQuery = {
+  q?: string;
+  paper?: string;
+  color?: string;
+  tag?: string;
+  kind?: string;
+  commented?: boolean;
+  deleted?: boolean;
+  limit?: number;
+};
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const init: RequestInit = { method };
+  if (body !== undefined) {
+    init.body = JSON.stringify(body);
+    init.headers = { "Content-Type": "application/json" };
+  }
+  const answer = await fetch(path, init);
+  const data = await answer.json();
+  if (!answer.ok) {
+    const error = data?.error;
+    throw new Error(error ? `${error.missing}` : `HTTP ${answer.status}`);
+  }
+  return data as T;
+}
+
+function query(params: Record<string, string | number | boolean | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === "" || value === false) continue;
+    search.set(key, value === true ? "1" : String(value));
+  }
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+export const api = {
+  library: (q: string) => call<{ papers: Paper[]; pages: PageHit[] }>("GET", `/api/library${query({ q })}`),
+  paper: (id: string) => call<Paper & { record: { csl?: Record<string, unknown> } | null }>("GET", `/api/paper/${id}`),
+  notes: (params: NoteQuery) => call<{ notes: Note[] }>("GET", `/api/notes${query(params)}`),
+  note: (id: string) => call<Note>("GET", `/api/notes/${id}`),
+  meta: () => call<{ tags: string[]; colors: string[] }>("GET", "/api/notes-meta"),
+  create: (note: NewNote) => call<Note>("POST", "/api/notes", note),
+  update: (id: string, changes: Partial<Pick<Note, "body" | "color" | "tags" | "anchor" | "quote">>) =>
+    call<Note>("PATCH", `/api/notes/${id}`, changes),
+  remove: (id: string) => call<Note>("DELETE", `/api/notes/${id}`),
+  restore: (id: string) => call<Note>("POST", `/api/notes/${id}/restore`),
+  reply: (id: string, body: string) => call<Note>("POST", `/api/notes/${id}/messages`, { body }),
+  unreply: (id: string, message: string) => call<Note>("DELETE", `/api/notes/${id}/messages/${message}`),
+  read: (paper: string, page: number) => call<{ ok: boolean }>("POST", "/api/reading", { paper, page }),
+};
+
+export type NoteEvent = { seq: number; kind: string; note: string; author: string };
+
+/** One shared stream of note writes, from the browser or an agent's CLI. */
+const listeners = new Set<(event: NoteEvent) => void>();
+let source: EventSource | null = null;
+
+export function onNoteEvent(listener: (event: NoteEvent) => void): () => void {
+  listeners.add(listener);
+  if (!source) {
+    source = new EventSource("/api/events");
+    source.onmessage = (message) => {
+      const event = JSON.parse(message.data) as NoteEvent;
+      for (const each of listeners) each(event);
+    };
+  }
+  return () => {
+    listeners.delete(listener);
+  };
+}

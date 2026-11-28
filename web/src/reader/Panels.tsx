@@ -1,0 +1,142 @@
+import clsx from "clsx";
+import { ChevronDown, ChevronUp, X } from "lucide-react";
+import type { PDFDocumentProxy } from "pdfjs-dist";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Note } from "../api";
+import { NoteCard } from "../notes/NoteCard";
+import { NoteDetail } from "../notes/NoteDetail";
+import { IconButton } from "../ui/controls";
+
+type OutlineItem = { title: string; dest: string | unknown[] | null; items: OutlineItem[] };
+
+export function Pane({ side, open, children }: { side: "left" | "right"; open: boolean; children: ReactNode }) {
+  return (
+    <aside
+      aria-hidden={!open}
+      className={clsx(
+        "glass fixed bottom-3 top-[60px] z-20 overflow-y-auto rounded-[var(--radius-pane)] transition-[transform,opacity] duration-300 [transition-timing-function:var(--ease)]",
+        side === "left" ? "left-3 w-[min(var(--rail-w),calc(100vw-24px))] p-2" : "right-3 w-[min(var(--panel-w),calc(100vw-24px))] p-3",
+        open ? "translate-x-0 opacity-100" : clsx("pointer-events-none opacity-0", side === "left" ? "-translate-x-4" : "translate-x-4"),
+      )}
+    >
+      {children}
+    </aside>
+  );
+}
+
+export function Outline({ pdf, onGo, pages, current, onPage }: {
+  pdf: PDFDocumentProxy | null;
+  onGo: (dest: string | unknown[]) => void;
+  pages: number;
+  current: number;
+  onPage: (page: number) => void;
+}) {
+  const [items, setItems] = useState<OutlineItem[] | null>(null);
+  useEffect(() => {
+    if (!pdf) return;
+    pdf.getOutline().then((outline) => setItems((outline as OutlineItem[] | null) ?? []));
+  }, [pdf]);
+  if (items && items.length) {
+    return <ul className="flex flex-col">{items.map((item, k) => <OutlineRow key={k} item={item} depth={0} onGo={onGo} />)}</ul>;
+  }
+  const numbers = Array.from({ length: pages }, (_, k) => k + 1);
+  return (
+    <ul className="flex flex-col">
+      {numbers.map((page) => (
+        <li key={page}>
+          <button
+            type="button"
+            onClick={() => onPage(page)}
+            className={clsx(
+              "w-full rounded-[var(--radius-control)] px-2.5 py-1.5 text-left text-[13px] hover:bg-[var(--color-hover)]",
+              page === current ? "font-medium text-[var(--color-ink)]" : "text-[var(--color-ink-muted)]",
+            )}
+          >
+            Page {page}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function OutlineRow({ item, depth, onGo }: { item: OutlineItem; depth: number; onGo: (dest: string | unknown[]) => void }) {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => item.dest && onGo(item.dest)}
+        className="w-full rounded-[var(--radius-control)] py-1.5 pr-2 text-left text-[13px] leading-snug text-[var(--color-ink-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-ink)]"
+        style={{ paddingLeft: 10 + depth * 12 }}
+      >
+        {item.title}
+      </button>
+      {item.items?.length ? (
+        <ul>{item.items.map((child, k) => <OutlineRow key={k} item={child} depth={depth + 1} onGo={onGo} />)}</ul>
+      ) : null}
+    </li>
+  );
+}
+
+/** This paper's notes in page order; the chosen one opens in place with its comment and thread. */
+export function PaperNotes({ notes, selected, onSelect, onChange }: {
+  notes: Note[];
+  selected: string | null;
+  onSelect: (note: Note | null) => void;
+  onChange: (note: Note) => void;
+}) {
+  const openRef = useRef<HTMLDivElement>(null);
+  const present = notes.some((n) => n.id === selected);
+  useEffect(() => {
+    openRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [selected, present]);
+  if (!notes.length) {
+    return <p className="px-2 py-6 text-center text-[13px] text-[var(--color-ink-faint)]">Select words to mark them, or pick a tool below.</p>;
+  }
+  return (
+    <div className="flex flex-col">
+      {notes.map((note) =>
+        note.id === selected ? (
+          <div key={note.id} ref={openRef} className="mb-4 rounded-[var(--radius-card)] bg-[var(--color-surface)] p-4 shadow-[var(--card-lift)]">
+            <NoteDetail note={note} onChange={onChange} onClose={() => onSelect(null)} inReader />
+          </div>
+        ) : (
+          <NoteCard key={note.id} note={note} onOpen={() => onSelect(note)} />
+        ),
+      )}
+    </div>
+  );
+}
+
+export function FindBar({ value, onChange, onStep, onClose }: {
+  value: string;
+  onChange: (value: string) => void;
+  onStep: (back: boolean) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div className="glass fixed right-3 top-[60px] z-30 flex h-11 w-[min(340px,calc(100vw-24px))] items-center gap-1 rounded-[var(--radius-menu)] pl-3 pr-1 animate-[rise_160ms_var(--ease)]">
+      <input
+        autoFocus
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") onStep(event.shiftKey);
+          if (event.key === "Escape") onClose();
+        }}
+        placeholder="Find in this paper"
+        aria-label="Find in this paper"
+        className="min-w-0 flex-1 bg-transparent text-[14px] outline-none"
+      />
+      <IconButton label="Previous" keys="Shift Enter" onClick={() => onStep(true)}>
+        <ChevronUp size={16} strokeWidth={1.7} />
+      </IconButton>
+      <IconButton label="Next" keys="Enter" onClick={() => onStep(false)}>
+        <ChevronDown size={16} strokeWidth={1.7} />
+      </IconButton>
+      <IconButton label="Close" keys="Esc" onClick={onClose}>
+        <X size={16} strokeWidth={1.7} />
+      </IconButton>
+    </div>
+  );
+}

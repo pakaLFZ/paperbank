@@ -61,6 +61,20 @@ Queue a paper when the question needs its full text and `paperbank` in its OpenA
 user the batch name and the command `paperbank request open --batch <topic>`; after they upload and
 `paperbank ingest`, the paper shows as received.
 
+## The user's notes
+
+The user reads and annotates papers in the reader (`paperbank` with no command). Each mark is a note with a quote
+or a picture, an optional Markdown comment, tags and a thread.
+
+    paperbank notes watch                       # one JSON line per thing the user did; run it in the background
+    paperbank notes search 'words' [--paper ID] [--commented]
+    paperbank notes show <note id>              # the quote, comment, reference and whole thread
+    paperbank notes reply <note id> 'text'      # answer in the thread; the user sees it at once
+    paperbank notes export <paper id>           # that paper's notes as Markdown with references
+
+The notes are written for the user to read later, not as tasks: reply when the user asks a question in a comment or
+asks you to, and cite the page you answer from.
+
 ## Maintain
 
     paperbank ingest --analyse    # file new PDFs from inbox/, then analyse every pending paper

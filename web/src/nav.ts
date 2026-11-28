@@ -1,0 +1,54 @@
+import { useEffect, useState, type MouseEvent } from "react";
+
+export type Route =
+  | { page: "library"; q: string }
+  | { page: "notes"; q: string }
+  | { page: "read"; paper: string; pageNumber: number | null; note: string | null; find: string | null };
+
+export function parse(location: Location): Route {
+  const params = new URLSearchParams(location.search);
+  if (location.pathname.startsWith("/read/")) {
+    const page = Number(params.get("page"));
+    return {
+      page: "read",
+      paper: location.pathname.slice("/read/".length),
+      pageNumber: Number.isFinite(page) && page > 0 ? page : null,
+      note: params.get("note"),
+      find: params.get("find"),
+    };
+  }
+  if (location.pathname === "/notes") return { page: "notes", q: params.get("q") ?? "" };
+  return { page: "library", q: params.get("q") ?? "" };
+}
+
+export function go(href: string, replace = false): void {
+  if (replace) history.replaceState(null, "", href);
+  else history.pushState(null, "", href);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+export function useRoute(): Route {
+  const [route, setRoute] = useState(() => parse(window.location));
+  useEffect(() => {
+    const update = () => setRoute(parse(window.location));
+    window.addEventListener("popstate", update);
+    return () => window.removeEventListener("popstate", update);
+  }, []);
+  return route;
+}
+
+export function readHref(paper: string, page?: number | null, note?: string | null, find?: string | null): string {
+  const params = new URLSearchParams();
+  if (page) params.set("page", String(page));
+  if (note) params.set("note", note);
+  if (find) params.set("find", find);
+  const text = params.toString();
+  return `/read/${paper}${text ? `?${text}` : ""}`;
+}
+
+/** A plain left click on an <a> goes in place; any modifier keeps the browser's own behaviour (new tab). */
+export function linkClick(event: MouseEvent, href: string): void {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  go(href);
+}

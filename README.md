@@ -43,6 +43,7 @@ policy/policy.json         what counts (see `paperbank schema policy`)
 index.db                   SQLite FTS5 index, rebuildable with `paperbank reindex --full`
 log/                       ingest.jsonl analyse.jsonl reads/ pi/
 requests/<batch>.json      papers wanted in the library, one file per batch
+notes/notes.db, shots/     the reader's notes, threads and reading positions, and pictures of marked areas
 openalex/                  runs/<UTC time>-<action>.json, works.json: every OpenAlex work found, by OpenAlex id
 ```
 
@@ -135,7 +136,9 @@ paperbank search 'linker rotation barrier' [--in pages|meta|claims] [--where '<f
 paperbank search 'Al(HCOO)3' --exact            # trigram substring search for formulas and codes
 paperbank read <id> --pages 1-5                 # ≤ 40 KB per call; follow "next" until null
 paperbank show <id>
-paperbank open <id> [--page N]                 # the PDF in your browser through VS Code, load checked
+paperbank                                      # the reader in your browser: search, read, annotate, review notes
+paperbank open [<id>] [--page N]               # the reader (at that paper) in your browser through VS Code, load checked
+paperbank notes search|show|reply|watch|export # the reader's notes and threads (see The reader)
 paperbank cite <id>... | --query '<filter>'  --as bibtex|ris|csl-json|text [--style harvard1]
 paperbank refs <id>                             # references in the library, and papers citing it
 paperbank tags list | add <id> <tag> | remove <id> <tag> | promote [--apply]
@@ -195,9 +198,53 @@ the publisher page of every pending paper (doi.org, or the OpenAlex page when th
 through your VS Code window, all in one request: VS Code opens them one after another and the command returns when all are open. If VS Code asks whether to open an external site, choose to trust doi.org once. `drop` removes papers from a batch, or the whole batch when no
 paper is named.
 
+## The reader
+
+`paperbank` with no command opens the reader in your browser (through VS Code, as `paperbank open` does). It is a
+web app served by `paperbank serve` on 127.0.0.1, with three places:
+
+| place | what it does |
+|---|---|
+| Library (`/`) | one search over titles, authors and abstracts, and over the full text with the page of each hit; with no search, every paper, last read or annotated first |
+| Reader (`/read/<id>?page=N&note=<note id>&find=<words>`) | the PDF (pdf.js), its contents, find in the paper, and the marks below; reopens at the page last read |
+| Notes (`/notes?q=<words>`) | every note as a card: the quote under its marker colour, or the picture of the marked area, the comment, the tags and the reference (`Peksa et al. 2015, p. 4`); one search over quotes, comments, replies, tags and references; filters by colour, tag, commented, deleted |
+
+Marks, each kept in `<root>/notes/notes.db` (never in the PDF, whose bytes are its id):
+
+| tool | key | makes |
+|---|---|---|
+| Select | V | select words: a bar offers a colour (highlight), underline, comment, copy with reference; click a mark to open it |
+| Highlight, Underline | H, U | every selection becomes that mark at once |
+| Draw | P | pen strokes; strokes within 1.4 s are one note, with a picture of the area |
+| Mark an area | R | a box over a figure, an equation or a table; its picture is kept and the comment box opens |
+| Write on the page | T | words in the marker colour, drawn on the page itself |
+| Pin a comment | N | a comment at a spot |
+
+A comment is Markdown with LaTeX (`$E_\mathrm{ads}$`, `$$...$$`), previewed as it is typed: away from the cursor's line
+the marks fold away and math is typeset. Ctrl+Enter keeps it, Esc leaves the mark without one, and a click elsewhere
+keeps what was typed. An opened note saves its comment as it is edited and holds a thread of replies, the reader's and
+agents'. Colours are plain; the last ones picked come first, and any other comes from the picker. Hovering a link in
+the paper (a citation, a figure, an equation) shows where it leads; following one leaves a Back button. Download gives
+the PDF with the marks written in as standard PDF annotations (Highlight, Underline, Ink, FreeText, Square, Text, each
+with its comment and thread), the notes as Markdown, or the original. Ctrl+F finds in the paper, Ctrl+wheel and
+Ctrl+=/- zoom, Ctrl+0 fits the width, `/` focuses a search field.
+
+Agents read and answer notes from the command line; the reader shows their replies at once:
+
+```
+paperbank notes search ['words'] [--paper ID] [--tag T] [--color #rrggbb] [--kind K] [--commented] [--deleted]
+paperbank notes show <note id>                   # the note, its reference and its thread
+paperbank notes reply <note id> 'text' [--as A]  # a reply in the thread (A defaults to agent; 'user' is the reader)
+paperbank notes watch [--once] [--after SEQ]     # one JSON line per thing the reader did: note, edit, message, delete
+paperbank notes export <paper id>                # the paper's notes as Markdown, each quote with its reference
+```
+
+The web app's source is `web/` (React, pdf.js, CodeMirror); `cd web && pnpm install && pnpm build` writes it into
+`src/paperbank/web`, which the package ships, so running paperbank needs no Node.
+
 ## Opening a paper from a remote machine
 
-`paperbank open <id> [--page N]` opens the PDF in your browser when paperbank runs on a machine you reach through VS
+`paperbank open [<id>] [--page N]` opens the reader (at that paper) in your browser when paperbank runs on a machine you reach through VS
 Code (Remote-SSH or a tunnel), from any shell on it, and checks that the page loaded. It is folio's `folio open`
 mechanism:
 

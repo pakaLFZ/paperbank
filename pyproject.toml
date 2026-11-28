@@ -27,4 +27,4 @@ paperbank = "paperbank.cli.main:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-paperbank = ["analyse/prompt.md"]
+paperbank = ["analyse/prompt.md", "web/*.html", "web/assets/**/*"]

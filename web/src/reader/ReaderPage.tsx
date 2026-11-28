@@ -1,0 +1,438 @@
+import { ArrowLeft, Download, PanelLeft, PanelRight, Search } from "lucide-react";
+import { Popover } from "radix-ui";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, onNoteEvent, type Note, type Paper } from "../api";
+import { linkClick, type Route } from "../nav";
+import { useColors } from "../notes/colors";
+import { citationText } from "../notes/NoteDetail";
+import { IconButton, ThemeButton } from "../ui/controls";
+import { download, exportWithMarks } from "./exportPdf";
+import { hitNote, noteBounds, readSelection, shotOf, toPage, type Box, type Point } from "./geometry";
+import { PageLayer, type TextDraft } from "./PageLayer";
+import { FindBar, Outline, Pane, PaperNotes } from "./Panels";
+import { usePeek } from "./usePeek";
+import { SelectionBar } from "./SelectionBar";
+import { Toolbar, TOOLS, type Tool } from "./Toolbar";
+import { useViewer } from "./useViewer";
+import { pageDiv } from "./viewer";
+
+type Selected = NonNullable<ReturnType<typeof readSelection>>;
+
+function useDark(): boolean {
+  const [dark, setDark] = useState(document.documentElement.dataset.theme === "dark");
+  useEffect(() => {
+    const watch = new MutationObserver(() => setDark(document.documentElement.dataset.theme === "dark"));
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => watch.disconnect();
+  }, []);
+  return dark;
+}
+
+function typing(target: EventTarget | null): boolean {
+  return Boolean((target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable=true], .cm-editor"));
+}
+
+export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> }) {
+  const container = useRef<HTMLDivElement>(null);
+  const { view, hosts, current, scale, error, zoomed, refit } = useViewer(container, route.paper);
+  const [paper, setPaper] = useState<Paper | null>(null);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [tool, setTool] = useState<Tool>("cursor");
+  const [selected, setSelected] = useState<string | null>(route.note);
+  const [selection, setSelection] = useState<Selected | null>(null);
+  const [composer, setComposer] = useState<Note | null>(null);
+  const [textDraft, setTextDraft] = useState<TextDraft | null>(null);
+  const [ink, setInk] = useState<{ page: number; paths: number[][][] } | null>(null);
+  const [left, setLeft] = useState(false);
+  const [right, setRight] = useState(Boolean(route.note));
+  const [finding, setFinding] = useState<string | null>(route.find);
+  const [zoomShown, setZoomShown] = useState(false);
+  const { color } = useColors();
+  const dark = useDark();
+  const inkTimer = useRef<number | undefined>(undefined);
+  const peek = usePeek(container, view?.pdf ?? null);
+
+  const loadNotes = useCallback(() => {
+    api.notes({ paper: route.paper, limit: 1000 }).then((found) => setNotes(found.notes));
+  }, [route.paper]);
+
+  useEffect(() => {
+    api.paper(route.paper).then((found) => {
+      setPaper(found);
+      document.title = `${found.label} · ${found.title}`;
+    });
+    loadNotes();
+  }, [route.paper, loadNotes]);
+
+  useEffect(() => onNoteEvent(() => loadNotes()), [loadNotes]);
+
+  useEffect(() => {
+    if (!view) return;
+    const start = () => {
+      const note = route.note ? notes.find((n) => n.id === route.note) : null;
+      if (route.pageNumber && !note) view.viewer.currentPageNumber = route.pageNumber;
+      if (route.find) view.bus.dispatch("find", { source: null, type: "", query: route.find, caseSensitive: false, entireWord: false, highlightAll: true, findPrevious: false, matchDiacritics: false });
+    };
+    view.bus.on("pagesinit", start, { once: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
+
+  const scrollToNote = useCallback(
+    (note: Note) => {
+      if (!view) return;
+      const box = noteBounds(note.anchor);
+      const pageView = view.viewer.getPageView(note.page - 1);
+      if (!box || !pageView) return void (view.viewer.currentPageNumber = note.page);
+      const { width, height } = pageView.viewport;
+      const [, y] = pageView.viewport.convertToPdfPoint(0, Math.max(0, box[1] * height - 120));
+      void width;
+      view.viewer.scrollPageIntoView({ pageNumber: note.page, destArray: [null, { name: "XYZ" }, null, y, null] });
+    },
+    [view],
+  );
+
+  const jumped = useRef(false);
+  useEffect(() => {
+    if (!view || jumped.current || !route.note) return;
+    const note = notes.find((n) => n.id === route.note);
+    if (note && view.viewer.pagesCount) {
+      jumped.current = true;
+      scrollToNote(note);
+    }
+  }, [view, notes, route.note, scrollToNote, hosts]);
+
+  useEffect(() => {
+    if (!paper) return;
+    const timer = window.setTimeout(() => void api.read(paper.id, current), 1500);
+    return () => window.clearTimeout(timer);
+  }, [current, paper]);
+
+  useEffect(() => {
+    setZoomShown(true);
+    const timer = window.setTimeout(() => setZoomShown(false), 1200);
+    return () => window.clearTimeout(timer);
+  }, [scale]);
+
+  const upsert = (note: Note) => setNotes((list) => (list.some((n) => n.id === note.id) ? list.map((n) => (n.id === note.id ? { ...n, ...note } : n)) : [...list, note]).filter((n) => !n.deleted));
+
+  const flushInk = useCallback(() => {
+    window.clearTimeout(inkTimer.current);
+    setInk((draft) => {
+      if (draft && draft.paths.length) {
+        const anchor = { paths: draft.paths, width: 0.003 };
+        const div = container.current ? pageDiv(container.current, draft.page) : null;
+        const shot = div ? shotOf(div, noteBounds(anchor) as Box, { paths: draft.paths, width: 0.003, color }) : null;
+        void api.create({ paper: route.paper, page: draft.page, kind: "ink", anchor, color, shot: shot ?? undefined }).then(upsert);
+      }
+      return null;
+    });
+  }, [color, route.paper]);
+
+  const chooseTool = useCallback(
+    (next: Tool) => {
+      flushInk();
+      setSelection(null);
+      setTool((was) => (was === next && next !== "cursor" ? "cursor" : next));
+    },
+    [flushInk],
+  );
+
+  const mark = async (kind: "highlight" | "underline", chosen: Selected, markColor: string, comment: boolean) => {
+    window.getSelection()?.removeAllRanges();
+    setSelection(null);
+    const note = await api.create({ paper: route.paper, page: chosen.page, kind, anchor: { rects: chosen.rects }, color: markColor, quote: chosen.quote });
+    upsert(note);
+    if (comment) setComposer(note);
+  };
+
+  const onMouseUp = (event: React.MouseEvent) => {
+    if (tool !== "cursor" && tool !== "highlight" && tool !== "underline") return;
+    if ((event.target as HTMLElement).closest(".pb-draw button, [role=toolbar]")) return;
+    const chosen = readSelection();
+    if (chosen) {
+      if (tool === "highlight" || tool === "underline") void mark(tool, chosen, color, false);
+      else setSelection(chosen);
+      return;
+    }
+    setSelection(null);
+    const pageEl = (event.target as HTMLElement).closest<HTMLElement>(".page");
+    if (!pageEl || (event.target as HTMLElement).closest(".annotationLayer a")) return;
+    const page = Number(pageEl.dataset.pageNumber);
+    const rect = pageEl.getBoundingClientRect();
+    const hit = hitNote(notes.filter((n) => n.page === page), toPage(pageEl, event.clientX, event.clientY), rect.height / rect.width);
+    setSelected(hit ? hit.id : null);
+    if (hit) setRight(true);
+  };
+
+  const onRegion = async (page: number, box: Box) => {
+    const div = pageDiv(container.current!, page);
+    const shot = div ? shotOf(div, box) : null;
+    const note = await api.create({ paper: route.paper, page, kind: "region", anchor: { box }, color, shot: shot ?? undefined });
+    upsert(note);
+    setComposer(note);
+  };
+
+  const onPin = async (page: number, point: Point) => {
+    const div = pageDiv(container.current!, page);
+    const around: Box = [Math.max(0, point[0] - 0.2), Math.max(0, point[1] - 0.05), Math.min(1, point[0] + 0.2), Math.min(1, point[1] + 0.05)];
+    const shot = div ? shotOf(div, around) : null;
+    const note = await api.create({ paper: route.paper, page, kind: "note", anchor: { point }, color, shot: shot ?? undefined });
+    upsert(note);
+    setComposer(note);
+  };
+
+  const onTextDone = async (draft: TextDraft) => {
+    setTextDraft(null);
+    const text = draft.text.trim();
+    if (!text) return;
+    const lines = Math.max(1, Math.ceil(text.length / 40)) + (text.match(/\n/g)?.length ?? 0);
+    const box: Box = [draft.point[0], draft.point[1], Math.min(1, draft.point[0] + 0.34), Math.min(1, draft.point[1] + lines * 0.0185)];
+    upsert(await api.create({ paper: route.paper, page: draft.page, kind: "text", anchor: { box, size: 0.014 }, color, body: text }));
+  };
+
+  const onComposed = async (note: Note, text: string | null) => {
+    setComposer(null);
+    if (text !== null) upsert(await api.update(note.id, { body: text }));
+    else if (note.kind === "note" && !note.body.trim()) {
+      await api.remove(note.id);
+      setNotes((list) => list.filter((n) => n.id !== note.id));
+    }
+  };
+
+  const onStroke = (page: number, path: number[][]) => {
+    window.clearTimeout(inkTimer.current);
+    setInk((draft) => {
+      if (draft && draft.page !== page) {
+        window.setTimeout(flushInk, 0);
+        return draft;
+      }
+      return { page, paths: [...(draft?.paths ?? []), path] };
+    });
+    inkTimer.current = window.setTimeout(flushInk, 1400);
+  };
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        setFinding((was) => was ?? "");
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && view && ["=", "+", "-", "0"].includes(event.key)) {
+        event.preventDefault();
+        if (event.key === "0") refit();
+        else {
+          zoomed();
+          view.viewer.updateScale({ steps: event.key === "-" ? -1 : 1 });
+        }
+        return;
+      }
+      if (typing(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === "Escape") {
+        if (selection) {
+          window.getSelection()?.removeAllRanges();
+          setSelection(null);
+        } else if (tool !== "cursor") chooseTool("cursor");
+        else setSelected(null);
+        return;
+      }
+      if ((event.key === "Delete" || event.key === "Backspace") && selected) {
+        void api.remove(selected).then(() => setNotes((list) => list.filter((n) => n.id !== selected)));
+        setSelected(null);
+        return;
+      }
+      if (event.key.toLowerCase() === "c" && selection) {
+        void mark("highlight", selection, color, true);
+        return;
+      }
+      const choice = TOOLS.find((t) => t.key.toLowerCase() === event.key.toLowerCase());
+      if (choice) chooseTool(choice.tool);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  useEffect(() => {
+    const element = container.current;
+    if (!element || !view) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      zoomed();
+      view.viewer.updateScale({ scaleFactor: Math.exp(-event.deltaY / 300), origin: [event.clientX, event.clientY], drawingDelay: 300 });
+    };
+    element.addEventListener("wheel", onWheel, { passive: false });
+    return () => element.removeEventListener("wheel", onWheel);
+  }, [view]);
+
+  useEffect(() => {
+    if (!view || finding === null) return;
+    view.bus.dispatch("find", { source: null, type: "", query: finding, caseSensitive: false, entireWord: false, highlightAll: true, findPrevious: false, matchDiacritics: false });
+  }, [finding, view]);
+
+  const selectionAt = selection
+    ? (() => {
+        const page = selection.div.getBoundingClientRect();
+        const last = selection.rects[selection.rects.length - 1];
+        const first = selection.rects[0];
+        const top = page.top + first[1] * page.height;
+        const below = top < 90;
+        return { x: page.left + ((first[0] + last[2]) / 2) * page.width, y: below ? page.top + last[3] * page.height : top, below };
+      })()
+    : null;
+
+  const exportPdf = async () => {
+    const full = await Promise.all(notes.map((n) => api.note(n.id)));
+    const blob = await exportWithMarks(route.paper, full);
+    const name = `${paper?.label ?? "paper"} ${paper?.title ?? ""}`.replace(/[^\w .,&-]+/g, "").slice(0, 90).trim();
+    download(blob, `${name} (marked).pdf`);
+  };
+
+  const exportMarkdown = async () => {
+    const text = await fetch(`/api/export/${route.paper}.md`).then((answer) => answer.text());
+    download(new Blob([text], { type: "text/markdown" }), `${(paper?.label ?? "notes").replace(/[^\w .&-]+/g, "")} notes.md`);
+  };
+
+  return (
+    <div className="fixed inset-0 bg-[var(--color-canvas)]">
+      <div
+        ref={container}
+        onMouseUp={onMouseUp}
+        className="absolute bottom-0 top-[52px] overflow-auto pb-24 pt-2 transition-[left,right] duration-300 [transition-timing-function:var(--ease)]"
+        style={{ left: left ? "calc(var(--rail-w) + 24px)" : 0, right: right ? "calc(var(--panel-w) + 24px)" : 0 }}
+      >
+        <div className="pdfViewer" />
+      </div>
+      {error ? <p className="fixed inset-x-0 top-1/3 text-center text-[var(--color-danger)]">{error}</p> : null}
+      {view
+        ? Array.from(hosts.entries()).map(([page, host]) => {
+            const pageView = view.viewer.getPageView(page - 1);
+            const aspect = pageView ? pageView.viewport.height / pageView.viewport.width : 1.294;
+            return (
+              <PageLayer
+                key={page}
+                page={page}
+                host={host}
+                notes={notes.filter((n) => n.page === page)}
+                selected={selected}
+                dark={dark}
+                tool={tool}
+                color={color}
+                aspect={aspect}
+                ink={ink && ink.page === page ? ink.paths : null}
+                composer={composer && composer.page === page ? composer : null}
+                textDraft={textDraft && textDraft.page === page ? textDraft : null}
+                onPick={(note) => {
+                  setSelected(note.id);
+                  setRight(true);
+                }}
+                onStroke={onStroke}
+                onRegion={(p, box) => void onRegion(p, box)}
+                onPin={(p, point) => void onPin(p, point)}
+                onText={setTextDraft}
+                onTextDone={(draft) => void onTextDone(draft)}
+                onComposed={(note, text) => void onComposed(note, text)}
+              />
+            );
+          })
+        : null}
+
+      <div className="fixed left-3 top-3 z-30 flex max-w-[calc(100vw-260px)] items-center gap-1">
+        <a href="/" onClick={(event) => linkClick(event, "/")} aria-label="Library" className="inline-flex size-8 items-center justify-center rounded-[var(--radius-control)] text-[var(--color-ink-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-ink)]">
+          <ArrowLeft size={16} strokeWidth={1.7} />
+        </a>
+        <IconButton label={left ? "Hide contents" : "Contents"} onClick={() => setLeft(!left)} active={false}>
+          <PanelLeft size={16} strokeWidth={1.6} />
+        </IconButton>
+        <span className="ml-1 min-w-0 truncate text-[13px] text-[var(--color-ink-faint)]">
+          {paper ? <span className="text-[var(--color-ink-muted)]">{paper.label}</span> : null}
+          {paper ? `  ${paper.title}` : ""}
+        </span>
+      </div>
+      <div className="fixed right-3 top-3 z-30 flex items-center gap-1">
+        <span
+          className="mr-1 font-[family-name:var(--font-mono)] text-[12px] tabular-nums text-[var(--color-ink-faint)] transition-opacity duration-500"
+          style={{ opacity: zoomShown ? 1 : 0 }}
+          aria-hidden
+        >
+          {Math.round(scale * 100)}%
+        </span>
+        <IconButton label="Find in this paper" keys="Ctrl F" onClick={() => setFinding((was) => (was === null ? "" : null))}>
+          <Search size={16} strokeWidth={1.6} />
+        </IconButton>
+        <Popover.Root>
+          <Popover.Trigger asChild>
+            <IconButton label="Download">
+              <Download size={16} strokeWidth={1.6} />
+            </IconButton>
+          </Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content align="end" sideOffset={6} className="glass z-50 flex min-w-[200px] flex-col rounded-[var(--radius-menu)] p-1">
+              <Popover.Close asChild>
+                <button type="button" onClick={() => void exportPdf()} className="h-8 rounded-[var(--radius-control)] px-2.5 text-left text-[13px] hover:bg-[var(--color-hover)]">
+                  PDF with my marks
+                </button>
+              </Popover.Close>
+              <Popover.Close asChild>
+                <button type="button" onClick={() => void exportMarkdown()} className="h-8 rounded-[var(--radius-control)] px-2.5 text-left text-[13px] hover:bg-[var(--color-hover)]">
+                  Notes as Markdown
+                </button>
+              </Popover.Close>
+              <Popover.Close asChild>
+                <a href={`/pdf/${route.paper}`} download className="flex h-8 items-center rounded-[var(--radius-control)] px-2.5 text-[13px] hover:bg-[var(--color-hover)]">
+                  Original PDF
+                </a>
+              </Popover.Close>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+        <ThemeButton />
+        <IconButton label={right ? "Hide notes" : "Notes"} onClick={() => setRight(!right)}>
+          <PanelRight size={16} strokeWidth={1.6} />
+        </IconButton>
+      </div>
+
+      <Pane side="left" open={left}>
+        <Outline
+          pdf={view?.pdf ?? null}
+          pages={view?.pdf.numPages ?? 0}
+          current={current}
+          onPage={(page) => view && (view.viewer.currentPageNumber = page)}
+          onGo={(dest) => void view?.links.goToDestination(dest)}
+        />
+      </Pane>
+      <Pane side="right" open={right}>
+        <PaperNotes
+          notes={[...notes].sort((a, b) => a.page - b.page || (noteBounds(a.anchor)?.[1] ?? 0) - (noteBounds(b.anchor)?.[1] ?? 0))}
+          selected={selected}
+          onSelect={(note) => {
+            setSelected(note?.id ?? null);
+            if (note) scrollToNote(note);
+          }}
+          onChange={upsert}
+        />
+      </Pane>
+      {finding !== null ? (
+        <FindBar
+          value={finding}
+          onChange={setFinding}
+          onStep={(back) => view?.bus.dispatch("find", { source: null, type: "again", query: finding, caseSensitive: false, entireWord: false, highlightAll: true, findPrevious: back, matchDiacritics: false })}
+          onClose={() => {
+            setFinding(null);
+            view?.bus.dispatch("findbarclose", { source: null });
+          }}
+        />
+      ) : null}
+      {selection && selectionAt ? (
+        <SelectionBar
+          at={selectionAt}
+          onMark={(kind, markColor) => void mark(kind, selection, markColor, false)}
+          onComment={(markColor) => void mark("highlight", selection, markColor, true)}
+          onCopy={() => navigator.clipboard.writeText(citationText({ quote: selection.quote, body: "", page: selection.page, source: paper } as Note))}
+        />
+      ) : null}
+      {peek}
+      <Toolbar tool={tool} onTool={chooseTool} />
+    </div>
+  );
+}

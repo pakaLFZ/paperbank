@@ -1,0 +1,349 @@
+@import "tailwindcss";
+@import "pdfjs-dist/web/pdf_viewer.css";
+@import "katex/dist/katex.min.css";
+
+/*
+ * paperbank's reader, in folio's cavitas material: an achromatic instrument
+ * around the page. The only colour on screen is the reader's own, spent where
+ * they marked a paper. Hairlines are translucent ink, five radius steps, glass
+ * only on what floats over the page.
+ */
+@theme {
+  --color-canvas: #f6f6f5;
+  --color-surface: #ffffff;
+  --color-raised: #ffffff;
+  --color-sunken: #efefee;
+  --color-whisper: rgb(0 0 0 / 0.04);
+  --color-hover: rgb(0 0 0 / 0.055);
+  --color-line: rgb(0 0 0 / 0.12);
+  --color-line-soft: rgb(0 0 0 / 0.07);
+  --color-ink: #111111;
+  --color-on-ink: #ffffff;
+  --color-ink-muted: #4d4d4d;
+  --color-ink-faint: #6b6b6b;
+  --color-danger: #a12b26;
+
+  --font-sans: "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+  --font-read: "Charter", "Iowan Old Style", "Sitka Text", "Georgia", serif;
+  --font-mono: "SF Mono", "Cascadia Code", "JetBrains Mono", ui-monospace, monospace;
+
+  --radius-*: initial;
+  --radius-chip: 4px;
+  --radius-control: 6px;
+  --radius-card: 12px;
+  --radius-menu: 10px;
+  --radius-pane: 14px;
+}
+
+:root {
+  --panel-fill: rgb(255 255 255 / 0.76);
+  --glass-edge: rgb(0 0 0 / 0.08);
+  --glass-lift: rgb(0 0 0 / 0.03) 0 4px 6px 0, rgb(0 0 0 / 0.05) 0 0 2px 0, rgb(0 0 0 / 0.07) 0 18px 48px -12px;
+  --card-lift: rgb(0 0 0 / 0.04) 0 1px 2px, rgb(0 0 0 / 0.05) 0 10px 28px -14px;
+  --sheet-lift: rgb(0 0 0 / 0.05) 0 1px 2px, rgb(0 0 0 / 0.07) 0 14px 36px -18px;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur: 200ms;
+  --gutter: 12px;
+  --panel-w: 360px;
+  --rail-w: 264px;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --color-canvas: #161616;
+  --color-surface: #1f1f21;
+  --color-raised: #29292c;
+  --color-sunken: #111112;
+  --color-whisper: rgb(255 255 255 / 0.05);
+  --color-hover: rgb(255 255 255 / 0.08);
+  --color-line: rgb(255 255 255 / 0.14);
+  --color-line-soft: rgb(255 255 255 / 0.08);
+  --color-ink: #ededed;
+  --color-on-ink: #111111;
+  --color-ink-muted: #bdbdbd;
+  --color-ink-faint: #9a9a9a;
+  --color-danger: #ff8a80;
+  --panel-fill: rgb(34 34 36 / 0.82);
+  --glass-edge: rgb(255 255 255 / 0.09);
+  --glass-lift: rgb(0 0 0 / 0.25) 0 4px 6px 0, rgb(0 0 0 / 0.3) 0 0 2px 0, rgb(0 0 0 / 0.45) 0 18px 48px -12px;
+  --card-lift: rgb(0 0 0 / 0.3) 0 1px 2px, rgb(0 0 0 / 0.35) 0 10px 28px -14px;
+  --sheet-lift: rgb(0 0 0 / 0.35) 0 1px 2px, rgb(0 0 0 / 0.4) 0 14px 36px -18px;
+  color-scheme: dark;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    letter-spacing: -0.01em;
+    -webkit-font-smoothing: antialiased;
+    caret-color: var(--color-ink);
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-ink) 22%, transparent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+    border-radius: var(--radius-chip);
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--color-ink) 16%, transparent);
+    border: 3px solid transparent;
+    background-clip: content-box;
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-ink-faint);
+  }
+}
+
+@layer components {
+  .glass {
+    background: var(--panel-fill);
+    border: 1px solid var(--glass-edge);
+    box-shadow: var(--glass-lift);
+    -webkit-backdrop-filter: blur(48px) saturate(200%);
+    backdrop-filter: blur(48px) saturate(200%);
+  }
+
+  /* The reader's marker: a stroke of their colour behind the words, as on paper. */
+  .marker {
+    background-image: linear-gradient(
+      to bottom,
+      transparent 12%,
+      color-mix(in srgb, var(--mark) 46%, transparent) 12%,
+      color-mix(in srgb, var(--mark) 46%, transparent) 92%,
+      transparent 92%
+    );
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    padding: 0 0.12em;
+    border-radius: 2px;
+  }
+
+  :root[data-theme="dark"] .marker {
+    background-image: linear-gradient(
+      to bottom,
+      transparent 12%,
+      color-mix(in srgb, var(--mark) 34%, transparent) 12%,
+      color-mix(in srgb, var(--mark) 34%, transparent) 92%,
+      transparent 92%
+    );
+  }
+
+  .prose-note {
+    font-size: 14px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+
+  .prose-note > :first-child {
+    margin-top: 0;
+  }
+
+  .prose-note > :last-child {
+    margin-bottom: 0;
+  }
+
+  .prose-note p,
+  .prose-note ul,
+  .prose-note ol,
+  .prose-note pre,
+  .prose-note blockquote {
+    margin: 0.5em 0;
+  }
+
+  .prose-note ul {
+    list-style: disc;
+    padding-left: 1.2em;
+  }
+
+  .prose-note ol {
+    list-style: decimal;
+    padding-left: 1.3em;
+  }
+
+  .prose-note h1,
+  .prose-note h2,
+  .prose-note h3 {
+    font-weight: 600;
+    margin: 0.8em 0 0.3em;
+    line-height: 1.3;
+  }
+
+  .prose-note h1 {
+    font-size: 1.2em;
+  }
+
+  .prose-note h2 {
+    font-size: 1.1em;
+  }
+
+  .prose-note h3 {
+    font-size: 1em;
+  }
+
+  .prose-note code {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+    background: var(--color-whisper);
+    padding: 0.1em 0.3em;
+    border-radius: var(--radius-chip);
+  }
+
+  .prose-note pre {
+    background: var(--color-whisper);
+    padding: 8px 10px;
+    border-radius: var(--radius-control);
+    overflow-x: auto;
+  }
+
+  .prose-note pre code {
+    background: none;
+    padding: 0;
+  }
+
+  .prose-note blockquote {
+    color: var(--color-ink-muted);
+    padding-left: 0.8em;
+    border-left: 2px solid var(--color-line);
+  }
+
+  .prose-note a {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    text-decoration-color: var(--color-line);
+  }
+
+  .prose-note strong {
+    font-weight: 600;
+  }
+}
+
+/* pdf.js pages as sheets on the canvas. */
+.pdfViewer .page {
+  border: 0;
+  margin: 0 auto 20px;
+  box-shadow: var(--sheet-lift);
+  border-radius: 2px;
+}
+
+.pdfViewer .canvasWrapper {
+  border-radius: 2px;
+}
+
+:root[data-theme="dark"] .pdfViewer .page .canvasWrapper {
+  filter: invert(0.9) hue-rotate(180deg) contrast(0.9);
+}
+
+.pdfViewer .textLayer ::selection {
+  background: color-mix(in srgb, #2a6cf0 30%, transparent);
+}
+
+.pdfViewer .textLayer .highlight {
+  background-color: rgb(0 0 0 / 0.14);
+  border-radius: 2px;
+}
+
+.pdfViewer .textLayer .highlight.selected {
+  background-color: rgb(0 0 0 / 0.28);
+}
+
+.pb-marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.pb-draw {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+}
+
+.cm-editor {
+  font-size: 14px;
+}
+
+.cm-editor.cm-focused {
+  outline: none;
+}
+
+.cm-editor .cm-content {
+  font-family: var(--font-sans);
+  padding: 0;
+  caret-color: var(--color-ink);
+}
+
+.cm-editor .cm-line {
+  padding: 0;
+}
+
+.cm-editor .cm-placeholder {
+  color: var(--color-ink-faint);
+}
+
+.cm-editor .cm-selectionBackground,
+.cm-editor.cm-focused .cm-selectionBackground {
+  background: color-mix(in srgb, var(--color-ink) 16%, transparent) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+    translate: 0 4px;
+  }
+}
+
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+.annotationLayer .linkAnnotation > a:hover {
+  opacity: 1;
+  background: rgb(0 0 0 / 0.06);
+  box-shadow: none;
+}
