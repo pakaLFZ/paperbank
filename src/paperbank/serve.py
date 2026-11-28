@@ -79,8 +79,22 @@ def page_load(handler: BaseHTTPRequestHandler) -> bool:
 
 def make_handler(store: Store, loads: Loads | None = None):
     loads = loads or Loads()
+    held: list = []
+
+    def open_index():
+        """On a network filesystem SQLite rebuilds a database's shared WAL index whenever its last connection closes, and connections that open together then wait seconds for each other. One idle connection held for the server's life keeps that index alive, so each request's own connection opens in milliseconds."""
+        if not held:
+            keeper = index_mod.connect(store.index_path, readonly=True)
+            keeper.execute("SELECT 1 FROM papers LIMIT 1").fetchall()
+            held.append(keeper)
+        return index_mod.connect(store.index_path, readonly=True)
+
+    if store.index_path.exists():
+        open_index().close()
 
     class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
         def log_message(self, *args) -> None:
             return
 
@@ -107,35 +121,37 @@ def make_handler(store: Store, loads: Loads | None = None):
             self.end_headers()
             self.wfile.write(body)
 
-        def send_pdf(self, data: bytes) -> None:
-            """A paper's bytes never change (its id is their sha256): cached for good, and served in ranges so
-            pdf.js draws the first page before the whole file has arrived."""
+        def send_pdf(self, path) -> None:
+            """A paper's bytes never change (its id is their sha256): cached for good, and served in ranges so pdf.js draws the first page before the whole file has arrived. Only the asked range is read from disk."""
+            size = path.stat().st_size
             wanted = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
             if not wanted or not (wanted[1] or wanted[2]):
                 self.send_response(200)
-                start, end = 0, len(data) - 1
+                start, end = 0, size - 1
             else:
                 if wanted[1]:
                     start = int(wanted[1])
-                    end = min(int(wanted[2]), len(data) - 1) if wanted[2] else len(data) - 1
+                    end = min(int(wanted[2]), size - 1) if wanted[2] else size - 1
                 else:
-                    start, end = max(0, len(data) - int(wanted[2])), len(data) - 1
+                    start, end = max(0, size - int(wanted[2])), size - 1
                 if start > end:
                     self.send_response(416)
                     self.cors()
-                    self.send_header("Content-Range", f"bytes */{len(data)}")
+                    self.send_header("Content-Range", f"bytes */{size}")
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
                 self.send_response(206)
-                self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
             self.cors()
             self.send_header("Content-Type", "application/pdf")
             self.send_header("Accept-Ranges", "bytes")
             self.send_header("Content-Length", str(end - start + 1))
             self.send_header("Cache-Control", "private, max-age=31536000, immutable")
             self.end_headers()
-            self.wfile.write(data[start:end + 1])
+            with path.open("rb") as pdf:
+                pdf.seek(start)
+                self.wfile.write(pdf.read(end - start + 1))
 
         def json(self, data: object, code: int = 200) -> None:
             self.send(code, json.dumps(data, ensure_ascii=False).encode(), "application/json")
@@ -153,7 +169,7 @@ def make_handler(store: Store, loads: Loads | None = None):
             args = {k: v[0] for k, v in parse_qs(url.query).items()}
             try:
                 body = self.body()
-                conn = index_mod.connect(store.index_path, readonly=True)
+                conn = open_index()
                 try:
                     handled = reader.handle(self, method, url.path, args, body, store, conn)
                 finally:
@@ -175,6 +191,7 @@ def make_handler(store: Store, loads: Loads | None = None):
                 try:
                     return reader.upload(self, store)
                 except Refusal as refusal:
+                    self.close_connection = True
                     return self.json({"ok": False, "error": refusal.as_dict()}, 400)
             if url.path not in ("/api/open-port", "/api/open-port/wait"):
                 return self.reader_write("POST")
@@ -199,7 +216,7 @@ def make_handler(store: Store, loads: Loads | None = None):
                 after = args.get("after") or self.headers.get("Last-Event-ID")
                 return reader.events(self, store, int(after) if after else None)
             try:
-                conn = index_mod.connect(store.index_path, readonly=True)
+                conn = open_index()
                 try:
                     self.route(url.path, args, conn)
                 finally:
@@ -224,7 +241,7 @@ def make_handler(store: Store, loads: Loads | None = None):
                                   "analysis": read_json(folder / "analysis.json")})
             if path.startswith("/pdf/"):
                 paper = resolve_prefix(path.rsplit("/", 1)[1], ids)
-                return self.send_pdf((store.paper_dir(paper) / "paper.pdf").read_bytes())
+                return self.send_pdf(store.paper_dir(paper) / "paper.pdf")
             self.json({"ok": False, "error": {"code": "not_found", "missing": "a known path", "fix": "GET /"}}, 404)
 
     return Handler
