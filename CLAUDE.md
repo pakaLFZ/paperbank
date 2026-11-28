@@ -5,6 +5,7 @@ run it on their own papers. The CLI, its JSON envelopes, its refusals and the RE
 
 ## Rules
 
+- **Code follows `spec/`.** Each file there records a feature as the user described it (Demand, Behaviour, Never, Status, Where it lives, Checks; `spec/README.md`). A changed demand is restated to the user, written into its spec file, and only then built.
 - **Identity is the sha256 of the PDF bytes.** Never key anything by a DOI, a title, a parsed value, a
   policy or a settings digest. Editing the package must never move a library folder.
 - **The citation record is registry data only**, except for a document with no DOI of its own, whose record a
