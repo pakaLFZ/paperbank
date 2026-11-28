@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Note } from "../api";
 import { fill } from "../notes/colors";
@@ -13,7 +13,7 @@ export type TextDraft = { page: number; point: Point; text: string };
 const pct = (v: number) => `${v * 100}%`;
 
 /** Everything paperbank draws on one page: the marks, the stroke or box being drawn, and any open comment box. */
-export function PageLayer({ page, host, notes, marksShown, selected, dark, tool, color, aspect, ink, composer, textDraft, onPick, onStroke, onRegion, onPin, onText, onTextDone, onComposed }: {
+export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown, selected, dark, tool, color, aspect, ink, composer, textDraft, onPick, onStroke, onErase, onRegion, onPin, onText, onTextDone, onComposed }: {
   page: number;
   host: Host;
   notes: Note[];
@@ -28,6 +28,7 @@ export function PageLayer({ page, host, notes, marksShown, selected, dark, tool,
   textDraft: TextDraft | null;
   onPick: (note: Note) => void;
   onStroke: (page: number, path: number[][]) => void;
+  onErase: (page: number, point: Point, aspect: number) => void;
   onRegion: (page: number, box: Box) => void;
   onPin: (page: number, point: Point) => void;
   onText: (draft: TextDraft) => void;
@@ -37,7 +38,8 @@ export function PageLayer({ page, host, notes, marksShown, selected, dark, tool,
   const surface = useRef<HTMLDivElement>(null);
   const [stroke, setStroke] = useState<number[][] | null>(null);
   const [drag, setDrag] = useState<{ from: Point; to: Point } | null>(null);
-  const drawing = tool === "pen" || tool === "region" || tool === "text" || tool === "note";
+  const [erasing, setErasing] = useState(false);
+  const drawing = tool === "pen" || tool === "eraser" || tool === "region" || tool === "text" || tool === "note";
   const pageEl = () => host.over.parentElement as HTMLElement;
 
   const down = (event: React.PointerEvent) => {
@@ -49,11 +51,16 @@ export function PageLayer({ page, host, notes, marksShown, selected, dark, tool,
     } else if (tool === "region") {
       surface.current?.setPointerCapture(event.pointerId);
       setDrag({ from: point, to: point });
+    } else if (tool === "eraser") {
+      surface.current?.setPointerCapture(event.pointerId);
+      setErasing(true);
+      onErase(page, point, aspect);
     }
   };
   const move = (event: React.PointerEvent) => {
-    if (!stroke && !drag) return;
+    if (!stroke && !drag && !erasing) return;
     const point = clampPoint(toPage(pageEl(), event.clientX, event.clientY));
+    if (erasing) onErase(page, point, aspect);
     if (stroke) {
       const last = stroke[stroke.length - 1];
       if (Math.hypot(point[0] - last[0], (point[1] - last[1]) * aspect) > 0.0015) setStroke([...stroke, point]);
@@ -62,7 +69,9 @@ export function PageLayer({ page, host, notes, marksShown, selected, dark, tool,
   };
   const up = (event: React.PointerEvent) => {
     const point = clampPoint(toPage(pageEl(), event.clientX, event.clientY));
-    if (stroke) {
+    if (erasing) {
+      setErasing(false);
+    } else if (stroke) {
       if (stroke.length > 1) onStroke(page, stroke);
       setStroke(null);
     } else if (drag) {
@@ -96,7 +105,7 @@ export function PageLayer({ page, host, notes, marksShown, selected, dark, tool,
             <div
               ref={surface}
               className="absolute inset-0 touch-none"
-              style={{ pointerEvents: "auto", cursor: tool === "text" ? "text" : "crosshair" }}
+              style={{ pointerEvents: "auto", cursor: tool === "text" ? "text" : tool === "eraser" ? "cell" : "crosshair" }}
               onPointerDown={down}
               onPointerMove={move}
               onPointerUp={up}
@@ -163,4 +172,4 @@ export function PageLayer({ page, host, notes, marksShown, selected, dark, tool,
       )}
     </>
   );
-}
+});

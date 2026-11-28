@@ -107,6 +107,18 @@ function nearSegment([px, py]: Point, [ax, ay]: number[], [bx, by]: number[], as
   return Math.sqrt(x * x + y * y);
 }
 
+/** Which of a pen note's strokes passes under the point, or -1. */
+export function hitPath(note: Note, point: Point, aspect: number): number {
+  const paths = note.anchor.paths ?? [];
+  for (let i = paths.length - 1; i >= 0; i--) {
+    const path = paths[i];
+    for (let k = 1; k < path.length; k++) {
+      if (nearSegment(point, path[k - 1], path[k], aspect) < 0.008) return i;
+    }
+  }
+  return -1;
+}
+
 /** The note under a click, topmost (last drawn) first. `aspect` is the page's height over its width. */
 export function hitNote(notes: Note[], point: Point, aspect: number): Note | null {
   const pad = 0.004;

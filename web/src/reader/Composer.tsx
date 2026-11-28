@@ -1,6 +1,7 @@
 import { CornerDownLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { MarkdownEditor } from "../notes/MarkdownEditor";
+import { MarkdownEditor, type EditorHandle } from "../notes/MarkdownEditor";
+import { AttachButton } from "../ui/AttachButton";
 import { IconButton } from "../ui/controls";
 
 /*
@@ -11,6 +12,7 @@ import { IconButton } from "../ui/controls";
 export function Composer({ initial, onDone }: { initial: string; onDone: (text: string | null) => void }) {
   const [text, setText] = useState(initial);
   const box = useRef<HTMLDivElement>(null);
+  const editor = useRef<EditorHandle>(null);
   const latest = useRef(text);
   latest.current = text;
   const done = useRef(onDone);
@@ -41,8 +43,10 @@ export function Composer({ initial, onDone }: { initial: string; onDone: (text: 
         placeholder="Comment in Markdown"
         autoFocus
         enterSends
+        handle={editor}
         className="max-h-[40vh] min-w-0 flex-1 overflow-y-auto py-0.5"
       />
+      <AttachButton editor={editor} />
       <IconButton label="Send" keys="Enter" className="size-7" onClick={() => onDone(latest.current.trim() ? latest.current : null)}>
         <CornerDownLeft size={14} strokeWidth={1.8} />
       </IconButton>

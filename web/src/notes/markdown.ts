@@ -57,8 +57,12 @@ md.renderer.rules.math_inline = (tokens, index) => renderMath(tokens[index].cont
 md.renderer.rules.math_block = (tokens, index) => `<div class="my-2 overflow-x-auto">${renderMath(tokens[index].content, true)}</div>`;
 const defaultLink = md.renderer.rules.link_open;
 md.renderer.rules.link_open = (tokens, index, options, env, self) => {
-  tokens[index].attrSet("target", "_blank");
-  tokens[index].attrSet("rel", "noreferrer");
+  if (String(tokens[index].attrGet("href") ?? "").startsWith("/read/")) {
+    tokens[index].attrSet("class", "mention");
+  } else {
+    tokens[index].attrSet("target", "_blank");
+    tokens[index].attrSet("rel", "noreferrer");
+  }
   return defaultLink ? defaultLink(tokens, index, options, env, self) : self.renderToken(tokens, index, options);
 };
 

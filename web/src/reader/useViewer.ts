@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Host } from "./PageLayer";
-import { openViewer, pageDiv, type Viewer } from "./viewer";
+import { openViewer, pageDiv, setSpread, type Viewer } from "./viewer";
 
 const MAX_FIT = 1.6;
 
@@ -11,7 +11,7 @@ export function fit(made: Viewer): void {
 }
 
 /** The pdf.js viewer in a container, and one pair of paperbank layers kept attached to every rendered page. */
-export function useViewer(container: React.RefObject<HTMLDivElement | null>, paper: string) {
+export function useViewer(container: React.RefObject<HTMLDivElement | null>, paper: string, two: boolean) {
   const [view, setView] = useState<Viewer | null>(null);
   const [hosts, setHosts] = useState<Map<number, Host>>(new Map());
   const [current, setCurrent] = useState(1);
@@ -19,6 +19,8 @@ export function useViewer(container: React.RefObject<HTMLDivElement | null>, pap
   const [error, setError] = useState<string | null>(null);
   const hostsRef = useRef(new Map<number, Host>());
   const autoFit = useRef(true);
+  const twoRef = useRef(two);
+  twoRef.current = two;
 
   useEffect(() => {
     const element = container.current;
@@ -56,6 +58,7 @@ export function useViewer(container: React.RefObject<HTMLDivElement | null>, pap
           return;
         }
         opened = made;
+        setSpread(made.viewer, twoRef.current);
         made.bus.on("pagerendered", attach);
         made.bus.on("textlayerrendered", attach);
         made.bus.on("annotationlayerrendered", attach);
@@ -72,6 +75,12 @@ export function useViewer(container: React.RefObject<HTMLDivElement | null>, pap
       hostsRef.current = new Map();
     };
   }, [container, paper]);
+
+  useEffect(() => {
+    if (!view) return;
+    setSpread(view.viewer, two);
+    if (autoFit.current && view.viewer.pagesCount) fit(view);
+  }, [view, two]);
 
   useEffect(() => {
     const element = container.current;

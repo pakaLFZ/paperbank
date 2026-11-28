@@ -18,6 +18,7 @@ spec/live/vscode-open.md).
 from __future__ import annotations
 
 import json
+import re
 import socket
 import subprocess
 import sys
@@ -33,7 +34,7 @@ from .notes import routes as reader
 from .refusal import Refusal
 from .store import Store, read_json
 
-READER_VERSION = 1
+READER_VERSION = 2
 
 
 def port_answers(port: int) -> str | None:
@@ -88,6 +89,34 @@ def make_handler(store: Store, loads: Loads | None = None):
             self.end_headers()
             self.wfile.write(body)
 
+        def send_pdf(self, data: bytes) -> None:
+            """A paper's bytes never change (its id is their sha256): cached for good, and served in ranges so
+            pdf.js draws the first page before the whole file has arrived."""
+            wanted = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
+            if not wanted or not (wanted[1] or wanted[2]):
+                self.send_response(200)
+                start, end = 0, len(data) - 1
+            else:
+                if wanted[1]:
+                    start = int(wanted[1])
+                    end = min(int(wanted[2]), len(data) - 1) if wanted[2] else len(data) - 1
+                else:
+                    start, end = max(0, len(data) - int(wanted[2])), len(data) - 1
+                if start > end:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{len(data)}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(end - start + 1))
+            self.send_header("Cache-Control", "private, max-age=31536000, immutable")
+            self.end_headers()
+            self.wfile.write(data[start:end + 1])
+
         def json(self, data: object, code: int = 200) -> None:
             self.send(code, json.dumps(data, ensure_ascii=False).encode(), "application/json")
 
@@ -122,6 +151,11 @@ def make_handler(store: Store, loads: Loads | None = None):
 
         def do_POST(self) -> None:
             url = urlparse(self.path)
+            if url.path == "/api/files":
+                try:
+                    return reader.upload(self, store)
+                except Refusal as refusal:
+                    return self.json({"ok": False, "error": refusal.as_dict()}, 400)
             if url.path not in ("/api/open-port", "/api/open-port/wait"):
                 return self.reader_write("POST")
             body = self.body()
@@ -170,7 +204,7 @@ def make_handler(store: Store, loads: Loads | None = None):
                                   "analysis": read_json(folder / "analysis.json")})
             if path.startswith("/pdf/"):
                 paper = resolve_prefix(path.rsplit("/", 1)[1], ids)
-                return self.send(200, (store.paper_dir(paper) / "paper.pdf").read_bytes(), "application/pdf")
+                return self.send_pdf((store.paper_dir(paper) / "paper.pdf").read_bytes())
             self.json({"ok": False, "error": {"code": "not_found", "missing": "a known path", "fix": "GET /"}}, 404)
 
     return Handler

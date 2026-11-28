@@ -49,7 +49,7 @@ export function NotesPage({ initial }: { initial: string }) {
     setOpen((was) => (was && was.id === note.id ? { ...was, ...note } : was));
     if (Boolean(note.deleted) !== filters.deleted) {
       setOpen(null);
-      load();
+      setNotes((list) => (list ?? []).filter((n) => n.id !== note.id));
     }
   };
 

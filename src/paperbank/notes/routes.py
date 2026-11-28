@@ -15,16 +15,22 @@
   GET    /api/export/<paper id>.md       the paper's notes as Markdown
   GET    /api/events?after=<seq>         server-sent events, one per write, from any writer (an agent's CLI too)
   GET    /shot/<note id>.png             the picture of a region note
+  POST   /api/files                      raw bytes of a file attached to a comment (header X-Filename, URL-encoded);
+                                         answers {url, name, size, type}; the file is kept under its sha256
+  GET    /files/<sha256>/<name>          an attached file
   GET    /assets/..., any other page     the built web app (src/paperbank/web)
 """
 
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import mimetypes
+import re
 import time
 from pathlib import Path
+from urllib.parse import quote, unquote
 
 from .. import search as search_mod
 from ..identity import resolve_prefix
@@ -35,6 +41,7 @@ from .db import READER, Notes
 WEB = Path(__file__).resolve().parent.parent / "web"
 APP_PAGES = ("/", "/read/", "/notes")
 PAPER_FIELDS = "id, title, authors, year, container, container_short, doi, kind, total_pages, parent"
+MAX_FILE_BYTES = 64 * 1024 * 1024
 
 
 def notes_for(store) -> Notes:
@@ -98,6 +105,48 @@ def static(handler, path: str) -> bool:
     return False
 
 
+def files_root(store) -> Path:
+    return store.root / "notes" / "files"
+
+
+def file_name(raw: str) -> str:
+    name = re.sub(r"[\x00-\x1f/\\]+", "", Path(unquote(raw or "")).name).strip(" .")
+    return name[:180] or "file"
+
+
+def upload(handler, store) -> None:
+    """Keep the request body as an attached file under its sha256 (an identical file is stored once)."""
+    size = int(handler.headers.get("Content-Length") or 0)
+    if size <= 0 or size > MAX_FILE_BYTES:
+        raise Refusal("bad_file", f"a file of 1 byte to {MAX_FILE_BYTES // 2**20} MB in the request body",
+                      "POST /api/files with the file's bytes and an X-Filename header")
+    data = handler.rfile.read(size)
+    digest = hashlib.sha256(data).hexdigest()
+    name = file_name(handler.headers.get("X-Filename", ""))
+    folder = files_root(store) / digest
+    target = folder / name
+    if not target.is_file():
+        folder.mkdir(parents=True, exist_ok=True)
+        partial = folder / f".{name}.partial"
+        partial.write_bytes(data)
+        partial.replace(target)
+    kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    handler.json({"url": f"/files/{digest}/{quote(name)}", "name": name, "size": size, "type": kind})
+
+
+def attached(handler, store, path: str) -> bool:
+    parts = path.split("/")
+    if len(parts) != 4 or not re.fullmatch(r"[0-9a-f]{64}", parts[2]):
+        return False
+    folder = files_root(store) / parts[2]
+    target = (folder / file_name(parts[3])).resolve()
+    if not target.is_file() or folder.resolve() not in target.parents:
+        raise Refusal("no_file", f"an attached file {parts[2][:12]}/{parts[3]}", "POST /api/files to attach it")
+    kind = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+    handler.send(200, target.read_bytes(), kind, cache="private, max-age=31536000, immutable")
+    return True
+
+
 def events(handler, store, after: int | None) -> None:
     handler.send_response(200)
     handler.send_header("Content-Type", "text/event-stream")
@@ -131,6 +180,8 @@ def handle(handler, method: str, path: str, args: dict, body: dict, store, conn)
     """Answer one request if it belongs to the reader; False leaves it to serve's own routes."""
     if method == "GET" and (path.startswith("/assets/") or path in ("/", "/notes") or path.startswith("/read/")):
         return static(handler, path)
+    if method == "GET" and path.startswith("/files/"):
+        return attached(handler, store, path)
     if not (path.startswith("/api/") or path.startswith("/shot/")):
         return False
     notes = notes_for(store)

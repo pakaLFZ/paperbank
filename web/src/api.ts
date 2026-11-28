@@ -72,8 +72,36 @@ export type NoteQuery = {
   limit?: number;
 };
 
+export type Attached = { url: string; name: string; size: number; type: string };
+
+/* Files chosen in a comment but not yet stored: their local address, and the lasting one when the upload lands. */
+const uploading = new Map<string, Promise<string>>();
+
+export function uploadFile(file: File): { address: string; saved: Promise<string> } {
+  const address = URL.createObjectURL(file);
+  const saved = fetch("/api/files", { method: "POST", body: file, headers: { "X-Filename": encodeURIComponent(file.name) } })
+    .then((answer) => answer.json())
+    .then((stored: Attached & { error?: { missing: string } }) => {
+      if (stored.error) throw new Error(stored.error.missing);
+      return stored.url;
+    });
+  uploading.set(address, saved);
+  void saved.finally(() => window.setTimeout(() => uploading.delete(address), 60_000));
+  return { address, saved };
+}
+
+/** A comment's text with every local file address replaced by the stored file's, once its upload has landed. */
+async function settled(text: string): Promise<string> {
+  for (const [address, saved] of uploading) {
+    if (text.includes(address)) text = text.split(address).join(await saved);
+  }
+  return text;
+}
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method };
+  const text = (body as { body?: unknown } | undefined)?.body;
+  if (typeof text === "string" && text.includes("blob:")) body = { ...(body as object), body: await settled(text) };
   if (body !== undefined) {
     init.body = JSON.stringify(body);
     init.headers = { "Content-Type": "application/json" };

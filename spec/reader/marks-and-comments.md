@@ -3,6 +3,8 @@
 ## Demand
 
 - "there should be an option to not show annotation" *(user, 2026-11-28)*
+- "also add erasor feature" *(user, 2026-11-28)*
+- "comment delete should be real time as well" *(user, 2026-11-28)*
 - "line and highlight they dont go to note part. only dash line square select and line select, and automatically at instant speed show input bar, which, ennter send (shift enter is next line), and send should be instant (optimisitic)" *(user, 2026-11-28)*. Reading: a plain underline or highlight is a mark on the page only; an area framed with the dashed-square tool, and selected words commented on, are notes and appear in the notes lists. For both, the comment box opens the instant the area or comment is chosen.
 
 ## Behaviour
@@ -12,6 +14,8 @@
 - **Instant comment box.** Framing an area, or choosing Comment (or C) on selected words, shows the mark and the comment box in the same frame: the note is created locally first, the server's copy replaces it when it answers, and its picture is taken after the box is on screen.
 - **Sending.** Enter sends; Shift+Enter starts a new line; Esc leaves the mark without a comment; a press elsewhere keeps what was typed. The comment shows at once; the server write follows.
 - If the server refuses the new note, the local one disappears.
+- **Deleting is instant too.** Delete (the key, or the bin in a note) takes the note off the page and out of the lists at once; the server write follows, and a note that is still being created is deleted once it exists. Restore and replies behave the same; a reply box sends on Enter, Shift+Enter starts a new line.
+- **Eraser.** The eraser tool (E, between Draw and Mark an area) removes whatever mark it is pressed or dragged over: a highlight, underline, area, pin or words on the page goes whole; on a pen drawing of several strokes only the stroke under it goes. Erased notes are deleted like any other (restorable from the Notes page's deleted view). With marks hidden it erases nothing.
 
 ## Never
 
@@ -26,7 +30,7 @@
 
 ## Where it lives
 
-- `web/src/reader/ReaderPage.tsx` (`draft`, `serverId`, `removeNote`, `onComposed`, the eye button), `web/src/reader/PageLayer.tsx` (`marksShown`), `web/src/reader/Composer.tsx`, `web/src/notes/MarkdownEditor.tsx` (`enterSends`), `web/src/notes/NoteCard.tsx` (`isComment`), `web/src/notes/NotesPage.tsx`.
+- `web/src/reader/ReaderPage.tsx` (`draft`, `serverId`, `removeNote`, `onErase`, `onComposed`, the eye button), `web/src/reader/Toolbar.tsx`, `web/src/reader/geometry.ts` (`hitPath`), `web/src/notes/NoteDetail.tsx` (`remove`, `restore`, `sendReply`), `web/src/reader/PageLayer.tsx` (`marksShown`), `web/src/reader/Composer.tsx`, `web/src/notes/MarkdownEditor.tsx` (`enterSends`), `web/src/notes/NoteCard.tsx` (`isComment`), `web/src/notes/NotesPage.tsx`.
 
 ## Checks
 

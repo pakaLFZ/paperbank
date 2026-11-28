@@ -6,7 +6,8 @@ import { linkClick, readHref } from "../nav";
 import { IconButton } from "../ui/controls";
 import { ColorDots } from "./ColorDots";
 import { useColors } from "./colors";
-import { MarkdownEditor } from "./MarkdownEditor";
+import { AttachButton } from "../ui/AttachButton";
+import { MarkdownEditor, type EditorHandle } from "./MarkdownEditor";
 import { Body, Quote, reference } from "./NoteCard";
 
 export function citationText(note: Note): string {
@@ -18,9 +19,11 @@ export function citationText(note: Note): string {
 }
 
 /** One note opened: its comment is edited in place and saved as it is typed; replies come and go live. */
-export function NoteDetail({ note, onChange, onClose, inReader }: {
+export function NoteDetail({ note, onChange, onRemove, onClose, inReader }: {
   note: Note;
   onChange: (note: Note) => void;
+  /** Takes the note away at once; without it the note is marked deleted through onChange. */
+  onRemove?: (note: Note) => void;
   onClose?: () => void;
   inReader?: boolean;
 }) {
@@ -32,6 +35,7 @@ export function NoteDetail({ note, onChange, onClose, inReader }: {
   const { swatches } = useColors();
   const saveTimer = useRef<number | undefined>(undefined);
   const lastSaved = useRef(note.body);
+  const replyEditor = useRef<EditorHandle>(null);
 
   useEffect(() => {
     let live = true;
@@ -70,13 +74,27 @@ export function NoteDetail({ note, onChange, onClose, inReader }: {
   useEffect(() => () => window.clearTimeout(saveTimer.current), []);
 
   const sendReply = () => {
-    if (!reply.trim()) return;
-    api.reply(note.id, reply).then((saved) => {
-      setReply("");
+    const text = reply;
+    if (!text.trim()) return;
+    setReply("");
+    const local = { id: `local-${Date.now()}`, note: note.id, author: "user", body: text, at: new Date().toISOString() };
+    setFull((was) => ({ ...was, messages: [...(was.messages ?? []), local] }));
+    api.reply(note.id, text).then((saved) => {
       const merged = { ...note, ...saved, source: note.source };
       setFull(merged);
       onChange(merged);
     });
+  };
+
+  const remove = () => {
+    if (onRemove) return onRemove(note);
+    onChange({ ...note, deleted: new Date().toISOString() });
+    api.remove(note.id).catch(() => onChange(note));
+  };
+
+  const restore = () => {
+    onChange({ ...note, deleted: null });
+    api.restore(note.id).catch(() => onChange(note));
   };
 
   const addTag = () => {
@@ -108,11 +126,11 @@ export function NoteDetail({ note, onChange, onClose, inReader }: {
           {copied ? <Check size={15} strokeWidth={1.8} /> : <Copy size={15} strokeWidth={1.6} />}
         </IconButton>
         {note.deleted ? (
-          <IconButton label="Restore" onClick={() => api.restore(note.id).then((n) => onChange({ ...note, ...n, source: note.source }))}>
+          <IconButton label="Restore" onClick={restore}>
             <RotateCcw size={15} strokeWidth={1.6} />
           </IconButton>
         ) : (
-          <IconButton label="Delete" onClick={() => api.remove(note.id).then((n) => onChange({ ...note, ...n, source: note.source }))}>
+          <IconButton label="Delete" onClick={remove}>
             <Trash2 size={15} strokeWidth={1.6} />
           </IconButton>
         )}
@@ -188,10 +206,13 @@ export function NoteDetail({ note, onChange, onClose, inReader }: {
           value={reply}
           onChange={setReply}
           onSubmit={sendReply}
+          enterSends
+          handle={replyEditor}
           placeholder="Reply"
           className="min-w-0 flex-1 py-0.5"
         />
-        <IconButton label="Send" keys="Ctrl Enter" onClick={sendReply} disabled={!reply.trim()} className="size-7">
+        <AttachButton editor={replyEditor} />
+        <IconButton label="Send" keys="Enter" onClick={sendReply} disabled={!reply.trim()} className="size-7">
           <CornerDownLeft size={14} strokeWidth={1.8} />
         </IconButton>
       </div>

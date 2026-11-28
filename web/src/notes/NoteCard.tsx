@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { MessageCircle } from "lucide-react";
 import { useMemo } from "react";
 import type { Note } from "../api";
+import { go } from "../nav";
 import { renderMarkdown } from "./markdown";
 
 /** What the notes lists hold: an area, a pinned comment, or marked words that carry a comment. A plain highlight, underline, pen stroke or word written on the page stays a mark on the page only. */
@@ -62,6 +63,13 @@ export function Body({ text, clamp }: { text: string; clamp?: boolean }) {
     <div
       className={clsx("prose-note text-[var(--color-ink)]", clamp && "max-h-[16em] overflow-hidden [mask-image:linear-gradient(to_bottom,black_80%,transparent)]")}
       dangerouslySetInnerHTML={{ __html: html }}
+      onClick={(event) => {
+        const link = (event.target as HTMLElement).closest<HTMLAnchorElement>("a.mention");
+        if (!link) return;
+        event.preventDefault();
+        event.stopPropagation();
+        go(link.getAttribute("href")!);
+      }}
     />
   );
 }

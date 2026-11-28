@@ -1,4 +1,4 @@
-import { Highlighter, MessageSquarePlus, MousePointer2, PenLine, SquareDashed, Type, Underline } from "lucide-react";
+import { Eraser, Highlighter, MessageSquarePlus, MousePointer2, PenLine, SquareDashed, Type, Underline } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useState } from "react";
 import { ColorDots, colorName } from "../notes/ColorDots";
@@ -6,13 +6,14 @@ import { useColors } from "../notes/colors";
 import { IconButton } from "../ui/controls";
 import { Tip } from "../ui/Tip";
 
-export type Tool = "cursor" | "highlight" | "underline" | "pen" | "region" | "text" | "note";
+export type Tool = "cursor" | "highlight" | "underline" | "pen" | "eraser" | "region" | "text" | "note";
 
 export const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof MousePointer2 }[] = [
   { tool: "cursor", label: "Select", key: "V", Icon: MousePointer2 },
   { tool: "highlight", label: "Highlight", key: "H", Icon: Highlighter },
   { tool: "underline", label: "Underline", key: "U", Icon: Underline },
   { tool: "pen", label: "Draw", key: "P", Icon: PenLine },
+  { tool: "eraser", label: "Erase", key: "E", Icon: Eraser },
   { tool: "region", label: "Mark an area", key: "R", Icon: SquareDashed },
   { tool: "text", label: "Write on the page", key: "T", Icon: Type },
   { tool: "note", label: "Pin a comment", key: "N", Icon: MessageSquarePlus },

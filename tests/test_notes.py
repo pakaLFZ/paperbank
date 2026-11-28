@@ -38,8 +38,30 @@ def http(filled):
         except urllib.error.HTTPError as error:
             return error.code, json.load(error)
 
+    call.base = base
     yield call
     server.shutdown()
+
+
+def test_attached_files_and_pdf_ranges(http, filled):
+    base = http.base
+    body = b"\x89PNG fake image bytes"
+    request = urllib.request.Request(base + "/api/files", body, {"X-Filename": "plot%20one.png"}, method="POST")
+    with urllib.request.urlopen(request, timeout=10) as answer:
+        saved = json.load(answer)
+    assert saved["name"] == "plot one.png" and saved["type"] == "image/png" and saved["size"] == len(body)
+    with urllib.request.urlopen(base + saved["url"], timeout=10) as answer:
+        assert answer.read() == body and answer.headers["Content-Type"] == "image/png"
+    code, refused = http("GET", "/files/" + "0" * 64 + "/missing.png")
+    assert code == 400 and refused["error"]["code"] == "no_file"
+    code, lib = http("GET", "/api/library")
+    pdf = f"{base}/pdf/{lib['papers'][0]['id']}"
+    with urllib.request.urlopen(pdf, timeout=10) as answer:
+        whole = answer.read()
+        assert answer.headers["Accept-Ranges"] == "bytes" and "immutable" in answer.headers["Cache-Control"]
+    with urllib.request.urlopen(urllib.request.Request(pdf, headers={"Range": "bytes=0-9"}), timeout=10) as answer:
+        assert answer.status == 206 and answer.read() == whole[:10]
+        assert answer.headers["Content-Range"] == f"bytes 0-9/{len(whole)}"
 
 
 def test_shape_checks_and_labels():

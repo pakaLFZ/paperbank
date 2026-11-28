@@ -127,6 +127,14 @@
 }
 
 @layer components {
+  /* Frosted, matte: the page reads through it as soft colour, with no shine. */
+  .matte {
+    background: color-mix(in srgb, var(--color-canvas) 70%, transparent);
+    border-bottom: 1px solid var(--glass-edge);
+    -webkit-backdrop-filter: blur(22px) saturate(115%);
+    backdrop-filter: blur(22px) saturate(115%);
+  }
+
   .glass {
     background: var(--panel-fill);
     border: 1px solid var(--glass-edge);
@@ -168,6 +176,23 @@
 
   .prose-note > :first-child {
     margin-top: 0;
+  }
+
+  .prose-note img {
+    display: block;
+    max-width: 100%;
+    max-height: 320px;
+    margin: 6px 0;
+    border-radius: 8px;
+  }
+
+  /* A paper named with @: a quiet chip that opens it in the reader. */
+  .prose-note a.mention {
+    padding: 0 0.3em;
+    border-radius: 5px;
+    background: var(--color-whisper);
+    color: var(--color-ink);
+    text-decoration: none;
   }
 
   .prose-note > :last-child {

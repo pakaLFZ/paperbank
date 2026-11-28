@@ -1,3 +1,4 @@
+import { autocompletion } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, insertNewlineAndIndent } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 import { syntaxTree } from "@codemirror/language";
@@ -12,7 +13,8 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from "@codemirror/view";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
+import { insertFiles, paperMentions } from "./attach";
 import { renderMath } from "./markdown";
 
 /*
@@ -46,6 +48,22 @@ class MathWidget extends WidgetType {
   }
 }
 
+class ImageWidget extends WidgetType {
+  constructor(readonly src: string, readonly alt: string) {
+    super();
+  }
+  eq(other: ImageWidget) {
+    return other.src === this.src;
+  }
+  toDOM() {
+    const image = document.createElement("img");
+    image.src = this.src;
+    image.alt = this.alt;
+    image.className = "pb-image";
+    return image;
+  }
+}
+
 function cursorLines(view: EditorView): Set<number> {
   const lines = new Set<number>();
   if (!view.hasFocus) return lines;
@@ -69,6 +87,12 @@ function build(view: EditorView): DecorationSet {
         const style = STYLES[node.name];
         if (style && node.to > node.from) {
           found.push(Decoration.mark({ class: style }).range(node.from, node.to));
+        }
+        if (node.name === "Image" && !active.has(doc.lineAt(node.from).number)) {
+          const url = node.node.getChild("URL");
+          const label = /^!\[([^\]]*)\]/.exec(doc.sliceString(node.from, node.to));
+          if (url) found.push(Decoration.replace({ widget: new ImageWidget(doc.sliceString(url.from, url.to), label?.[1] ?? "") }).range(node.from, node.to));
+          return false;
         }
         if (HIDDEN_MARKS.has(node.name) && !active.has(doc.lineAt(node.from).number)) {
           let end = node.to;
@@ -143,9 +167,24 @@ const look = EditorView.theme({
   ".pb-link": { textDecoration: "underline", textUnderlineOffset: "2px", textDecorationColor: "var(--color-line)" },
   ".pb-quote": { color: "var(--color-ink-muted)" },
   ".cm-scroller": { fontFamily: "var(--font-sans)", lineHeight: "1.55" },
+  ".pb-image": { display: "block", maxWidth: "100%", maxHeight: "180px", borderRadius: "6px", margin: "4px 0" },
+  ".cm-tooltip.cm-tooltip-autocomplete": {
+    background: "var(--color-raised)",
+    border: "1px solid var(--glass-edge)",
+    borderRadius: "10px",
+    boxShadow: "var(--glass-lift)",
+    padding: "4px",
+  },
+  ".cm-tooltip-autocomplete > ul": { fontFamily: "var(--font-sans)", maxWidth: "min(420px, 80vw)" },
+  ".cm-tooltip-autocomplete > ul > li": { borderRadius: "6px", padding: "4px 8px !important" },
+  ".cm-tooltip-autocomplete > ul > li[aria-selected]": { background: "var(--color-hover)", color: "var(--color-ink)" },
+  ".cm-completionDetail": { marginLeft: "8px", color: "var(--color-ink-faint)", fontStyle: "normal" },
 });
 
-export function MarkdownEditor({ value, onChange, onSubmit, onCancel, placeholder, autoFocus, className, enterSends = false }: {
+/** Lets a button beside the editor put files into it. */
+export type EditorHandle = { attach: (files: File[]) => void };
+
+export function MarkdownEditor({ value, onChange, onSubmit, onCancel, placeholder, autoFocus, className, enterSends = false, handle }: {
   value: string;
   onChange: (value: string) => void;
   onSubmit?: () => void;
@@ -155,6 +194,7 @@ export function MarkdownEditor({ value, onChange, onSubmit, onCancel, placeholde
   placeholder?: string;
   autoFocus?: boolean;
   className?: string;
+  handle?: RefObject<EditorHandle | null>;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -176,11 +216,28 @@ export function MarkdownEditor({ value, onChange, onSubmit, onCancel, placeholde
         doc: value,
         extensions: [
           history(),
+          autocompletion({ override: [paperMentions], icons: false }),
           keys,
           markdown(),
           livePreview,
           look,
           EditorView.lineWrapping,
+          EditorView.domEventHandlers({
+            paste: (event, editorView) => {
+              const files = Array.from(event.clipboardData?.files ?? []);
+              if (!files.length) return false;
+              event.preventDefault();
+              insertFiles(editorView, files);
+              return true;
+            },
+            drop: (event, editorView) => {
+              const files = Array.from(event.dataTransfer?.files ?? []);
+              if (!files.length) return false;
+              event.preventDefault();
+              insertFiles(editorView, files);
+              return true;
+            },
+          }),
           placeholderExt(placeholder ?? "Write a comment"),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) handlers.current.onChange(update.state.doc.toString());
@@ -189,6 +246,7 @@ export function MarkdownEditor({ value, onChange, onSubmit, onCancel, placeholde
       }),
     });
     view.current = editor;
+    if (handle) handle.current = { attach: (files) => insertFiles(editor, files) };
     if (autoFocus) requestAnimationFrame(() => editor.focus());
     return () => editor.destroy();
     // The editor owns its text after mount; outside changes come through the effect below.
