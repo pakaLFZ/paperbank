@@ -1,11 +1,12 @@
-"""Read-only HTTP view on 127.0.0.1: a search page, JSON endpoints and the PDFs.
+"""HTTP on 127.0.0.1: the reader (a web app to search, read and annote papers; notes/routes.py), JSON endpoints and
+the PDFs. The library folders are only read; the reader writes nothing but <root>/notes/.
 
   GET /api/ping                       {"service": "paperbank"}
   GET /api/filter?q=<filter json>     papers
   GET /api/search?q=<words>&exact=1   page hits
   GET /api/show/<id>                  record + analysis
   GET /pdf/<id>                       the PDF
-  GET /                               a small search page
+  GET /, /read/<id>, /notes          the reader (notes/routes.py lists its endpoints)
   POST /api/open-port                 {"port", "loads"}: a new loopback port no VS Code forward has seen, same app
   POST /api/open-port/wait            {"port", "after", "ms"} -> {"loaded"}: a browser page load beyond `after`
 
@@ -16,7 +17,6 @@ spec/live/vscode-open.md).
 
 from __future__ import annotations
 
-import html
 import json
 import socket
 import subprocess
@@ -29,14 +29,11 @@ from urllib.parse import parse_qs, urlparse
 from . import index as index_mod
 from . import search as search_mod
 from .identity import resolve_prefix
+from .notes import routes as reader
 from .refusal import Refusal
 from .store import Store, read_json
 
-PAGE = """<!doctype html><meta charset=utf-8><title>paperbank</title>
-<style>body{{font:15px system-ui;max-width:900px;margin:2em auto;padding:0 1em}}input{{width:70%;font-size:15px}}
-li{{margin:.6em 0}}small{{color:#666}}</style>
-<form><input name=q value="{q}" placeholder="search pages"> <label><input type=checkbox name=exact value=1 {exact}>exact</label>
-<button>search</button></form><ol>{rows}</ol>"""
+READER_VERSION = 1
 
 
 def port_answers(port: int) -> str | None:
@@ -83,21 +80,54 @@ def make_handler(store: Store, loads: Loads | None = None):
         def log_message(self, *args) -> None:
             return
 
-        def send(self, code: int, body: bytes, kind: str) -> None:
+        def send(self, code: int, body: bytes, kind: str, cache: str = "no-store") -> None:
             self.send_response(code)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", cache)
             self.end_headers()
             self.wfile.write(body)
 
         def json(self, data: object, code: int = 200) -> None:
             self.send(code, json.dumps(data, ensure_ascii=False).encode(), "application/json")
 
+        def body(self) -> dict:
+            raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}"
+            try:
+                data = json.loads(raw)
+            except json.JSONDecodeError:
+                raise Refusal("bad_json", "a JSON request body", "send Content-Type: application/json") from None
+            return data if isinstance(data, dict) else {}
+
+        def reader_write(self, method: str) -> None:
+            url = urlparse(self.path)
+            args = {k: v[0] for k, v in parse_qs(url.query).items()}
+            try:
+                body = self.body()
+                conn = index_mod.connect(store.index_path, readonly=True)
+                try:
+                    handled = reader.handle(self, method, url.path, args, body, store, conn)
+                finally:
+                    conn.close()
+            except Refusal as refusal:
+                return self.json({"ok": False, "error": refusal.as_dict()}, 400)
+            if not handled:
+                self.json({"ok": False, "error": {"code": "not_found", "missing": "a known path", "fix": "GET /"}}, 404)
+
+        def do_PATCH(self) -> None:
+            self.reader_write("PATCH")
+
+        def do_DELETE(self) -> None:
+            self.reader_write("DELETE")
+
         def do_POST(self) -> None:
             url = urlparse(self.path)
-            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            if url.path not in ("/api/open-port", "/api/open-port/wait"):
+                return self.reader_write("POST")
+            body = self.body()
             if url.path == "/api/open-port":
                 server = ThreadingHTTPServer(("127.0.0.1", 0), type(self))
+                server.daemon_threads = True
                 threading.Thread(target=server.serve_forever, daemon=True).start()
                 port = server.server_address[1]
                 return self.json({"port": port, "loads": loads.counts.get(port, 0)})
@@ -111,6 +141,8 @@ def make_handler(store: Store, loads: Loads | None = None):
                 loads.add(self.server.server_address[1])
             url = urlparse(self.path)
             args = {k: v[0] for k, v in parse_qs(url.query).items()}
+            if url.path == "/api/events":
+                return reader.events(self, store, int(args.get("after") or 0))
             try:
                 conn = index_mod.connect(store.index_path, readonly=True)
                 try:
@@ -121,8 +153,10 @@ def make_handler(store: Store, loads: Loads | None = None):
                 self.json({"ok": False, "error": refusal.as_dict()}, 400)
 
         def route(self, path: str, args: dict, conn) -> None:
+            if reader.handle(self, "GET", path, args, {}, store, conn):
+                return None
             if path == "/api/ping":
-                return self.json({"service": "paperbank"})
+                return self.json({"service": "paperbank", "reader": READER_VERSION})
             if path == "/api/filter":
                 return self.json(search_mod.filter_papers(conn, json.loads(args.get("q", "{}")), 200))
             if path == "/api/search":
@@ -136,22 +170,15 @@ def make_handler(store: Store, loads: Loads | None = None):
             if path.startswith("/pdf/"):
                 paper = resolve_prefix(path.rsplit("/", 1)[1], ids)
                 return self.send(200, (store.paper_dir(paper) / "paper.pdf").read_bytes(), "application/pdf")
-            if path == "/":
-                q = args.get("q", "")
-                hits = search_mod.search_pages(conn, q, {}, 50, bool(args.get("exact"))) if q else []
-                rows = "".join(
-                    f"<li><a href='/pdf/{h['id']}#page={h['page']}'>{html.escape(h['title'] or h['id'][:12])}</a>"
-                    f" <small>{h['year'] or ''} p. {h['page']}</small><br><small>{html.escape(h['snippet'])}</small>"
-                    for h in hits)
-                body = PAGE.format(q=html.escape(q), exact="checked" if args.get("exact") else "", rows=rows)
-                return self.send(200, body.encode(), "text/html; charset=utf-8")
             self.json({"ok": False, "error": {"code": "not_found", "missing": "a known path", "fix": "GET /"}}, 404)
 
     return Handler
 
 
 def serve_forever(store: Store, port: int) -> None:
-    ThreadingHTTPServer(("127.0.0.1", port), make_handler(store)).serve_forever()
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(store))
+    server.daemon_threads = True
+    server.serve_forever()
 
 
 def ensure(store: Store, port: int) -> dict:

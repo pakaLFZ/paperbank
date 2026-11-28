@@ -1,0 +1,128 @@
+"""The reader's notes: the store, its HTTP routes in serve, and the agent's CLI verbs."""
+
+import json
+import threading
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+from paperbank import serve
+from paperbank.notes import shape
+from paperbank.notes.db import Notes
+from test_cli import ALPHA, run
+
+HIGHLIGHT = {"page": 2, "kind": "highlight", "anchor": {"rects": [[0.1, 0.2, 0.5, 0.22]]}, "quote": "CO2 uptake is large"}
+
+
+@pytest.fixture
+def filled(lib, drop):
+    drop("one", [ALPHA, "The CO2 uptake in Al(HCOO)3 is large."])
+    run("ingest")
+    return lib
+
+
+@pytest.fixture
+def http(filled):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), serve.make_handler(filled))
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+
+    def call(method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(base + path, data, {"Content-Type": "application/json"}, method=method)
+        try:
+            with urllib.request.urlopen(request, timeout=10) as answer:
+                return answer.status, json.load(answer)
+        except urllib.error.HTTPError as error:
+            return error.code, json.load(error)
+
+    yield call
+    server.shutdown()
+
+
+def test_shape_checks_and_labels():
+    assert shape.cite_label("Kai Peksa; B. Lang", 2015) == "Peksa & Lang 2015"
+    assert shape.cite_label("Kai Peksa; B. Lang; C. Wu", 2015) == "Peksa et al. 2015"
+    assert shape.cite_label("Doe, Jane", None) == "Doe"
+    assert shape.search_terms("co2 upt") == '"co2" "upt"*'
+    assert shape.check_new({**HIGHLIGHT, "paper": "abc"})["color"] == "#f5d90a"
+    for bad in ({"kind": "scribble"}, {"page": 0}, {"anchor": {"box": [0, 0, 1, 1]}}, {"color": "yellow"}):
+        with pytest.raises(Exception) as caught:
+            shape.check_new({**HIGHLIGHT, "paper": "abc", **bad})
+        assert caught.value.code == "bad_note"
+
+
+def test_store_threads_search_and_delete(tmp_path):
+    notes = Notes(tmp_path / "notes")
+    first = notes.create({**HIGHLIGHT, "paper": "p1", "body": "Compare with **ZIF-8**", "tags": ["Uptake", "co2"]},
+                         "user", "Alpha 2020 Alpha Framework")
+    notes.create({"paper": "p1", "page": 1, "kind": "region", "anchor": {"box": [0, 0, 0.5, 0.5]}}, "user", "",
+                 shot=b"\x89PNG")
+    assert first["tags"] == ["uptake", "co2"] and notes.shot_path(notes.search(kind="region")[0]["id"]).is_file()
+    assert [n["id"] for n in notes.search("zif")] == [first["id"]]
+    assert [n["id"] for n in notes.search("alpha framework")] == [first["id"]]
+    notes.reply(first["id"], "Agreed, see Table 2", "agent")
+    assert notes.search("table")[0]["replies"] == 1
+    assert [n["id"] for n in notes.search(commented=True)] == [first["id"]]
+    notes.update(first["id"][:6], {"body": "Edited", "color": "#3366FF"}, "user")
+    assert notes.get(first["id"])["color"] == "#3366ff" and not notes.search("zif")
+    notes.delete(first["id"], "user")
+    assert first["id"] not in [n["id"] for n in notes.search()] and notes.search(deleted=True)
+    notes.delete(first["id"], "user", restore=True)
+    kinds = [e["kind"] for e in notes.events()]
+    assert kinds == ["note", "note", "message", "edit", "delete", "restore"]
+    assert notes.tags() == ["co2", "uptake"]
+
+
+def test_http_routes(http):
+    code, lib = http("GET", "/api/library")
+    paper = lib["papers"][0]["id"]
+    assert code == 200 and lib["papers"][0]["label"] == "Alpha 2020"
+    code, found = http("GET", "/api/library?q=uptake")
+    assert found["pages"][0]["page"] == 2
+    code, note = http("POST", "/api/notes", {**HIGHLIGHT, "paper": paper[:8], "body": "first"})
+    assert code == 200 and note["source"]["label"] == "Alpha 2020" and note["paper"] == paper
+    code, refused = http("POST", "/api/notes", {**HIGHLIGHT, "paper": paper, "kind": "nope"})
+    assert code == 400 and refused["error"]["code"] == "bad_note" and refused["error"]["fix"]
+    code, note = http("POST", f"/api/notes/{note['id']}/messages", {"body": "a reply"})
+    assert note["messages"][0]["author"] == "user"
+    code, note = http("PATCH", f"/api/notes/{note['id']}", {"tags": ["x"]})
+    assert note["tags"] == ["x"]
+    code, listed = http("GET", f"/api/notes?paper={paper}")
+    assert [n["id"] for n in listed["notes"]] == [note["id"]]
+    code, _ = http("DELETE", f"/api/notes/{note['id']}")
+    code, listed = http("GET", "/api/notes")
+    assert listed["notes"] == []
+    http("POST", "/api/reading", {"paper": paper, "page": 2})
+    code, summary = http("GET", f"/api/paper/{paper[:8]}")
+    assert summary["read"]["page"] == 2 and summary["record"]["csl"]["title"]
+
+
+def test_agent_verbs(http, capsys):
+    code, lib = http("GET", "/api/library")
+    paper = lib["papers"][0]["id"]
+    code, note = http("POST", "/api/notes", {**HIGHLIGHT, "paper": paper, "body": "why so large?"})
+    code, body = run("notes", "search", "large")
+    assert body["data"]["notes"][0]["id"] == note["id"] and body["data"]["notes"][0]["read"]
+    code, body = run("notes", "reply", note["id"], "Because of the formate pockets")
+    assert body["data"]["messages"][0]["author"] == "agent"
+    code, body = run("notes", "reply", note["id"], "x", "--as", "user")
+    assert code == 2 and body["error"]["code"] == "reader_name"
+    code, body = run("notes", "export", paper[:8])
+    assert "> CO2 uptake is large" in body["data"]["markdown"] and "**agent:**" in body["data"]["markdown"]
+
+
+def test_watch_prints_only_the_reader(filled, capsys):
+    notes = Notes(filled.root / "notes")
+    paper = json.loads(json.dumps(run("filter", "--query", "{}")[1]))["data"]["papers"][0]["id"]
+    mine = notes.create({**HIGHLIGHT, "paper": paper, "body": "look here"}, "user", "")
+    notes.reply(mine["id"], "seen", "agent")
+    notes.reply(mine["id"], "thanks", "user")
+    from paperbank.cli import notes as notes_cli
+    capsys.readouterr()
+    notes_cli.watch(notes, 0, once=True)
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [(line["kind"], line["text"]) for line in lines] == [("note", "look here"), ("message", "thanks")]
+    assert lines[0]["read"] == f"paperbank notes show {mine['id']}"

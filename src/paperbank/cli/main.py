@@ -4,6 +4,7 @@
     {"ok": false, "command": ..., "error": {"code", "missing", "fix"}}   exit status 2
 
 Nothing prompts. JSON arguments take a literal, @file, or - for stdin.
+With no command, paperbank opens the reader in your browser: search, read and annotate papers, review notes.
 """
 
 from __future__ import annotations
@@ -12,10 +13,13 @@ import argparse
 import sys
 
 from ..refusal import Refusal
-from . import curate, find, ideas, library, literature, requests
+from . import curate, find, ideas, library, literature, notes, requests
 from .envelope import emit, refuse
 
 EPILOG = """examples:
+  paperbank                                 # the reader, in your browser
+  paperbank notes search 'breathing' --commented
+  paperbank notes watch
   paperbank init --root /data/papers --mailto me@example.org
   paperbank ingest --analyse
   paperbank filter --query '{"author": "Kitagawa", "year": {"gte": 2015}}' --json id,title,year
@@ -47,7 +51,7 @@ def parser() -> argparse.ArgumentParser:
     output_options(p, "json")
     common = argparse.ArgumentParser(add_help=False)
     output_options(common, argparse.SUPPRESS)
-    sub = p.add_subparsers(dest="command", required=True)
+    sub = p.add_subparsers(dest="command")
     real_add = sub.add_parser
     sub.add_parser = lambda name, **kw: real_add(name, parents=[common], **kw)
 
@@ -188,11 +192,13 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--ensure", action="store_true", help="start in the background unless already running")
     s.set_defaults(run=library.cmd_serve)
 
-    s = sub.add_parser("open", help="open a paper's PDF in your browser through VS Code (starts serve if needed)")
-    s.add_argument("id")
+    s = sub.add_parser("open", help="open the reader, or one paper in it, in your browser through VS Code (starts serve if needed)")
+    s.add_argument("id", nargs="?")
     s.add_argument("--page", type=int, help="open at this page")
     s.add_argument("--port", type=int)
     s.set_defaults(run=library.cmd_open)
+
+    notes.add_parser(sub)
 
     s = sub.add_parser("schema", help="print a JSON Schema: analysis | record | envelope | query | policy | idea | gap | relation")
     s.add_argument("name")
@@ -202,6 +208,8 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
+    if args.command is None:
+        args = parser().parse_args(["open", *(sys.argv[1:] if argv is None else argv)])
     fields = [f.strip() for f in args.fields.split(",")] if args.fields else None
     try:
         data = args.run(args)

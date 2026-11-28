@@ -119,6 +119,14 @@ def cmd_serve(args) -> dict:
 FIRST_LOAD_MS, SECOND_LOAD_MS = 6000, 4000
 
 
+def ask_get(port: int, path: str) -> dict | None:
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as answer:
+            return json.load(answer)
+    except (OSError, ValueError):
+        return None
+
+
 def ask_server(port: int, path: str, body: dict, timeout: float = 40) -> dict | None:
     request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", json.dumps(body).encode(),
                                      {"Content-Type": "application/json"})
@@ -130,16 +138,19 @@ def ask_server(port: int, path: str, body: dict, timeout: float = 40) -> dict | 
 
 
 def cmd_open(args) -> dict:
-    """Open a paper's PDF in the user's browser through VS Code, and check that it loaded (folio's `folio open`).
+    """Open the reader, or one paper in it, in the user's browser through VS Code, and check that it loaded (folio's
+    `folio open`).
 
     serve starts if it is not running. Each open goes to a fresh loopback port the server opens for it, because a
     forward VS Code already holds for a port is often dead and accepts while relaying nothing; the browser's page
     load on that port is waited for, then on a second fresh port, and otherwise the ssh -L line is given."""
     cfg, store = open_store()
-    if any(p.startswith(args.id) for p in store.review_ids()) and not any(p.startswith(args.id) for p in store.library_ids()):
-        raise Refusal("not_in_library", f"{args.id} in the library (it is in review/, which serve does not show)",
-                      "paperbank review list")
-    paper = resolve_prefix(args.id, store.library_ids())
+    paper = None
+    if args.id:
+        if any(p.startswith(args.id) for p in store.review_ids()) and not any(p.startswith(args.id) for p in store.library_ids()):
+            raise Refusal("not_in_library", f"{args.id} in the library (it is in review/, which serve does not show)",
+                          "paperbank review list")
+        paper = resolve_prefix(args.id, store.library_ids())
     port = args.port or cfg["port"]
     served = serve_mod.ensure(store, port)
     for _ in range(40):
@@ -149,7 +160,11 @@ def cmd_open(args) -> dict:
     else:
         raise Refusal("serve_not_answering", f"paperbank serve answering on port {port}",
                       f"paperbank serve --port {port}  (and read {store.root / 'log' / 'serve.log'})")
-    path = f"/pdf/{paper}" + (f"#page={args.page}" if args.page else "")
+    ping = ask_get(port, "/api/ping") or {}
+    if ping.get("reader") != serve_mod.READER_VERSION:
+        raise Refusal("serve_too_old", f"a paperbank serve on port {port} that serves the reader",
+                      f"stop the running serve (`pkill -f 'paperbank.cli.main serve'`), then rerun paperbank")
+    path = "/" if paper is None else f"/read/{paper}" + (f"?page={args.page}" if args.page else "")
     held = f"http://127.0.0.1:{port}{path}"
     tried = []
     for wait_ms in (FIRST_LOAD_MS, SECOND_LOAD_MS):
