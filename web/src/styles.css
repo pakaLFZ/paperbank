@@ -275,11 +275,13 @@
 }
 
 /* pdf.js pages as sheets on the canvas. */
+/* Off-screen pages are skipped in layout, painting and hit-testing; pdf.js gives every page its size, so nothing shifts. */
 .pdfViewer .page {
   border: 0;
   margin: 0 auto 20px;
   box-shadow: var(--sheet-lift);
   border-radius: 2px;
+  content-visibility: auto;
 }
 
 .pdfViewer .canvasWrapper {
