@@ -3,13 +3,14 @@
 ## Demand
 
 - "make it so that I can drag paper into home, which automatically ingest the paper. and if we use deepseek for ingest, use flash instead of pro" *(user, 2026-11-29)*
+- "current paperbank upload via gui increase parallel upload to 5 and make ingest 5 workers as well (like mnake it fast" *(user, 2026-11-29)*
 - "drag into home should support folders and multiple files. if doi is not found, then leave doi. paper uploading showing as file row with raw filename, with a gray background based progress bar from left to right. add centralized toaste (notification) module if that helps" *(user, 2026-11-29)*
 
 ## Behaviour
 
 - Dragging files over the Library page shows a sheet: "Drop PDFs or folders to add them to the library". Dropping adds every PDF among the dropped files and inside dropped folders, however deep; other files are skipped, and a drop with no PDF says so in a toast.
-- Each PDF becomes a row above the paper list, under its file name as dropped. A grey fill grows from left to right as it uploads, with the percentage at the right; three upload at once. Once uploaded the row reads Waiting, then Filing, then Added, In review, Already in the library or Failed.
-- The server writes each PDF into `inbox/` (named by its sha256, with a sidecar giving the dropped file name as `source_name`) and runs `paperbank ingest` in a child process, one at a time; files dropped during a run are filed by the next.
+- Each PDF becomes a row above the paper list, under its file name as dropped. A grey fill grows from left to right as it uploads, with the percentage at the right; five upload at once. Once uploaded the row reads Waiting, then Filing, then Added, In review, Already in the library or Failed.
+- The server writes each PDF into `inbox/` (named by its sha256, with a sidecar giving the dropped file name as `source_name`) and runs `paperbank ingest` in a child process, one at a time. That run extracts text and looks up DOIs for five papers at once (`ingest_jobs`), and PDFs dropped while it runs join it, so a large drop keeps five papers ingesting until the last one is filed.
 - A dropped PDF whose DOI is not found (ingest's review reason `no_doi_found` or `doi_not_confirmed_by_title`) is filed into the library without a DOI instead of waiting in `review/`: its record is made as `review resolve --no-doi` makes one, titled by the PDF's own title field when it holds a real title, else by the dropped file's name without `.pdf`, with no author and no year. Its citation says "n.d.". Renaming the paper in the Library changes the title shown.
 - The papers a drop added are analysed by a detached `paperbank analyse <ids>` (log in `<root>/log/dropped-analyse-<time>.json`); the analysis model's default is `matsci/deepseek-v4-flash`.
 - When papers are added the list reloads and a toast says how many. A file that went to review, was already in the library or failed gets its own toast with the reason. Finished rows leave after a few seconds.

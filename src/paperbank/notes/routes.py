@@ -10,8 +10,8 @@
                                          its notes deleted
   GET    /api/cite/<id>?style=           {bibtex, ris, text, style}: the citation from the stored CSL record, text in
                                          the chosen style (Settings) unless ?style= names another; null without [cite]
-  GET    /api/settings                   {cite_style, cite_styles: [{key, label, example}]}: each example is the paper
-                                         read last (with a record) in that style
+  GET    /api/settings                   {cite_style, cite_styles: [{key, label, example}]}: each example is one built-in
+                                         paper (Vaswani et al. 2017) in that style
   PATCH  /api/settings                   {cite_style}
   POST   /api/inbox                      raw bytes of a dropped PDF (header X-Filename): into inbox/, then ingest
   GET    /api/inbox                      {running, files}: each dropped PDF's progress (dropin.py)
@@ -36,6 +36,7 @@
 from __future__ import annotations
 
 import base64
+import functools
 import hashlib
 import json
 import mimetypes
@@ -244,22 +245,22 @@ def cite(conn, paper: str, style: str) -> dict:
             "style": style}
 
 
-def settings(conn, notes: Notes) -> dict:
-    """The chosen citation style and every style the reader can choose, each shown on the paper read last."""
-    example = None
-    for paper, _ in sorted(notes.reading().items(), key=lambda pair: pair[1]["at"], reverse=True):
-        example = (search_mod.record(conn, paper) or {}).get("csl")
-        if example:
-            break
-    if example is None:
-        for (paper,) in conn.execute("SELECT id FROM papers WHERE doi IS NOT NULL ORDER BY year DESC LIMIT 20"):
-            example = (search_mod.record(conn, paper) or {}).get("csl")
-            if example:
-                break
+@functools.cache
+def style_examples() -> tuple:
     styles = []
     for key, label in citestyles.STYLES.items():
-        styles.append({"key": key, "label": label, "example": formatted(example, key) if example else None})
-    return {"cite_style": notes.setting("cite_style", citestyles.DEFAULT), "cite_styles": styles}
+        example = {
+            "key": key,
+            "label": label,
+            "example": formatted(citestyles.EXAMPLE, key),
+        }
+        styles.append(example)
+    return tuple(styles)
+
+
+def settings(notes: Notes) -> dict:
+    """The chosen citation style and every style the reader can choose, each shown on one built-in paper (citestyles.EXAMPLE), formatted once per server."""
+    return {"cite_style": notes.setting("cite_style", citestyles.DEFAULT), "cite_styles": list(style_examples())}
 
 
 def remove_paper(store, notes: Notes, paper: str, with_notes: bool) -> dict:
@@ -307,7 +308,7 @@ def route(handler, method: str, path: str, args: dict, body: dict, conn, notes: 
         if method == "PATCH" and "cite_style" in body:
             citestyles.path(str(body["cite_style"]))
             notes.set_setting("cite_style", str(body["cite_style"]))
-        handler.json(settings(conn, notes))
+        handler.json(settings(notes))
         return True
     if method == "GET" and path == "/api/inbox":
         handler.json(dropin_for(store).state())

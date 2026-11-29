@@ -27,7 +27,7 @@ The config is resolved from `$PAPERBANK_CONFIG`, then `./paperbank.json`, then
 | `mailto` | null | contact address sent to Crossref (polite pool) |
 | `engine` / `fallback_engine` | `docling` / `pymupdf` | text engines, tried in order |
 | `engine_timeout_s`, `engine_threads` | 600, 8 | per-file limit and CPU threads for the engine |
-| `ingest_jobs` | 8 | papers whose text extraction and DOI lookup run at once; filing stays one at a time |
+| `ingest_jobs` | 5 | papers whose text extraction and DOI lookup run at once; PDFs that land in `inbox/` during a run join it; filing stays one at a time |
 | `openalex_key_file` | null | file holding an OpenAlex API key, used only after the free budget answers 429 (`$OPENALEX_API_KEY` wins) |
 | `port` | 8890 | `serve` port, bound to 127.0.0.1 |
 | `pi` | `{"bin": "pi", "model": "matsci/deepseek-v4-flash", "thinking": "low", "jobs": 16, "timeout_s": 1800}` | analysis agent; `jobs` sessions at once |
@@ -245,7 +245,7 @@ grey fill showing the upload), written into `inbox/` and filed by `paperbank ing
 A dropped PDF whose DOI is not found is filed without one, titled by its PDF title or its file name. The gear beside the
 theme button opens Settings, where the citation format of the Cite menu is chosen among 19 styles (Harvard, APA,
 Chicago, MLA, IEEE, Vancouver, AMA, Nature, Science, Cell, ACS, RSC, Angewandte, APS, AIP, Elsevier, Springer), each
-shown on the paper read last; `paperbank cite --as text --style <key>` takes the same keys (`src/paperbank/citestyles.py`).
+shown on one built-in paper ("Attention is all you need", Vaswani et al. 2017); `paperbank cite --as text --style <key>` takes the same keys (`src/paperbank/citestyles.py`).
 
 Agents read and answer notes from the command line; the reader shows their replies at once:
 

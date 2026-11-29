@@ -1,4 +1,4 @@
-"""PDFs dropped on the Library page (one file, many, or folders). Each is written into inbox/ with a sidecar naming the file as it was dropped, and filed by `paperbank ingest` in a child process. A dropped PDF whose DOI is not found (review reason `no_doi_found` or `doi_not_confirmed_by_title`) is filed into the library without a DOI, titled by the PDF's own title field or else its file name, with no year; the papers added are then analysed by a detached `paperbank analyse <ids>`. One ingest runs at a time: files dropped during a run are filed by the next."""
+"""PDFs dropped on the Library page (one file, many, or folders). Each is written into inbox/ with a sidecar naming the file as it was dropped, and filed by `paperbank ingest` in a child process. A dropped PDF whose DOI is not found (review reason `no_doi_found` or `doi_not_confirmed_by_title`) is filed into the library without a DOI, titled by the PDF's own title field or else its file name, with no year; the papers added are then analysed by a detached `paperbank analyse <ids>`. One ingest runs at a time and files dropped during it join that run; each file is listed before it lands in inbox/, so the run that files it can report it."""
 
 from __future__ import annotations
 
@@ -68,7 +68,6 @@ class Dropin:
             "downloaded_at": now(),
         }
         target.with_suffix(".json").write_text(json.dumps(sidecar, ensure_ascii=False))
-        partial.replace(target)
         entry = {
             "id": paper,
             "name": name,
@@ -79,6 +78,7 @@ class Dropin:
             self.files[paper] = entry
             start = not self.running
             self.running = True
+        partial.replace(target)
         if start:
             threading.Thread(target=self.loop, daemon=True).start()
         return entry

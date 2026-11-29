@@ -18,7 +18,7 @@ export type Upload = {
   reason: string | null;
 };
 
-const PARALLEL = 3;
+const PARALLEL = 5;
 const POLL_MS = 1500;
 const DONE_SHOWN_MS = 2500;
 let nextKey = 0;

@@ -1,4 +1,4 @@
-"""The citation styles paperbank ships: CSL files in `styles/`, taken unchanged from the CSL project's style repository (zotero.org/styles, CC BY-SA 3.0), each one that citeproc-py formats without error. A style is named by its file's stem."""
+"""The citation styles paperbank ships: CSL files in `styles/`, taken unchanged from the CSL project's style repository (zotero.org/styles, CC BY-SA 3.0), each one that citeproc-py formats without error. A style is named by its file's stem. `EXAMPLE` is the paper the Settings page shows every style on."""
 
 from __future__ import annotations
 
@@ -28,6 +28,27 @@ STYLES = {
     "elsevier-harvard": "Elsevier author-date",
     "elsevier-with-titles": "Elsevier numbered",
     "springer-basic-author-date": "Springer author-date",
+}
+
+EXAMPLE = {
+    "id": "attention-is-all-you-need",
+    "type": "paper-conference",
+    "title": "Attention is all you need",
+    "author": [
+        {"family": "Vaswani", "given": "Ashish"},
+        {"family": "Shazeer", "given": "Noam"},
+        {"family": "Parmar", "given": "Niki"},
+        {"family": "Uszkoreit", "given": "Jakob"},
+        {"family": "Jones", "given": "Llion"},
+        {"family": "Gomez", "given": "Aidan N."},
+        {"family": "Kaiser", "given": "Łukasz"},
+        {"family": "Polosukhin", "given": "Illia"},
+    ],
+    "container-title": "Advances in Neural Information Processing Systems",
+    "volume": "30",
+    "page": "5998-6008",
+    "publisher": "Curran Associates",
+    "issued": {"date-parts": [[2017]]},
 }
 
 

@@ -116,14 +116,22 @@ class Ingest:
 
     def run(self, dry_run: bool = False) -> list[dict]:
         """Text extraction and DOI resolution run on `ingest_jobs` papers at once; filing stays one at a time,
-        in inbox order, so this process remains the only writer."""
-        pdfs = sorted(p for p in self.store.inbox.glob("*.pdf") if not p.name.startswith("."))
+        in arrival order, so this process remains the only writer. PDFs that land in inbox/ while the run is
+        filing join it, so a stream of uploads keeps every worker busy."""
         if dry_run:
-            return [{"source": p.name, "action": "pending"} for p in pdfs]
+            return [{"source": p.name, "action": "pending"} for p in self.waiting()]
         results = []
+        seen: set[Path] = set()
+        prepared: list = []
         with ThreadPoolExecutor(max_workers=max(1, self.cfg["ingest_jobs"])) as pool:
-            prepared = [(pdf, pool.submit(self.prepare, pdf)) for pdf in pdfs]
-            for pdf, future in prepared:
+            while True:
+                for pdf in self.waiting():
+                    if pdf not in seen:
+                        seen.add(pdf)
+                        prepared.append((pdf, pool.submit(self.prepare, pdf)))
+                if not prepared:
+                    break
+                pdf, future = prepared.pop(0)
                 try:
                     result = self.one(pdf, future.result())
                 except Exception as err:
@@ -133,6 +141,9 @@ class Ingest:
         self.conn.close()
         index_mod.refresh(self.store)
         return results
+
+    def waiting(self) -> list[Path]:
+        return sorted(p for p in self.store.inbox.glob("*.pdf") if not p.name.startswith("."))
 
     def failed(self, pdf: Path, err: Exception) -> dict:
         counts_path = self.store.root / "log" / "ingest-errors.json"

@@ -6,7 +6,7 @@ import { forgetCitations } from "../ui/citations";
 import { toast } from "../ui/toast";
 import { TopBar } from "../ui/TopBar";
 
-/** The reader's choices. The citation format is the style of the reference the Cite menu shows and copies; each style is shown on the paper read last. */
+/** The reader's choices. The citation format is the style of the reference the Cite menu shows and copies; each style is shown on one built-in paper. */
 export function SettingsPage() {
   const [settings, setSettings] = useState<Settings | null>(null);
 
