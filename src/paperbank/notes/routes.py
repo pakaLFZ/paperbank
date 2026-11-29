@@ -51,7 +51,7 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 APP_PAGES = ("/", "/read/", "/notes")
 PAPER_FIELDS = "id, title, authors, year, container, container_short, doi, kind, total_pages, parent"
 MAX_FILE_BYTES = 64 * 1024 * 1024
-CITE_STYLE = "harvard1"
+CITE_STYLE = "harvard-cite-them-right"
 
 
 def notes_for(store) -> Notes:
