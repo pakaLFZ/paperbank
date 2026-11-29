@@ -6,6 +6,7 @@ import { linkClick, type Route } from "../nav";
 import { useColors } from "../notes/colors";
 import { isComment } from "../notes/NoteCard";
 import { citationText } from "../notes/NoteDetail";
+import { CiteButton } from "../ui/CiteButton";
 import { IconButton, ThemeButton } from "../ui/controls";
 import { download, exportWithMarks } from "./exportPdf";
 import { hitNote, hitPath, noteBounds, readSelection, shotOf, toPage, type Box, type Point } from "./geometry";
@@ -520,6 +521,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
         <IconButton label="Find in this paper" keys="Ctrl F" onClick={() => setFinding((was) => (was === null ? "" : null))}>
           <Search size={16} strokeWidth={1.6} />
         </IconButton>
+        <CiteButton paper={route.paper} />
         <Popover.Root>
           <Popover.Trigger asChild>
             <IconButton label="Download">

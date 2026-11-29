@@ -153,6 +153,28 @@ def test_http_routes(http):
     assert summary["read"]["page"] == 2 and summary["record"]["csl"]["title"]
 
 
+def test_cite_rename_and_remove_a_paper(http, filled):
+    code, lib = http("GET", "/api/library")
+    paper = lib["papers"][0]["id"]
+    code, cited = http("GET", f"/api/cite/{paper[:8]}")
+    assert code == 200 and cited["bibtex"].startswith("@") and cited["ris"].startswith("TY  -")
+    code, renamed = http("PATCH", f"/api/paper/{paper}", {"title": "My own name"})
+    assert renamed["title"] == "My own name"
+    code, found = http("GET", "/api/library?q=own%20name")
+    assert found["papers"][0]["title"] == "My own name"
+    record = json.loads((filled.paper_dir(paper) / "record.json").read_text())
+    assert record["csl"]["title"] != "My own name"
+    code, note = http("POST", "/api/notes", {**HIGHLIGHT, "paper": paper})
+    assert note["source"]["title"] == "My own name"
+    code, removed = http("DELETE", f"/api/paper/{paper}?notes=1")
+    assert code == 200 and removed["notes_deleted"] == 1
+    assert (filled.root / "trash" / paper / "paper.pdf").is_file() and not filled.paper_dir(paper).exists()
+    code, lib = http("GET", "/api/library")
+    assert lib["papers"] == []
+    code, listed = http("GET", "/api/notes")
+    assert listed["notes"] == []
+
+
 def test_agent_verbs(http, capsys):
     code, lib = http("GET", "/api/library")
     paper = lib["papers"][0]["id"]

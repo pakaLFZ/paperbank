@@ -44,6 +44,7 @@ index.db                   SQLite FTS5 index, rebuildable with `paperbank reinde
 log/                       ingest.jsonl analyse.jsonl reads/ pi/
 requests/<batch>.json      papers wanted in the library, one file per batch
 notes/notes.db, shots/     the reader's notes, threads and reading positions, and pictures of marked areas
+trash/<sha256>/            papers deleted in the reader, whole; move one back to library/<aa>/ and run `paperbank reindex`
 cache/pages/<aa>/<sha256>/ a picture of each page (<n>.jpg) the reader shows until it has drawn the page; deletable
 openalex/                  runs/<UTC time>-<action>.json, works.json: every OpenAlex work found, by OpenAlex id
 ```
@@ -206,8 +207,8 @@ web app served by `paperbank serve` on 127.0.0.1, with three places:
 
 | place | what it does |
 |---|---|
-| Library (`/`) | one search over titles, authors and abstracts, and over the full text with the page of each hit; with no search, every paper, last read or annotated first |
-| Reader (`/read/<id>?page=N&note=<note id>&find=<words>`) | the PDF (pdf.js), one page or two side by side, its contents, find in the paper, and the marks below; reopens at the page last read |
+| Library (`/`) | one search over titles, authors and abstracts, and over the full text with the page of each hit; with no search, every paper, last read or annotated first. Pointing at a paper shows delete, rename and cite at the row's right end: delete asks first (and offers to delete the paper's notes too) and moves the paper's folder to `<root>/trash/<id>/`; rename edits the full title in place, kept in `notes.db` (an empty title brings back the registry's); cite shows the formatted reference and copies it, BibTeX or RIS |
+| Reader (`/read/<id>?page=N&note=<note id>&find=<words>`) | the PDF (pdf.js), one page or two side by side, its contents, find in the paper, the citation (top row), and the marks below; reopens at the page last read |
 | Notes (`/notes?q=<words>`) | every note as a card: an area's picture or the commented words under their marker colour, the comment, the tags and the reference (`Peksa et al. 2015, p. 4`); one search over quotes, comments, replies, tags and references; filters by colour, tag, commented, deleted |
 
 Marks, each kept in `<root>/notes/notes.db` (never in the PDF, whose bytes are its id):

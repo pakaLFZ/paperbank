@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type PageHit, type Paper } from "../api";
+import { PaperRow, readSoon } from "./PaperRow";
 import { go, linkClick, readHref } from "../nav";
-import { preload } from "../reader/viewer";
 import { SearchField, TopBar } from "../ui/TopBar";
 import { Snippet } from "../ui/Snippet";
 
@@ -46,7 +46,12 @@ export function LibraryPage({ initial }: { initial: string }) {
             {q ? <h2 className="mb-1 px-3 text-[12px] font-medium text-[var(--color-ink-faint)]">Papers</h2> : null}
             <ul>
               {found.papers.map((paper) => (
-                <PaperRow key={paper.id} paper={paper} />
+                <PaperRow
+                  key={paper.id}
+                  paper={paper}
+                  onRenamed={(renamed) => setFound((was) => was && { ...was, papers: was.papers.map((each) => (each.id === renamed.id ? { ...each, title: renamed.title } : each)) })}
+                  onRemoved={() => setFound((was) => was && { papers: was.papers.filter((each) => each.id !== paper.id), pages: was.pages.filter((hit) => hit.id !== paper.id) })}
+                />
               ))}
             </ul>
           </section>
@@ -63,38 +68,6 @@ export function LibraryPage({ initial }: { initial: string }) {
         ) : null}
       </main>
     </div>
-  );
-}
-
-/* Pointing at a paper for a moment starts reading it, so the click finds it loaded. */
-const POINTED_MS = 90;
-let pointed: number | undefined;
-
-function readSoon(paper: string, page: number | null) {
-  return {
-    onPointerEnter: () => {
-      window.clearTimeout(pointed);
-      pointed = window.setTimeout(() => preload(paper, page ?? 1), POINTED_MS);
-    },
-    onPointerLeave: () => window.clearTimeout(pointed),
-    onPointerDown: () => preload(paper, page ?? 1),
-  };
-}
-
-function PaperRow({ paper }: { paper: Paper }) {
-  const href = readHref(paper.id, paper.read?.page ?? null);
-  return (
-    <li>
-      <a
-        href={href}
-        {...readSoon(paper.id, paper.read?.page ?? null)}
-        onClick={(event) => linkClick(event, href)}
-        className="group flex items-baseline gap-4 rounded-[var(--radius-control)] px-3 py-2.5 transition-colors hover:bg-[var(--color-hover)]"
-      >
-        <span className="min-w-0 flex-1 truncate text-[15px] text-[var(--color-ink)]">{paper.title || paper.id.slice(0, 12)}</span>
-        <span className="shrink-0 text-[13px] text-[var(--color-ink-faint)]">{paper.label}</span>
-      </a>
-    </li>
   );
 }
 

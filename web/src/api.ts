@@ -13,6 +13,8 @@ export type Paper = {
   noted?: string | null;
 };
 
+export type Citation = { bibtex: string; ris: string; text: string | null; style: string };
+
 export type PageHit = { id: string; page: number; snippet: string; title: string; year: number | null };
 
 export type Kind = "highlight" | "underline" | "region" | "ink" | "text" | "note";
@@ -150,6 +152,10 @@ export const api = {
   reply: (id: string, body: string) => call<Note>("POST", `/api/notes/${id}/messages`, { body }),
   unreply: (id: string, message: string) => call<Note>("DELETE", `/api/notes/${id}/messages/${message}`),
   read: (paper: string, page: number) => call<{ ok: boolean }>("POST", "/api/reading", { paper, page }),
+  cite: (paper: string) => call<Citation>("GET", `/api/cite/${paper}`),
+  rename: (paper: string, title: string) => call<Paper>("PATCH", `/api/paper/${paper}`, { title }),
+  removePaper: (paper: string, notes: boolean) =>
+    call<{ removed: boolean; notes_deleted: number }>("DELETE", `/api/paper/${paper}${query({ notes })}`),
 };
 
 export type NoteEvent = { seq: number; kind: string; note: string; author: string };
