@@ -8,8 +8,13 @@
   DELETE /api/paper/<id>?notes=1         take the paper out of the library: its folder moves to <root>/trash/<id>/
                                          (nothing is erased), its by-name link and index rows go; notes=1 also marks
                                          its notes deleted
-  GET    /api/cite/<id>                  {bibtex, ris, text, style}: the citation from the stored CSL record; text is
-                                         null without the [cite] extra
+  GET    /api/cite/<id>?style=           {bibtex, ris, text, style}: the citation from the stored CSL record, text in
+                                         the chosen style (Settings) unless ?style= names another; null without [cite]
+  GET    /api/settings                   {cite_style, cite_styles: [{key, label, example}]}: each example is the paper
+                                         read last (with a record) in that style
+  PATCH  /api/settings                   {cite_style}
+  POST   /api/inbox                      raw bytes of a dropped PDF (header X-Filename): into inbox/, then ingest
+  GET    /api/inbox                      {running, files}: each dropped PDF's progress (dropin.py)
   GET    /api/notes?q=&paper=&color=&kind=&tag=&deleted=1&commented=1&limit=&offset=
   POST   /api/notes                      {paper, page, kind, anchor, color?, quote?, body?, tags?, shot?: base64 PNG}
   GET    /api/notes/<id>                 the note with its thread
@@ -39,19 +44,19 @@ import time
 from pathlib import Path
 from urllib.parse import quote, unquote
 
-from .. import citeformat
+from .. import citeformat, citestyles
 from .. import index as index_mod
 from .. import search as search_mod
 from ..identity import resolve_prefix
 from ..refusal import Refusal
 from . import shape
 from .db import READER, Notes
+from .dropin import dropin_for
 
 WEB = Path(__file__).resolve().parent.parent / "web"
-APP_PAGES = ("/", "/read/", "/notes")
+APP_PAGES = ("/", "/read/", "/notes", "/settings")
 PAPER_FIELDS = "id, title, authors, year, container, container_short, doi, kind, total_pages, parent"
 MAX_FILE_BYTES = 64 * 1024 * 1024
-CITE_STYLE = "harvard-cite-them-right"
 
 
 def notes_for(store) -> Notes:
@@ -125,7 +130,7 @@ def static(handler, path: str) -> bool:
             kind = "text/javascript"
         handler.send(200, target.read_bytes(), kind, cache="public, max-age=31536000, immutable")
         return True
-    if path == "/" or path.startswith("/read/") or path == "/notes":
+    if path in ("/", "/notes", "/settings") or path.startswith("/read/"):
         handler.send(200, (WEB / "index.html").read_bytes(), "text/html; charset=utf-8", cache="no-cache")
         return True
     return False
@@ -205,7 +210,7 @@ def events(handler, store, after: int | None) -> None:
 
 def handle(handler, method: str, path: str, args: dict, body: dict, store, conn) -> bool:
     """Answer one request if it belongs to the reader; False leaves it to serve's own routes."""
-    if method == "GET" and (path.startswith("/assets/") or path in ("/", "/notes") or path.startswith("/read/")):
+    if method == "GET" and (path.startswith("/assets/") or path in ("/", "/notes", "/settings") or path.startswith("/read/")):
         return static(handler, path)
     if method == "GET" and path.startswith("/files/"):
         return attached(handler, store, path)
@@ -218,16 +223,43 @@ def handle(handler, method: str, path: str, args: dict, body: dict, store, conn)
         notes.close()
 
 
-def cite(conn, paper: str) -> dict:
+def csl_item(conn, paper: str) -> dict:
     item = (search_mod.record(conn, paper) or {}).get("csl")
     if not item:
         raise Refusal("no_record", f"a citation record for paper {paper[:12]}",
                       f"paperbank review resolve {paper[:12]} --doi 10.xxxx/...")
+    return item
+
+
+def formatted(item: dict, style: str) -> str | None:
     try:
-        text = citeformat.to_text([item], CITE_STYLE)[0]
+        return citeformat.to_text([item], citestyles.path(style))[0]
     except Refusal:
-        text = None
-    return {"bibtex": citeformat.to_bibtex(item), "ris": citeformat.to_ris(item), "text": text, "style": CITE_STYLE}
+        return None
+
+
+def cite(conn, paper: str, style: str) -> dict:
+    item = csl_item(conn, paper)
+    return {"bibtex": citeformat.to_bibtex(item), "ris": citeformat.to_ris(item), "text": formatted(item, style),
+            "style": style}
+
+
+def settings(conn, notes: Notes) -> dict:
+    """The chosen citation style and every style the reader can choose, each shown on the paper read last."""
+    example = None
+    for paper, _ in sorted(notes.reading().items(), key=lambda pair: pair[1]["at"], reverse=True):
+        example = (search_mod.record(conn, paper) or {}).get("csl")
+        if example:
+            break
+    if example is None:
+        for (paper,) in conn.execute("SELECT id FROM papers WHERE doi IS NOT NULL ORDER BY year DESC LIMIT 20"):
+            example = (search_mod.record(conn, paper) or {}).get("csl")
+            if example:
+                break
+    styles = []
+    for key, label in citestyles.STYLES.items():
+        styles.append({"key": key, "label": label, "example": formatted(example, key) if example else None})
+    return {"cite_style": notes.setting("cite_style", citestyles.DEFAULT), "cite_styles": styles}
 
 
 def remove_paper(store, notes: Notes, paper: str, with_notes: bool) -> dict:
@@ -268,7 +300,17 @@ def route(handler, method: str, path: str, args: dict, body: dict, conn, notes: 
         handler.json(summary)
         return True
     if method == "GET" and path.startswith("/api/cite/"):
-        handler.json(cite(conn, resolve_prefix(path.rsplit("/", 1)[1], ids)))
+        style = args.get("style") or notes.setting("cite_style", citestyles.DEFAULT)
+        handler.json(cite(conn, resolve_prefix(path.rsplit("/", 1)[1], ids), style))
+        return True
+    if path == "/api/settings" and method in ("GET", "PATCH"):
+        if method == "PATCH" and "cite_style" in body:
+            citestyles.path(str(body["cite_style"]))
+            notes.set_setting("cite_style", str(body["cite_style"]))
+        handler.json(settings(conn, notes))
+        return True
+    if method == "GET" and path == "/api/inbox":
+        handler.json(dropin_for(store).state())
         return True
     if method == "POST" and path == "/api/reading":
         notes.mark_read(resolve_prefix(str(body.get("paper", "")), ids), int(body.get("page") or 1))

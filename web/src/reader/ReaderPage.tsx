@@ -7,7 +7,8 @@ import { useColors } from "../notes/colors";
 import { isComment } from "../notes/NoteCard";
 import { citationText } from "../notes/NoteDetail";
 import { CiteButton } from "../ui/CiteButton";
-import { IconButton, ThemeButton } from "../ui/controls";
+import { prefetchCitation } from "../ui/citations";
+import { IconButton, SettingsButton, ThemeButton } from "../ui/controls";
 import { download, exportWithMarks } from "./exportPdf";
 import { hitNote, hitPath, noteBounds, readSelection, shotOf, toPage, type Box, type Point } from "./geometry";
 import { PageLayer, type TextDraft } from "./PageLayer";
@@ -97,6 +98,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     api.paper(route.paper).then((found) => {
       setPaper(found);
       document.title = `${found.label} · ${found.title}`;
+      if (found.record?.csl) prefetchCitation(route.paper);
     });
     loadNotes();
   }, [route.paper, loadNotes]);
@@ -548,6 +550,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
             </Popover.Content>
           </Popover.Portal>
         </Popover.Root>
+        <SettingsButton />
         <ThemeButton />
         <IconButton label={right ? "Hide notes" : "Notes"} onClick={() => setRight(!right)}>
           <PanelRight size={16} strokeWidth={1.6} />

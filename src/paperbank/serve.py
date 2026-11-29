@@ -32,6 +32,7 @@ from urllib.parse import parse_qs, urlparse
 from . import index as index_mod
 from . import search as search_mod
 from .identity import resolve_prefix
+from .notes import dropin
 from .notes import routes as reader
 from .pagepics import PagePictures
 from .refusal import Refusal
@@ -192,8 +193,10 @@ def make_handler(store: Store, loads: Loads | None = None):
 
         def do_POST(self) -> None:
             url = urlparse(self.path)
-            if url.path == "/api/files":
+            if url.path in ("/api/files", "/api/inbox"):
                 try:
+                    if url.path == "/api/inbox":
+                        return dropin.receive(self, store)
                     return reader.upload(self, store)
                 except Refusal as refusal:
                     self.close_connection = True

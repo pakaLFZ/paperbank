@@ -7,6 +7,7 @@ kept with `deleted` set and can be restored; nothing is removed.
   messages   replies under a note, from the reader or an agent
   reading    the last page read and when, per paper
   titles     the title the reader gave a paper (rename); the paper's record.json keeps the registry's
+  settings   the reader's choices on the Settings page, one value per key (cite_style)
   events     every write, in order, so `paperbank notes watch` can follow them
   notes_fts  the note's quote, comment, replies, tags and its paper's reference, for search
 """
@@ -35,6 +36,7 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE INDEX IF NOT EXISTS messages_note ON messages(note, at);
 CREATE TABLE IF NOT EXISTS reading (paper TEXT PRIMARY KEY, page INTEGER NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS titles (paper TEXT PRIMARY KEY, title TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, kind TEXT NOT NULL, note TEXT NOT NULL,
   message TEXT, author TEXT NOT NULL);
@@ -241,6 +243,15 @@ class Notes:
         for row in self.conn.execute("SELECT paper, title FROM titles"):
             out[row["paper"]] = row["title"]
         return out
+
+    def setting(self, key: str, default: str) -> str:
+        row = self.conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        return row["value"] if row else default
+
+    def set_setting(self, key: str, value: str) -> None:
+        with self.conn:
+            self.conn.execute("INSERT INTO settings(key, value, at) VALUES (?, ?, ?) ON CONFLICT(key) "
+                              "DO UPDATE SET value = excluded.value, at = excluded.at", (key, value, now()))
 
     def delete_paper_notes(self, paper: str, author: str) -> int:
         """Mark every live note of a paper deleted (each can still be restored); returns how many."""

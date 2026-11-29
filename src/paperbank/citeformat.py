@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import re
+
 from .csl import year
+
+CSL_NAMESPACE = "http://purl.org/net/xbiblio/csl"
+NUMBER_LABEL = re.compile(r"^[\[(]?\d+[\].)]?\s*")
 
 BIBTEX_TYPE = {"article-journal": "article", "journal-article": "article", "proceedings-article": "inproceedings",
                "book-chapter": "incollection", "article": "article", "book": "book", "chapter": "incollection",
@@ -67,6 +72,7 @@ def to_ris(item: dict) -> str:
 
 
 def to_text(items: list[dict], style: str) -> list[str]:
+    """Each item formatted by the CSL style at `style` (a file path, or a style citeproc-py bundles); a numbered style's label ("[1]", "1.") is left off, since a copied reference stands alone."""
     from .refusal import Refusal
 
     try:
@@ -80,9 +86,16 @@ def to_text(items: list[dict], style: str) -> list[str]:
     try:
         csl_style = CitationStylesStyle(style, validate=False)
     except Exception:
-        raise Refusal("unknown_style", f"a CSL style name citeproc-py ships (got {style!r})",
-                      "paperbank cite <id> --format text --style harvard1") from None
+        raise Refusal("unknown_style", f"a CSL style file (got {style!r})",
+                      "paperbank cite <id> --as text --style harvard-cite-them-right") from None
+    numbered = "numeric" in csl_style.root.xpath("//cs:category/@citation-format", namespaces={"cs": CSL_NAMESPACE})
     bibliography = CitationStylesBibliography(csl_style, source, formatter.plain)
     for item in clean:
         bibliography.register(Citation([CitationItem(item["id"])]))
-    return [str(entry) for entry in bibliography.bibliography()]
+    entries = []
+    for entry in bibliography.bibliography():
+        text = str(entry).strip()
+        if numbered:
+            text = NUMBER_LABEL.sub("", text, count=1)
+        entries.append(text)
+    return entries

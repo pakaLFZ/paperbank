@@ -21,4 +21,6 @@ The standing rules of the repository (identity is the PDF's sha256, the PDF is n
 | | `attachments.md` | Files attached to a comment, images previewed |
 | `library/` | `layout.md` | The Library and Notes pages share one column and one search-field width |
 | | `paper-actions.md` | Cite in the reader's top row; delete, rename and cite on a library row, shown when it is pointed at |
+| | `drop-to-add.md` | PDFs and folders dropped on the Library are uploaded as rows with a grey progress fill, ingested, filed without a DOI when none is found, and analysed |
 | `app/` | `desktop.md` | The Tauri v2 desktop app: local, fully agentic; the seams in place, the shell, the agent's routes and verbs; the publishable wheel it starts |
+| | `settings.md` | The gear beside the theme button opens Settings; the citation format (19 styles, each shown on a real paper) used by the Cite menu, which opens already filled |

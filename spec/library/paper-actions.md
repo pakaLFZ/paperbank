@@ -6,7 +6,7 @@
 
 ## Behaviour
 
-- The reader's top row has a Cite button (quote mark) beside Download. It opens a menu with the formatted reference (CSL style `harvard-cite-them-right`, the one citeproc-py ships, when the `[cite]` extra is installed) and three rows: Copy reference, Copy BibTeX, Copy RIS. A click copies that format and shows a tick for a moment.
+- The reader's top row has a Cite button (quote mark) beside Download. It opens a menu with the formatted reference (in the style chosen in Settings, `spec/app/settings.md`, when the `[cite]` extra is installed; the citation is asked for before the click, so the menu opens filled) and three rows: Copy reference, Copy BibTeX, Copy RIS. A click copies that format and shows a tick for a moment.
 - A paper row in the Library shows three buttons at its right end only while it is pointed at (or one of its buttons has focus, or one of its menus is open). From the right: Cite, Rename, Delete. They cover the author column; the title stops before them and ends in "...".
 - Cite on a row opens the same menu as the reader's.
 - Rename turns the row into a text field holding the whole title, wrapped onto as many lines as it needs, selected. Enter or leaving the field saves; Escape keeps the old title. An empty title brings back the registry's. The new title is the one the Library, the Reader and the Notes cards show, and the Library search finds it. It is kept in `notes.db` (`titles`); `record.json` is never changed, so citations stay the registry's.

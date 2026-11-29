@@ -17,7 +17,7 @@ DEFAULTS = {
     "engine_threads": 8,
     "ingest_jobs": 8,
     "openalex_key_file": None,
-    "pi": {"bin": "pi", "model": "matsci/deepseek-v4-pro", "thinking": "low", "jobs": 16, "timeout_s": 1800},
+    "pi": {"bin": "pi", "model": "matsci/deepseek-v4-flash", "thinking": "low", "jobs": 16, "timeout_s": 1800},
 }
 
 

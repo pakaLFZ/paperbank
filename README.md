@@ -30,7 +30,7 @@ The config is resolved from `$PAPERBANK_CONFIG`, then `./paperbank.json`, then
 | `ingest_jobs` | 8 | papers whose text extraction and DOI lookup run at once; filing stays one at a time |
 | `openalex_key_file` | null | file holding an OpenAlex API key, used only after the free budget answers 429 (`$OPENALEX_API_KEY` wins) |
 | `port` | 8890 | `serve` port, bound to 127.0.0.1 |
-| `pi` | `{"bin": "pi", "model": "matsci/deepseek-v4-pro", "thinking": "low", "jobs": 16, "timeout_s": 1800}` | analysis agent; `jobs` sessions at once |
+| `pi` | `{"bin": "pi", "model": "matsci/deepseek-v4-flash", "thinking": "low", "jobs": 16, "timeout_s": 1800}` | analysis agent; `jobs` sessions at once |
 
 ## The data root
 
@@ -141,7 +141,7 @@ paperbank show <id>
 paperbank                                      # the reader in your browser: search, read, annotate, review notes
 paperbank open [<id>] [--page N]               # the reader (at that paper) in your browser through VS Code, load checked
 paperbank notes search|show|reply|watch|export # the reader's notes and threads (see The reader)
-paperbank cite <id>... | --query '<filter>'  --as bibtex|ris|csl-json|text [--style harvard1]
+paperbank cite <id>... | --query '<filter>'  --as bibtex|ris|csl-json|text [--style harvard-cite-them-right]
 paperbank refs <id>                             # references in the library, and papers citing it
 paperbank tags list | add <id> <tag> | remove <id> <tag> | promote [--apply]
 paperbank analyse <id>... | --pending | --stale | --parked  [--jobs 16]
@@ -240,6 +240,13 @@ Ctrl+=/- zoom, Ctrl+0 fits the width, `/` focuses a search field. A paper opens 
 zoom scales what is on screen in the same frame and sharpens it once the gesture stops; with the `[pymupdf]` extra,
 `serve` keeps a picture of every page under `<root>/cache/pages/` and draws page 1 of every paper in the background.
 
+PDFs dropped on the Library page, files or whole folders, are uploaded (one row each under the dropped file name, a
+grey fill showing the upload), written into `inbox/` and filed by `paperbank ingest`; the papers added are then analysed.
+A dropped PDF whose DOI is not found is filed without one, titled by its PDF title or its file name. The gear beside the
+theme button opens Settings, where the citation format of the Cite menu is chosen among 19 styles (Harvard, APA,
+Chicago, MLA, IEEE, Vancouver, AMA, Nature, Science, Cell, ACS, RSC, Angewandte, APS, AIP, Elsevier, Springer), each
+shown on the paper read last; `paperbank cite --as text --style <key>` takes the same keys (`src/paperbank/citestyles.py`).
+
 Agents read and answer notes from the command line; the reader shows their replies at once:
 
 ```
@@ -312,4 +319,5 @@ prompt or policy would judge differently.
 ## Licence
 
 MIT. The optional PyMuPDF engine (`[pymupdf]`) is AGPL-3.0. Installing it is your choice, and
-paperbank runs without it. Docling (`[docling]`) is MIT.
+paperbank runs without it. Docling (`[docling]`) is MIT. The citation styles in `src/paperbank/styles/` are the CSL project's
+(zotero.org/styles), CC BY-SA 3.0, unchanged; each file names its authors.

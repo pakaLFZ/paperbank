@@ -1,7 +1,8 @@
 import { Check, Quote } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useState } from "react";
-import { api, type Citation } from "../api";
+import type { Citation } from "../api";
+import { citation as cited, citationNow, prefetchCitation } from "./citations";
 import { IconButton } from "./controls";
 
 type Format = { key: keyof Pick<Citation, "text" | "bibtex" | "ris">; label: string };
@@ -12,21 +13,21 @@ const FORMATS: Format[] = [
   { key: "ris", label: "Copy RIS" },
 ];
 
-/** The paper's citation, from its stored record: the formatted reference shown, each format copied with one click. */
+/** The paper's citation, from its stored record: the formatted reference in the style chosen in Settings, each format copied with one click. Pointing at the button fetches it, so the menu opens filled. */
 export function CiteButton({ paper, onOpenChange, tipSide }: {
   paper: string;
   onOpenChange?: (open: boolean) => void;
   tipSide?: "top" | "bottom" | "left" | "right";
 }) {
   const [open, setOpen] = useState(false);
-  const [citation, setCitation] = useState<Citation | null>(null);
+  const [citation, setCitation] = useState<Citation | null>(() => citationNow(paper));
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
 
   const toggle = (next: boolean) => {
     setOpen(next);
     onOpenChange?.(next);
-    if (next && !citation) api.cite(paper).then(setCitation, (reason: Error) => setError(reason.message));
+    if (next && !citation) cited(paper).then(setCitation, (reason: Error) => setError(reason.message));
   };
 
   const copy = (format: Format) => {
@@ -41,7 +42,7 @@ export function CiteButton({ paper, onOpenChange, tipSide }: {
   return (
     <Popover.Root open={open} onOpenChange={toggle}>
       <Popover.Trigger asChild>
-        <IconButton label="Cite" tipSide={tipSide}>
+        <IconButton label="Cite" tipSide={tipSide} onPointerEnter={() => prefetchCitation(paper)} onFocus={() => prefetchCitation(paper)}>
           <Quote size={15} strokeWidth={1.6} />
         </IconButton>
       </Popover.Trigger>
