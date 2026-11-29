@@ -1,9 +1,57 @@
-import { AnnotationMode, getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from "pdfjs-dist";
+import { AnnotationMode, getDocument, GlobalWorkerOptions, PDFWorker, type PDFDocumentLoadingTask, type PDFDocumentProxy } from "pdfjs-dist";
 import { EventBus, PDFFindController, PDFLinkService, PDFViewer, RenderingStates, SpreadMode } from "pdfjs-dist/web/pdf_viewer.mjs";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { server } from "../api";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
+
+/* One pdf.js worker, started with the app and kept for every paper, so opening a paper does not first start and compile a worker. */
+let worker: PDFWorker | null = null;
+function sharedWorker(): PDFWorker {
+  if (!worker || worker.destroyed) worker = new PDFWorker();
+  return worker;
+}
+sharedWorker();
+
+/* Papers being loaded or recently read, newest last: a paper pointed at in the library starts loading before the click, and one read a moment ago opens again at once. */
+const KEPT = 3;
+const loading = new Map<string, PDFDocumentLoadingTask>();
+const reading = new Set<string>();
+
+function load(paper: string): PDFDocumentLoadingTask {
+  let task = loading.get(paper);
+  if (task) loading.delete(paper);
+  else
+    task = getDocument({
+      url: server(`/pdf/${paper}`),
+      worker: sharedWorker(),
+      enableHWA: true,
+      cMapUrl: "/assets/pdfjs/cmaps/",
+      cMapPacked: true,
+      standardFontDataUrl: "/assets/pdfjs/standard_fonts/",
+      wasmUrl: "/assets/pdfjs/wasm/",
+      iccUrl: "/assets/pdfjs/iccs/",
+    });
+  loading.set(paper, task);
+  for (const [old, oldTask] of loading) {
+    if (loading.size <= KEPT) break;
+    if (reading.has(old)) continue;
+    loading.delete(old);
+    void oldTask.destroy();
+  }
+  return task;
+}
+
+/** The picture the server keeps of one page (pagepics.py). */
+export function pictureUrl(paper: string, page: number): string {
+  return server(`/pages/${paper}/${page}.jpg`);
+}
+
+/** Start reading a paper, and fetch the picture of the page it will open on, before it is opened. */
+export function preload(paper: string, page = 1): void {
+  load(paper);
+  new Image().src = pictureUrl(paper, page);
+}
 
 /* A whole page at fit width on a 2x screen (about 8.4 million pixels) is one sharp canvas, drawn once. Zoomed past about 140 % of that, pdf.js draws a sharp canvas of the visible part only (its detail canvas), which it redraws on every scroll step, so text stays crisp at any zoom. */
 const MAX_CANVAS_PIXELS = 2 ** 24;
@@ -82,16 +130,14 @@ export async function openViewer(container: HTMLDivElement, paper: string): Prom
     enableOptimizedPartialRendering: true,
   });
   links.setViewer(viewer);
-  const task = getDocument({
-    url: server(`/pdf/${paper}`),
-    enableHWA: true,
-    cMapUrl: "/assets/pdfjs/cmaps/",
-    cMapPacked: true,
-    standardFontDataUrl: "/assets/pdfjs/standard_fonts/",
-    wasmUrl: "/assets/pdfjs/wasm/",
-    iccUrl: "/assets/pdfjs/iccs/",
+  reading.add(paper);
+  const pdf = await load(paper).promise.catch((reason) => {
+    reading.delete(paper);
+    loading.delete(paper);
+    throw reason;
   });
-  const pdf = await task.promise;
+  const pictures = showPictures(container, paper, bus);
+  bus.on("pagesinit", pictures.watch);
   viewer.setDocument(pdf);
   links.setDocument(pdf, null);
   return {
@@ -101,9 +147,36 @@ export async function openViewer(container: HTMLDivElement, paper: string): Prom
     links,
     find,
     destroy: () => {
+      pictures.stop();
       viewer.setDocument(null as unknown as PDFDocumentProxy);
-      void task.destroy();
+      reading.delete(paper);
     },
+  };
+}
+
+/* Every page within a screen and a half of the view shows its picture until pdf.js has drawn it (styles.css, `.pdfViewer .page::before`); a page jumped to, and its neighbours, at the moment of the jump. */
+function showPictures(container: HTMLElement, paper: string, bus: EventBus) {
+  const show = (div: HTMLElement) => {
+    near.unobserve(div);
+    if (!div.style.getPropertyValue("--pb-picture")) div.style.setProperty("--pb-picture", `url("${pictureUrl(paper, Number(div.dataset.pageNumber))}")`);
+  };
+  const near = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) if (entry.isIntersecting) show(entry.target as HTMLElement);
+    },
+    { root: container, rootMargin: "150% 0px" },
+  );
+  bus.on("pagechanging", ({ pageNumber }: { pageNumber: number }) => {
+    for (let page = pageNumber - 1; page <= pageNumber + 1; page++) {
+      const div = pageDiv(container, page);
+      if (div) show(div);
+    }
+  });
+  return {
+    watch: () => {
+      for (const div of container.querySelectorAll<HTMLElement>(".page[data-page-number]")) near.observe(div);
+    },
+    stop: () => near.disconnect(),
   };
 }
 

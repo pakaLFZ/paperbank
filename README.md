@@ -44,6 +44,7 @@ index.db                   SQLite FTS5 index, rebuildable with `paperbank reinde
 log/                       ingest.jsonl analyse.jsonl reads/ pi/
 requests/<batch>.json      papers wanted in the library, one file per batch
 notes/notes.db, shots/     the reader's notes, threads and reading positions, and pictures of marked areas
+cache/pages/<aa>/<sha256>/ a picture of each page (<n>.jpg) the reader shows until it has drawn the page; deletable
 openalex/                  runs/<UTC time>-<action>.json, works.json: every OpenAlex work found, by OpenAlex id
 ```
 
@@ -234,7 +235,9 @@ agents'. Colours are plain; the last ones picked come first, and any other comes
 the paper (a citation, a figure, an equation) shows where it leads; following one leaves a Back button. Download gives
 the PDF with the marks written in as standard PDF annotations (Highlight, Underline, Ink, FreeText, Square, Text, each
 with its comment and thread), the notes as Markdown, or the original. Ctrl+F finds in the paper, Ctrl+wheel and
-Ctrl+=/- zoom, Ctrl+0 fits the width, `/` focuses a search field.
+Ctrl+=/- zoom, Ctrl+0 fits the width, `/` focuses a search field. A paper opens on a picture of its page at once, and a
+zoom scales what is on screen in the same frame and sharpens it once the gesture stops; with the `[pymupdf]` extra,
+`serve` keeps a picture of every page under `<root>/cache/pages/` and draws page 1 of every paper in the background.
 
 Agents read and answer notes from the command line; the reader shows their replies at once:
 

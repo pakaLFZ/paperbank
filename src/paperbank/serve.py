@@ -1,11 +1,13 @@
 """HTTP on 127.0.0.1: the reader (a web app to search, read and annote papers; notes/routes.py), JSON endpoints and
-the PDFs. The library folders are only read; the reader writes nothing but <root>/notes/.
+the PDFs. The library folders are only read; the reader writes nothing but <root>/notes/ and the page pictures in
+<root>/cache/pages/ (pagepics.py).
 
   GET /api/ping                       {"service": "paperbank"}
   GET /api/filter?q=<filter json>     papers
   GET /api/search?q=<words>&exact=1   page hits
   GET /api/show/<id>                  record + analysis
   GET /pdf/<id>                       the PDF
+  GET /pages/<id>/<n>.jpg             a picture of page n, drawn once and kept (pagepics.py)
   GET /, /read/<id>, /notes          the reader (notes/routes.py lists its endpoints)
   POST /api/open-port                 {"port", "loads"}: a new loopback port no VS Code forward has seen, same app
   POST /api/open-port/wait            {"port", "after", "ms"} -> {"loaded"}: a browser page load beyond `after`
@@ -31,6 +33,7 @@ from . import index as index_mod
 from . import search as search_mod
 from .identity import resolve_prefix
 from .notes import routes as reader
+from .pagepics import PagePictures
 from .refusal import Refusal
 from .store import Store, read_json
 
@@ -80,6 +83,7 @@ def page_load(handler: BaseHTTPRequestHandler) -> bool:
 def make_handler(store: Store, loads: Loads | None = None):
     loads = loads or Loads()
     held: list = []
+    pictures = PagePictures(store.root, lambda paper: store.paper_dir(paper) / "paper.pdf")
 
     def open_index():
         """On a network filesystem SQLite rebuilds a database's shared WAL index whenever its last connection closes, and connections that open together then wait seconds for each other. One idle connection held for the server's life keeps that index alive, so each request's own connection opens in milliseconds."""
@@ -94,6 +98,7 @@ def make_handler(store: Store, loads: Loads | None = None):
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+        page_pictures = pictures
 
         def log_message(self, *args) -> None:
             return
@@ -242,14 +247,24 @@ def make_handler(store: Store, loads: Loads | None = None):
             if path.startswith("/pdf/"):
                 paper = resolve_prefix(path.rsplit("/", 1)[1], ids)
                 return self.send_pdf(store.paper_dir(paper) / "paper.pdf")
+            wanted = re.fullmatch(r"/pages/([0-9a-f]+)/([1-9][0-9]*)\.jpg", path)
+            if wanted:
+                paper = resolve_prefix(wanted[1], ids)
+                pages = conn.execute("SELECT total_pages FROM papers WHERE id = ?", (paper,)).fetchone()[0]
+                picture = pictures.get(paper, int(wanted[2]), pages)
+                return self.send(200, picture.read_bytes(), "image/jpeg", cache="private, max-age=31536000, immutable")
             self.json({"ok": False, "error": {"code": "not_found", "missing": "a known path", "fix": "GET /"}}, 404)
 
     return Handler
 
 
 def serve_forever(store: Store, port: int) -> None:
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(store))
+    handler = make_handler(store)
+    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
     server.daemon_threads = True
+    sweep = threading.Timer(1.0, lambda: handler.page_pictures.sweep(store.library_ids()))
+    sweep.daemon = True
+    sweep.start()
     server.serve_forever()
 
 

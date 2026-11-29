@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type PageHit, type Paper } from "../api";
 import { go, linkClick, readHref } from "../nav";
+import { preload } from "../reader/viewer";
 import { SearchField, TopBar } from "../ui/TopBar";
 import { Snippet } from "../ui/Snippet";
 
@@ -65,12 +66,28 @@ export function LibraryPage({ initial }: { initial: string }) {
   );
 }
 
+/* Pointing at a paper for a moment starts reading it, so the click finds it loaded. */
+const POINTED_MS = 90;
+let pointed: number | undefined;
+
+function readSoon(paper: string, page: number | null) {
+  return {
+    onPointerEnter: () => {
+      window.clearTimeout(pointed);
+      pointed = window.setTimeout(() => preload(paper, page ?? 1), POINTED_MS);
+    },
+    onPointerLeave: () => window.clearTimeout(pointed),
+    onPointerDown: () => preload(paper, page ?? 1),
+  };
+}
+
 function PaperRow({ paper }: { paper: Paper }) {
   const href = readHref(paper.id, paper.read?.page ?? null);
   return (
     <li>
       <a
         href={href}
+        {...readSoon(paper.id, paper.read?.page ?? null)}
         onClick={(event) => linkClick(event, href)}
         className="group flex items-baseline gap-4 rounded-[var(--radius-control)] px-3 py-2.5 transition-colors hover:bg-[var(--color-hover)]"
       >
@@ -87,6 +104,7 @@ function HitRow({ hit, q }: { hit: PageHit; q: string }) {
     <li>
       <a
         href={href}
+        {...readSoon(hit.id, hit.page)}
         onClick={(event) => linkClick(event, href)}
         className="block rounded-[var(--radius-control)] px-3 py-2.5 transition-colors hover:bg-[var(--color-hover)]"
       >

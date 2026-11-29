@@ -288,7 +288,33 @@
   border-radius: 2px;
 }
 
-:root[data-theme="dark"] .pdfViewer .page .canvasWrapper {
+/* The page's picture (viewer.ts, showPictures) lies under pdf.js's drawing, so a page not yet drawn is never blank. The page is a stacking context (content-visibility), so z-index -1 keeps the picture above its sheet and below its layers. */
+.pdfViewer .page::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 2px;
+  background: var(--pb-picture, none) center / 100% 100% no-repeat;
+}
+
+.pdfViewer .page[style*="--pb-picture"].loading::after {
+  display: none;
+}
+
+/* The picture shown the moment a paper opens, where its first page will be, until pdf.js has laid the pages out. It stands outside the scrolling pages, at the top, where pdf.js puts the page it opens on. */
+.pb-cover {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  border-radius: 2px;
+  box-shadow: var(--sheet-lift);
+  pointer-events: none;
+}
+
+:root[data-theme="dark"] .pdfViewer .page .canvasWrapper,
+:root[data-theme="dark"] .pdfViewer .page::before,
+:root[data-theme="dark"] .pb-cover {
   filter: invert(0.9) hue-rotate(180deg) contrast(0.9);
 }
 
