@@ -18,7 +18,7 @@ from .. import index as index_mod
 from .. import pages as pages_mod
 from .. import pdftext, resolver
 from .. import serve as serve_mod
-from .. import vscode
+from .. import sessionopen, vscode
 from ..backup import backup
 from ..identity import resolve_prefix
 from ..ingest import Ingest
@@ -166,6 +166,12 @@ def cmd_open(args) -> dict:
                       f"stop the running serve (`pkill -f 'paperbank.cli.main serve'`), then rerun paperbank")
     path = "/" if paper is None else f"/read/{paper}" + (f"?page={args.page}" if args.page else "")
     held = f"http://127.0.0.1:{port}{path}"
+    if sessionopen.plain_ssh():
+        opened = sessionopen.open_through_session(held)
+        if opened is None:
+            raise Refusal("no_session_opener", f"a channel from this ssh session to `folio opener` on your machine; meanwhile http://localhost:{port}{path} opens the reader when the session forwards port {port}",
+                          sessionopen.setup_lines(port, socket.gethostname()))
+        return {"id": paper, "serve": served["state"], "url": opened, "opened": "through your ssh session"}
     tried = []
     for wait_ms in (FIRST_LOAD_MS, SECOND_LOAD_MS):
         fresh = ask_server(port, "/api/open-port", {})
