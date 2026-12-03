@@ -64,14 +64,26 @@ def open_through_session(url: str, opener: dict | None = None) -> str | None:
         return None
 
 
-def open_or_refuse(addresses: list[str], port: int, meanwhile: str, **given: object) -> list[str]:
-    """Open every address through the session's opener and return them as opened; refuse at the first one it does not open, with the setup that makes it."""
+def why_unopened(opener: dict | None = None) -> str:
+    """Why the opener did not open a page: no settings on this machine, no channel in this session, or a channel on which `folio opener` does not answer."""
+    opener = opener or read_opener()
+    if opener is None:
+        return "this machine has no ~/.folio/opener.json, so it knows no channel to `folio opener` on your machine"
+    try:
+        socket.create_connection(("127.0.0.1", opener["port"]), timeout=ASK_S).close()
+    except OSError:
+        return f"this ssh session carries no channel to `folio opener` on your machine (nothing listens on port {opener['port']})"
+    return f"the channel on port {opener['port']} is open but `folio opener` does not answer on it: it is not running on your machine, or another ssh session holds that port"
+
+
+def open_or_refuse(addresses: list[str], port: int, links: list[str], meanwhile: str, **given: object) -> list[str]:
+    """Open every address through the session's opener and return them as opened; refuse at the first one it does not open, with the links that work meanwhile, why it failed, and the setup that makes it."""
     opened = []
     for address in addresses:
         home = open_through_session(address)
         if home is None:
-            raise Refusal("no_session_opener", f"a channel from this ssh session to `folio opener` on your machine; meanwhile {meanwhile}",
-                          setup_lines(port, socket.gethostname()), opened=opened, **given)
+            raise Refusal("no_session_opener", f"{why_unopened()}; {meanwhile}", setup_lines(port, socket.gethostname()),
+                          links=links, opened=opened, **given)
         opened.append(home)
     return opened
 
@@ -81,4 +93,4 @@ def setup_lines(port: int, host: str) -> str:
     opener = read_opener()
     channel = f"RemoteForward {opener['port']} 127.0.0.1:{LAPTOP_OPENER_PORT}" if opener else f"RemoteForward <port from folio opener setup> 127.0.0.1:{LAPTOP_OPENER_PORT}"
     first = "" if opener else " (run `folio opener setup <ssh-host>` there first)"
-    return f"keep `folio opener` running on your machine and give the {host} block of its ~/.ssh/config `LocalForward {port} 127.0.0.1:{port}` and `{channel}`, then reconnect{first}"
+    return f"keep `folio opener` running on your machine, and give the {host} block of its ~/.ssh/config\n    LocalForward {port} 127.0.0.1:{port}\n    {channel}\n  then reconnect{first}"

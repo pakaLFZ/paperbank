@@ -1,4 +1,4 @@
-"""paperbank command line. Every command prints one JSON envelope on stdout.
+"""paperbank command line. Every command prints one JSON envelope on stdout; `open` and `request open` run by a person in a terminal print the links and plain lines instead.
 
     {"ok": true,  "command": ..., "data": ..., "warnings": [...]}
     {"ok": false, "command": ..., "error": {"code", "missing", "fix"}}   exit status 2
@@ -13,7 +13,7 @@ import argparse
 import sys
 
 from ..refusal import Refusal
-from . import curate, find, ideas, library, literature, notes, requests
+from . import curate, find, ideas, library, literature, notes, requests, terminal
 from .envelope import emit, refuse
 
 EPILOG = """examples:
@@ -211,11 +211,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         args = parser().parse_args(["open", *(sys.argv[1:] if argv is None else argv)])
     fields = [f.strip() for f in args.fields.split(",")] if args.fields else None
+    person = terminal.wanted(args)
     try:
         data = args.run(args)
     except Refusal as refusal:
-        return refuse(args.command, refusal, args.format)
-    return emit(args.command, data, [], args.format, fields)
+        return terminal.say_refused(refusal) if person else refuse(args.command, refusal, args.format)
+    return terminal.say_done(data) if person else emit(args.command, data, [], args.format, fields)
 
 
 if __name__ == "__main__":

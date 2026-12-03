@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from paperbank import sessionopen, vscode
-from paperbank.cli import library, requests
+from paperbank.cli import library, main, requests, terminal
 from paperbank.refusal import Refusal
 
 FOLIO_OPENABLE = re.compile(r"^http://(localhost|127\.0\.0\.1):\d+(/[^\s]*)?$")
@@ -169,3 +169,45 @@ def test_vscode_terminal_with_no_window_falls_back_to_the_opener(lib, plain_ssh_
     done = library.cmd_open(Namespace(id=None, page=None, port=None))
     server.shutdown()
     assert done["opened"] == "through your ssh session" and asked[0]["url"] == "http://localhost:8890/"
+
+
+
+def test_why_unopened_tells_no_settings_no_channel_and_a_silent_channel(tmp_path, monkeypatch):
+    monkeypatch.setattr(sessionopen, "opener_file", lambda: tmp_path / "opener.json")
+    assert "no ~/.folio/opener.json" in sessionopen.why_unopened()
+    assert "carries no channel" in sessionopen.why_unopened({"port": free_port(), "token": "s"})
+    with socket.socket() as silent:
+        silent.bind(("127.0.0.1", 0))
+        silent.listen()
+        assert "does not answer" in sessionopen.why_unopened({"port": silent.getsockname()[1], "token": "s"})
+
+
+def test_a_person_in_a_terminal_gets_the_link_first_then_why_and_the_setup(lib, plain_ssh_terminal, monkeypatch, capsys):
+    monkeypatch.setattr(terminal.sys.stdout, "isatty", lambda: True)
+    with socket.socket() as silent:
+        silent.bind(("127.0.0.1", 0))
+        silent.listen()
+        channel_settings = {
+            "port": silent.getsockname()[1],
+            "token": "s3cret",
+        }
+        plain_ssh_terminal.write_text(json.dumps(channel_settings))
+        assert main.main(["open"]) == 2
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "http://localhost:8890/"
+    assert "does not answer" in lines[1] and "the link above opens the reader" in lines[1]
+    assert "    LocalForward 8890 127.0.0.1:8890" in lines and f"    RemoteForward {channel_settings['port']} 127.0.0.1:4329" in lines
+
+
+def test_a_person_in_a_terminal_is_told_the_reader_opened(lib, plain_ssh_terminal, monkeypatch, capsys):
+    monkeypatch.setattr(terminal.sys.stdout, "isatty", lambda: True)
+    server, asked = fake_opener("s3cret")
+    channel(plain_ssh_terminal, server)
+    assert main.main(["open"]) == 0
+    server.shutdown()
+    assert capsys.readouterr().out.splitlines() == ["http://localhost:8890/", "  opened the reader in your own browser through your ssh session"]
+
+
+def test_a_pipe_keeps_the_json_envelope(lib, plain_ssh_terminal, capsys):
+    assert main.main(["open"]) == 2
+    assert json.loads(capsys.readouterr().out)["error"]["links"] == ["http://localhost:8890/"]

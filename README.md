@@ -290,7 +290,14 @@ machine holds its port and secret, shared with folio and tabula), to open `http:
 envelope says `"opened": "through your ssh session"`. Not answered: refusal `no_session_opener`, whose fix is the
 one-time setup on your machine: run `folio opener setup <ssh-host>` once, keep `folio opener` running, and give the
 host's block of `~/.ssh/config` `LocalForward 8890 127.0.0.1:8890` and the `RemoteForward <port> 127.0.0.1:4329` it
-prints, then reconnect.
+prints, then reconnect. The refusal says which of three things failed: this machine has no `~/.folio/opener.json`;
+nothing listens on the channel port (the session carries no `RemoteForward`); or the port listens and `folio opener`
+does not answer (it is not running on your machine, or another ssh session holds that port). Its `links` open the
+page by hand meanwhile.
+
+Run by a person in a terminal (stdout is a tty), `open` and `request open` print what tabula prints instead of the
+envelope: each address alone on its own line, ready to click, then one line on what happened, and on a refusal why and
+the setup lines. Pipes and agents get the JSON envelope.
 
 ## Analysis
 

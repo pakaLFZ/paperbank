@@ -110,5 +110,5 @@ def cmd_request(args) -> dict:
                       "connect VS Code (Remote-SSH) to this machine and rerun", urls=urls)
     ready_serve(store, cfg["port"])
     sessionopen.open_or_refuse([sessionopen.through_reader(cfg["port"], url) for url in urls], cfg["port"],
-                               "the addresses in urls open in any browser", urls=urls)
+                               urls, "the links above open in any browser", urls=urls)
     return {**done, "through": "your ssh session"}

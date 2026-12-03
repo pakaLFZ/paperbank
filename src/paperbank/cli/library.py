@@ -185,7 +185,8 @@ def cmd_open(args) -> dict:
             return {"id": paper, "serve": served["state"], "url": url, "loaded": True, "socket": window,
                     "ports_tried": tried}
     if sessionopen.over_ssh():
-        opened = sessionopen.open_or_refuse([held], port, f"http://localhost:{port}{path} opens the reader when the session forwards port {port}")
+        opened = sessionopen.open_or_refuse([held], port, [f"http://localhost:{port}{path}"],
+                                            f"the link above opens the reader when your ssh session forwards port {port}")
         return {"id": paper, "serve": served["state"], "url": opened[0], "opened": "through your ssh session"}
     if not tried:
         raise Refusal("no_vscode_window", "a VS Code window connected to this machine that accepts the open",
