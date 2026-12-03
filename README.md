@@ -267,6 +267,17 @@ and the web app's source.
 
 ## Opening a paper from a remote machine
 
+From your own machine, with no VS Code and no ssh config, install paperbank there (it needs only Python 3.10 and
+jsonschema) and run:
+
+```
+paperbank connect <user>@<ssh-host>
+```
+
+It starts or finds `paperbank serve` on the host over ssh, forwards its port to this machine, opens the reader in this
+machine's browser and keeps the forward until Ctrl-C. When the forward drops (laptop asleep, network change), run it
+again. It is folio's `folio connect`.
+
 `paperbank open [<id>] [--page N]` opens the reader (at that paper) in your browser when paperbank runs on a machine you reach through VS
 Code (Remote-SSH or a tunnel), from any shell on it, and checks that the page loaded. It is folio's `folio open`
 mechanism:

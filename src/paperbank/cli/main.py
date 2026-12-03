@@ -13,11 +13,12 @@ import argparse
 import sys
 
 from ..refusal import Refusal
-from . import curate, find, ideas, library, literature, notes, requests, terminal
+from . import connect, curate, find, ideas, library, literature, notes, requests, terminal
 from .envelope import emit, refuse
 
 EPILOG = """examples:
   paperbank                                 # the reader, in your browser
+  paperbank connect me@cluster.example.org  # on your laptop: the reader on that ssh host, in this browser
   paperbank notes search 'breathing' --commented
   paperbank notes watch
   paperbank init --root /data/papers --mailto me@example.org
@@ -198,6 +199,13 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--port", type=int)
     s.set_defaults(run=library.cmd_open)
 
+    s = sub.add_parser("connect", help="on your own machine: start or find the reader on an ssh host, forward its port here and open it in this machine's browser (no VS Code)")
+    s.add_argument("host", help="the ssh host, as you would give it to ssh (user@host or a ~/.ssh/config name)")
+    s.add_argument("--port", type=int, help="the reader's port on the host (default: the host's config)")
+    s.add_argument("--local-port", type=int, help="the port on this machine (default: the host's port, else a free one)")
+    s.add_argument("--no-open", action="store_true", help="print the address, open no browser")
+    s.set_defaults(run=connect.cmd_connect)
+
     notes.add_parser(sub)
 
     s = sub.add_parser("schema", help="print a JSON Schema: analysis | record | envelope | query | policy | idea | gap | relation")
@@ -211,6 +219,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         args = parser().parse_args(["open", *(sys.argv[1:] if argv is None else argv)])
     fields = [f.strip() for f in args.fields.split(",")] if args.fields else None
+    if args.command == "connect":
+        try:
+            return args.run(args)
+        except Refusal as refusal:
+            return terminal.say_refused(refusal)
     person = terminal.wanted(args)
     try:
         data = args.run(args)

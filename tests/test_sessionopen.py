@@ -196,6 +196,7 @@ def test_a_person_in_a_terminal_gets_the_link_first_then_why_and_the_setup(lib, 
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == "http://localhost:8890/"
     assert "does not answer" in lines[1] and "the link above opens the reader" in lines[1]
+    assert lines[2].startswith("  to fix: on your machine run `paperbank connect ")
     assert "    LocalForward 8890 127.0.0.1:8890" in lines and f"    RemoteForward {channel_settings['port']} 127.0.0.1:4329" in lines
 
 

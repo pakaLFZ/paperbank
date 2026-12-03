@@ -5,6 +5,7 @@ The session carries two forwards set in the user's ssh config: the reader's port
 
 from __future__ import annotations
 
+import getpass
 import json
 import os
 import socket
@@ -93,4 +94,4 @@ def setup_lines(port: int, host: str) -> str:
     opener = read_opener()
     channel = f"RemoteForward {opener['port']} 127.0.0.1:{LAPTOP_OPENER_PORT}" if opener else f"RemoteForward <port from folio opener setup> 127.0.0.1:{LAPTOP_OPENER_PORT}"
     first = "" if opener else " (run `folio opener setup <ssh-host>` there first)"
-    return f"keep `folio opener` running on your machine, and give the {host} block of its ~/.ssh/config\n    LocalForward {port} 127.0.0.1:{port}\n    {channel}\n  then reconnect{first}"
+    return f"on your machine run `paperbank connect {getpass.getuser()}@{host}`: it reconnects over ssh, forwards port {port} and opens the reader there, with no VS Code and no ssh config\n  or, to have this command pop the browser itself, keep `folio opener` running on your machine, and give the {host} block of its ~/.ssh/config\n    LocalForward {port} 127.0.0.1:{port}\n    {channel}\n  then reconnect{first}"
