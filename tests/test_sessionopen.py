@@ -3,11 +3,19 @@
 from __future__ import annotations
 
 import json
+import re
 import socket
 import threading
+from argparse import Namespace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from paperbank import sessionopen
+import pytest
+
+from paperbank import sessionopen, vscode
+from paperbank.cli import library, requests
+from paperbank.refusal import Refusal
+
+FOLIO_OPENABLE = re.compile(r"^http://(localhost|127\.0\.0\.1):\d+(/[^\s]*)?$")
 
 
 def fake_opener(token):
@@ -75,3 +83,89 @@ def test_read_opener_needs_port_and_token(tmp_path):
     path.write_text('{"port": 42029}')
     assert sessionopen.read_opener(path) is None
     assert sessionopen.read_opener(tmp_path / "missing.json") is None
+
+
+@pytest.fixture
+def plain_ssh_terminal(monkeypatch, tmp_path):
+    monkeypatch.delenv("VSCODE_IPC_HOOK_CLI", raising=False)
+    monkeypatch.delenv("TERM_PROGRAM", raising=False)
+    monkeypatch.setenv("SSH_CONNECTION", "10.0.0.1 50000 10.0.0.2 22")
+    monkeypatch.setattr(sessionopen, "opener_file", lambda: tmp_path / "opener.json")
+    monkeypatch.setattr(library, "ready_serve", lambda store, port: {"state": "already-running"})
+    monkeypatch.setattr(requests, "ready_serve", lambda store, port: {"state": "already-running"})
+
+    def no_vscode(*args, **kwargs):
+        raise AssertionError("VS Code was asked from a plain ssh terminal")
+
+    monkeypatch.setattr(vscode, "open_all", no_vscode)
+    monkeypatch.setattr(vscode, "open_in_editor", no_vscode)
+    return tmp_path / "opener.json"
+
+
+def channel(path, server, token="s3cret"):
+    settings = {
+        "port": server.server_address[1],
+        "token": token,
+    }
+    path.write_text(json.dumps(settings))
+
+
+def test_a_page_elsewhere_goes_through_the_reader_as_an_address_folio_opener_accepts():
+    address = sessionopen.through_reader(8890, "https://doi.org/10.1021/jacs.5b00001?x=1&y=2")
+    assert FOLIO_OPENABLE.match(address)
+    assert address == "http://127.0.0.1:8890/go?to=https%3A%2F%2Fdoi.org%2F10.1021%2Fjacs.5b00001%3Fx%3D1%26y%3D2"
+
+
+def test_request_open_in_plain_ssh_sends_every_publisher_page_through_the_opener(lib, plain_ssh_terminal):
+    server, asked = fake_opener("s3cret")
+    channel(plain_ssh_terminal, server)
+    papers = []
+    for doi, work in (("10.1/a", "W1"), (None, "W2")):
+        paper = {
+            "openalex": work,
+            "doi": doi,
+            "title": work,
+            "year": 2020,
+            "reason": None,
+            "added": "2026-12-03",
+        }
+        papers.append(paper)
+    batch = {
+        "batch": "b",
+        "created": "2026-12-03",
+        "note": None,
+        "papers": papers,
+    }
+    (lib.root / "requests").mkdir()
+    (lib.root / "requests" / "b.json").write_text(json.dumps(batch))
+    done = requests.cmd_request(Namespace(action="open", batch="b", works=[], limit=50))
+    server.shutdown()
+    assert done["through"] == "your ssh session" and done["urls"] == ["https://doi.org/10.1/a", "https://openalex.org/W2"]
+    assert [a["url"] for a in asked] == ["http://localhost:8890/go?to=https%3A%2F%2Fdoi.org%2F10.1%2Fa",
+                                         "http://localhost:8890/go?to=https%3A%2F%2Fopenalex.org%2FW2"]
+
+
+def test_open_in_plain_ssh_without_a_channel_refuses_with_the_setup(lib, plain_ssh_terminal):
+    with pytest.raises(Refusal) as refused:
+        library.cmd_open(Namespace(id=None, page=None, port=None))
+    assert refused.value.code == "no_session_opener"
+    assert "LocalForward 8890 127.0.0.1:8890" in refused.value.fix and "RemoteForward" in refused.value.fix
+
+
+def test_open_in_plain_ssh_opens_the_reader_through_the_opener(lib, plain_ssh_terminal):
+    server, asked = fake_opener("s3cret")
+    channel(plain_ssh_terminal, server)
+    done = library.cmd_open(Namespace(id=None, page=None, port=None))
+    server.shutdown()
+    assert done["opened"] == "through your ssh session" and asked[0]["url"] == "http://localhost:8890/"
+
+
+def test_vscode_terminal_with_no_window_falls_back_to_the_opener(lib, plain_ssh_terminal, monkeypatch):
+    monkeypatch.setenv("TERM_PROGRAM", "vscode")
+    monkeypatch.setattr(vscode, "open_in_editor", lambda url: None)
+    monkeypatch.setattr(library, "ask_server", lambda port, path, body, timeout=40: {"port": 1, "loads": 0})
+    server, asked = fake_opener("s3cret")
+    channel(plain_ssh_terminal, server)
+    done = library.cmd_open(Namespace(id=None, page=None, port=None))
+    server.shutdown()
+    assert done["opened"] == "through your ssh session" and asked[0]["url"] == "http://localhost:8890/"

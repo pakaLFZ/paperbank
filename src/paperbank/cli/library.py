@@ -116,7 +116,7 @@ def cmd_serve(args) -> dict:
     return {}
 
 
-FIRST_LOAD_MS, SECOND_LOAD_MS = 6000, 4000
+LOAD_WAITS_MS = (6000, 4000)
 
 
 def ask_get(port: int, path: str) -> dict | None:
@@ -137,21 +137,8 @@ def ask_server(port: int, path: str, body: dict, timeout: float = 40) -> dict | 
         return None
 
 
-def cmd_open(args) -> dict:
-    """Open the reader, or one paper in it, in the user's browser through VS Code, and check that it loaded (folio's
-    `folio open`).
-
-    serve starts if it is not running. Each open goes to a fresh loopback port the server opens for it, because a
-    forward VS Code already holds for a port is often dead and accepts while relaying nothing; the browser's page
-    load on that port is waited for, then on a second fresh port, and otherwise the ssh -L line is given."""
-    cfg, store = open_store()
-    paper = None
-    if args.id:
-        if any(p.startswith(args.id) for p in store.review_ids()) and not any(p.startswith(args.id) for p in store.library_ids()):
-            raise Refusal("not_in_library", f"{args.id} in the library (it is in review/, which serve does not show)",
-                          "paperbank review list")
-        paper = resolve_prefix(args.id, store.library_ids())
-    port = args.port or cfg["port"]
+def ready_serve(store: Store, port: int) -> dict:
+    """Start serve unless it runs, and wait until it answers with this reader."""
     served = serve_mod.ensure(store, port)
     for _ in range(40):
         if serve_mod.port_answers(port) == "paperbank":
@@ -164,16 +151,26 @@ def cmd_open(args) -> dict:
     if ping.get("reader") != serve_mod.READER_VERSION:
         raise Refusal("serve_too_old", f"a paperbank serve on port {port} that serves the reader",
                       f"stop the running serve (`pkill -f 'paperbank.cli.main serve'`), then rerun paperbank")
+    return served
+
+
+def cmd_open(args) -> dict:
+    """Open the reader, or one paper in it, in the user's browser (folio's `folio open`); serve starts if it is not running.
+
+    A plain ssh terminal asks the session's `folio opener` at once. A VS Code terminal asks VS Code to open a fresh loopback port the server opens for it, because a forward VS Code already holds for a port is often dead and accepts while relaying nothing; the browser's page load on that port is waited for, then on a second fresh port, and then the session's opener is asked."""
+    cfg, store = open_store()
+    paper = None
+    if args.id:
+        if any(p.startswith(args.id) for p in store.review_ids()) and not any(p.startswith(args.id) for p in store.library_ids()):
+            raise Refusal("not_in_library", f"{args.id} in the library (it is in review/, which serve does not show)",
+                          "paperbank review list")
+        paper = resolve_prefix(args.id, store.library_ids())
+    port = args.port or cfg["port"]
+    served = ready_serve(store, port)
     path = "/" if paper is None else f"/read/{paper}" + (f"?page={args.page}" if args.page else "")
     held = f"http://127.0.0.1:{port}{path}"
-    if sessionopen.plain_ssh():
-        opened = sessionopen.open_through_session(held)
-        if opened is None:
-            raise Refusal("no_session_opener", f"a channel from this ssh session to `folio opener` on your machine; meanwhile http://localhost:{port}{path} opens the reader when the session forwards port {port}",
-                          sessionopen.setup_lines(port, socket.gethostname()))
-        return {"id": paper, "serve": served["state"], "url": opened, "opened": "through your ssh session"}
     tried = []
-    for wait_ms in (FIRST_LOAD_MS, SECOND_LOAD_MS):
+    for wait_ms in () if sessionopen.plain_ssh() else LOAD_WAITS_MS:
         fresh = ask_server(port, "/api/open-port", {})
         if fresh is None:
             raise Refusal("serve_too_old", f"a paperbank serve on port {port} that can open fresh ports",
@@ -181,13 +178,18 @@ def cmd_open(args) -> dict:
         url = f"http://127.0.0.1:{fresh['port']}{path}"
         window = vscode.open_in_editor(url)
         if window is None:
-            raise Refusal("no_vscode_window", "a VS Code window connected to this machine that accepts the open",
-                          f"open {held} in a browser on this machine, or connect VS Code (Remote-SSH) and rerun")
+            break
         tried.append(fresh["port"])
         loaded = ask_server(port, "/api/open-port/wait", {"port": fresh["port"], "after": fresh["loads"], "ms": wait_ms})
         if loaded and loaded.get("loaded"):
             return {"id": paper, "serve": served["state"], "url": url, "loaded": True, "socket": window,
                     "ports_tried": tried}
+    if sessionopen.over_ssh():
+        opened = sessionopen.open_or_refuse([held], port, f"http://localhost:{port}{path} opens the reader when the session forwards port {port}")
+        return {"id": paper, "serve": served["state"], "url": opened[0], "opened": "through your ssh session"}
+    if not tried:
+        raise Refusal("no_vscode_window", "a VS Code window connected to this machine that accepts the open",
+                      f"open {held} in a browser on this machine, or connect VS Code (Remote-SSH) and rerun")
     raise Refusal("not_loaded", f"a browser load on ports {', '.join(map(str, tried))} (VS Code accepted, nothing loaded)",
                   f"ssh -L {port}:127.0.0.1:{port} {socket.gethostname()}  then open http://localhost:{port}{path}")
 

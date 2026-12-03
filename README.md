@@ -137,7 +137,7 @@ paperbank search 'Al(HCOO)3' --exact            # trigram substring search for f
 paperbank read <id> --pages 1-5                 # ≤ 40 KB per call; follow "next" until null
 paperbank show <id>
 paperbank                                      # the reader in your browser: search, read, annotate, review notes
-paperbank open [<id>] [--page N]               # the reader (at that paper) in your browser through VS Code, load checked
+paperbank open [<id>] [--page N]               # the reader (at that paper) in your browser through VS Code or your ssh session
 paperbank notes search|show|reply|watch|export # the reader's notes and threads (see The reader)
 paperbank cite <id>... | --query '<filter>'  --as bibtex|ris|csl-json|text [--style harvard1]
 paperbank refs <id>                             # references in the library, and papers citing it
@@ -194,13 +194,13 @@ result says `"keyed": true`.
 an agent can ask for the PDFs it cannot fetch. `add` resolves each id, DOI or title through OpenAlex and queues
 it with an optional reason. `list` shows each batch with every paper `pending` or `received`: received means a
 library paper now has that DOI, so uploading the PDF and running `ingest` settles it. `open --batch <name>` sends
-the publisher page of every pending paper (doi.org, or the OpenAlex page when there is no DOI) to your browser
-through your VS Code window, all in one request: VS Code opens them one after another and the command returns when all are open. If VS Code asks whether to open an external site, choose to trust doi.org once. `drop` removes papers from a batch, or the whole batch when no
+the publisher page of every pending paper (doi.org, or the OpenAlex page when there is no DOI) to your browser.
+In a VS Code terminal it goes through your VS Code window, all in one request: VS Code opens them one after another and the command returns when all are open. If VS Code asks whether to open an external site, choose to trust doi.org once. In a plain ssh terminal each page goes through your session's `folio opener` as the reader's `http://localhost:8890/go?to=<page>`, which sends the browser on to the publisher (serve starts if needed; set up as in Opening a paper from a remote machine). `drop` removes papers from a batch, or the whole batch when no
 paper is named.
 
 ## The reader
 
-`paperbank` with no command opens the reader in your browser (through VS Code, as `paperbank open` does). It is a
+`paperbank` with no command opens the reader in your browser (through VS Code or your ssh session, as `paperbank open` does). It is a
 web app served by `paperbank serve` on 127.0.0.1, with three places:
 
 | place | what it does |
@@ -281,7 +281,16 @@ mechanism:
 - The browser's page load on that port is waited for (6 s), then on a second fresh port (4 s).
 
 Answers: `"loaded": true` with the URL; `no_vscode_window` (no VS Code accepted: open the printed address yourself);
-`not_loaded` (VS Code accepted but no browser loaded the page: the refusal gives the `ssh -L` line).
+`not_loaded` (VS Code accepted but no browser loaded the page: the refusal gives the `ssh -L` line). Over ssh, when
+VS Code does not open it, `folio opener` is asked as below.
+
+In a plain ssh terminal (no `VSCODE_IPC_HOOK_CLI`, `TERM_PROGRAM` not `vscode`) VS Code is not asked. paperbank
+asks `folio opener` on your machine at once, through the session's return channel (`~/.folio/opener.json` on this
+machine holds its port and secret, shared with folio and tabula), to open `http://localhost:8890/...`. Answered: the
+envelope says `"opened": "through your ssh session"`. Not answered: refusal `no_session_opener`, whose fix is the
+one-time setup on your machine: run `folio opener setup <ssh-host>` once, keep `folio opener` running, and give the
+host's block of `~/.ssh/config` `LocalForward 8890 127.0.0.1:8890` and the `RemoteForward <port> 127.0.0.1:4329` it
+prints, then reconnect.
 
 ## Analysis
 

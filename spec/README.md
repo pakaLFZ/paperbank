@@ -20,5 +20,5 @@ The standing rules of the repository (identity is the PDF's sha256, the PDF is n
 | `comments/` | `mentions.md` | `@` in a comment searches the library and links a paper |
 | | `attachments.md` | Files attached to a comment, images previewed |
 | `library/` | `layout.md` | The Library and Notes pages share one column and one search-field width |
-| `app/` | `browser-open.md` | `paperbank` opens the reader in the user's browser: through `folio opener` at once in a plain ssh terminal, through VS Code in a VS Code terminal |
+| `app/` | `browser-open.md` | `paperbank`, `paperbank open` and `request open` open pages in the user's browser: through `folio opener` at once in a plain ssh terminal, through VS Code in a VS Code terminal |
 | | `desktop.md` | The Tauri v2 desktop app: local, fully agentic; the seams in place, the shell, the agent's routes and verbs; the publishable wheel it starts |

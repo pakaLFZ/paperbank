@@ -1,14 +1,18 @@
-"""Open an address in the browser of the machine a plain ssh session came from, through that session (folio's `folio opener`, also used by tabula).
+"""Open an address in the browser of the machine an ssh session came from, through that session (folio's `folio opener`, also used by tabula).
 
-The session carries two forwards set in the user's ssh config: the reader's port home (`LocalForward 8890 127.0.0.1:8890`) and a return channel to `folio opener` on the user's machine (`RemoteForward <port> 127.0.0.1:4329`). Both ends share a secret in `~/.folio/opener.json`, {"port": <return channel port>, "token": <secret>}. The opener is sent `POST /open` with {"token", "url"} and opens the url, given as `http://localhost:<port>/...`, in the user's browser.
+The session carries two forwards set in the user's ssh config: the reader's port home (`LocalForward 8890 127.0.0.1:8890`) and a return channel to `folio opener` on the user's machine (`RemoteForward <port> 127.0.0.1:4329`). Both ends share a secret in `~/.folio/opener.json`, {"port": <return channel port>, "token": <secret>}. The opener is sent `POST /open` with {"token", "url"} and opens the url, given as `http://localhost:<port>/...`, in the user's browser. It opens nothing else, so a page elsewhere (a publisher's) goes as the reader's `/go?to=<page>`, which sends the browser on to it.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import socket
+import urllib.parse
 import urllib.request
 from pathlib import Path
+
+from .refusal import Refusal
 
 ASK_S = 2.0
 LAPTOP_OPENER_PORT = 4329
@@ -29,11 +33,20 @@ def read_opener(path: Path | None = None) -> dict | None:
     return None
 
 
+def over_ssh(env: dict | None = None) -> bool:
+    env = os.environ if env is None else env
+    return bool(env.get("SSH_CONNECTION") or env.get("SSH_TTY"))
+
+
 def plain_ssh(env: dict | None = None) -> bool:
     """Whether this process runs in a plain ssh terminal, not one inside VS Code: there the user's browser is reached only through the session's opener, and a VS Code window elsewhere is not the user's screen."""
     env = os.environ if env is None else env
-    over_ssh = bool(env.get("SSH_CONNECTION") or env.get("SSH_TTY"))
-    return over_ssh and not env.get("VSCODE_IPC_HOOK_CLI") and env.get("TERM_PROGRAM") != "vscode"
+    return over_ssh(env) and not env.get("VSCODE_IPC_HOOK_CLI") and env.get("TERM_PROGRAM") != "vscode"
+
+
+def through_reader(port: int, page: str) -> str:
+    """The reader's address that sends the browser on to `page`, for a page the opener would not open itself."""
+    return f"http://127.0.0.1:{port}/go?to={urllib.parse.quote(page, safe='')}"
 
 
 def open_through_session(url: str, opener: dict | None = None) -> str | None:
@@ -49,6 +62,18 @@ def open_through_session(url: str, opener: dict | None = None) -> str | None:
             return address if answer.status == 200 else None
     except OSError:
         return None
+
+
+def open_or_refuse(addresses: list[str], port: int, meanwhile: str, **given: object) -> list[str]:
+    """Open every address through the session's opener and return them as opened; refuse at the first one it does not open, with the setup that makes it."""
+    opened = []
+    for address in addresses:
+        home = open_through_session(address)
+        if home is None:
+            raise Refusal("no_session_opener", f"a channel from this ssh session to `folio opener` on your machine; meanwhile {meanwhile}",
+                          setup_lines(port, socket.gethostname()), opened=opened, **given)
+        opened.append(home)
+    return opened
 
 
 def setup_lines(port: int, host: str) -> str:

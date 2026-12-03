@@ -9,6 +9,7 @@ the PDFs. The library folders are only read; the reader writes nothing but <root
   GET /, /read/<id>, /notes          the reader (notes/routes.py lists its endpoints)
   POST /api/open-port                 {"port", "loads"}: a new loopback port no VS Code forward has seen, same app
   POST /api/open-port/wait            {"port", "after", "ms"} -> {"loaded"}: a browser page load beyond `after`
+  GET /go?to=<https page>             sends the browser on to the page (a publisher's, for `request open` through an ssh session)
 
 Page loads are counted per port (a GET with Sec-Fetch-Dest document or iframe, or without that header one that
 accepts text/html), so `paperbank open` can tell a page that loaded from a forward that relays nothing (folio
@@ -34,7 +35,7 @@ from .notes import routes as reader
 from .refusal import Refusal
 from .store import Store, read_json
 
-READER_VERSION = 2
+READER_VERSION = 3
 # A desktop shell (Tauri v2) serves the web app from its own origin and talks to this server: those origins, and
 # only those, may read its answers. A browser on the server's own address needs no header.
 APP_ORIGINS = ("tauri://localhost", "http://tauri.localhost", "https://tauri.localhost")
@@ -198,6 +199,11 @@ def make_handler(store: Store, loads: Loads | None = None):
             if url.path == "/api/events":
                 after = args.get("after") or self.headers.get("Last-Event-ID")
                 return reader.events(self, store, int(after) if after else None)
+            if url.path == "/go" and args.get("to", "").startswith("https://"):
+                self.send_response(302)
+                self.send_header("Location", args["to"])
+                self.send_header("Content-Length", "0")
+                return self.end_headers()
             try:
                 conn = index_mod.connect(store.index_path, readonly=True)
                 try:

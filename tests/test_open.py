@@ -5,6 +5,7 @@ Tests point XDG_RUNTIME_DIR and VSCODE_IPC_HOOK_CLI at a temp folder with fake s
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import socket
@@ -13,7 +14,7 @@ import time
 import urllib.request
 from http.server import ThreadingHTTPServer
 
-from paperbank import serve, vscode
+from paperbank import index, serve, vscode
 
 
 def fake_vscode(path, status=b"200 OK"):
@@ -103,6 +104,22 @@ def get(port, headers):
         urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/api/ping", headers=headers), timeout=5).read()
     except Exception:
         pass
+
+
+def test_go_sends_the_browser_on_to_an_https_page_only(lib):
+    index.refresh(lib)
+    held = ThreadingHTTPServer(("127.0.0.1", 0), serve.make_handler(lib))
+    threading.Thread(target=held.serve_forever, daemon=True).start()
+    try:
+        connection = http.client.HTTPConnection("127.0.0.1", held.server_address[1], timeout=5)
+        connection.request("GET", "/go?to=https%3A%2F%2Fdoi.org%2F10.1%2Fa")
+        answer = connection.getresponse()
+        assert answer.status == 302 and answer.getheader("Location") == "https://doi.org/10.1/a"
+        answer.read()
+        connection.request("GET", "/go?to=javascript%3Aalert(1)")
+        assert connection.getresponse().status == 404
+    finally:
+        held.shutdown()
 
 
 def test_fresh_port_counts_browser_page_loads_only(lib):

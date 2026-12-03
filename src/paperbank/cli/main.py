@@ -143,7 +143,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--no-log", action="store_true", help="do not record this run under <root>/openalex")
     s.set_defaults(run=literature.cmd_openalex)
 
-    s = sub.add_parser("request", help="add | list | open | drop: papers wanted in the library, in named batches; open shows their publisher pages in your browser")
+    s = sub.add_parser("request", help="add | list | open | drop: papers wanted in the library, in named batches; open shows their publisher pages in your browser through VS Code or your ssh session")
     s.add_argument("action", choices=requests.ACTIONS)
     s.add_argument("works", nargs="*", help="OpenAlex ids, DOIs or titles (add, drop)")
     s.add_argument("--batch", help="batch name (required except for list)")
@@ -192,7 +192,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--ensure", action="store_true", help="start in the background unless already running")
     s.set_defaults(run=library.cmd_serve)
 
-    s = sub.add_parser("open", help="open the reader, or one paper in it, in your browser through VS Code (starts serve if needed)")
+    s = sub.add_parser("open", help="open the reader, or one paper in it, in your browser through VS Code or your ssh session (starts serve if needed)")
     s.add_argument("id", nargs="?")
     s.add_argument("--page", type=int, help="open at this page")
     s.add_argument("--port", type=int)

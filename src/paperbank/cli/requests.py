@@ -1,8 +1,9 @@
 """Verb for papers wanted in the library: request add | list | open | drop, kept in named batches.
 
 A batch is <root>/requests/<batch>.json. A requested paper counts as received once a library paper has its DOI.
-`open` sends each pending paper's publisher page (doi.org, else its OpenAlex page) to the user's browser
-through their VS Code window, so they can download the PDF and upload it to inbox/.
+`open` sends each pending paper's publisher page (doi.org, else its OpenAlex page) to the user's browser,
+through their VS Code window or, from a plain ssh terminal, through the session's `folio opener` and the reader's
+`/go`, so they can download the PDF and upload it to inbox/.
 """
 
 from __future__ import annotations
@@ -11,11 +12,11 @@ import fcntl
 import re
 from contextlib import contextmanager
 
-from .. import vscode, works
+from .. import sessionopen, vscode, works
 from ..openalex import Client
 from ..refusal import Refusal
 from ..store import now, read_json, write_json
-from .library import open_store
+from .library import open_store, ready_serve
 from .literature import library_dois
 
 ACTIONS = ("add", "list", "open", "drop")
@@ -100,9 +101,14 @@ def cmd_request(args) -> dict:
     urls = [p["url"] for p in summary(store, args.batch, held)["papers"] if not p["paperbank"]][:args.limit]
     if not urls:
         return {"batch": args.batch, "opened": 0, "urls": [], "note": "every paper in this batch is received"}
-    window = vscode.open_all(urls)
-    if window is None:
+    done = {"batch": args.batch, "opened": len(urls), "urls": urls, "upload_to": str(store.inbox), "then": "paperbank ingest --analyse"}
+    window = None if sessionopen.plain_ssh() else vscode.open_all(urls)
+    if window is not None:
+        return {**done, "all_confirmed": window["answered"]}
+    if not sessionopen.over_ssh():
         raise Refusal("no_vscode_window", "a VS Code window connected to this machine that accepts the open",
                       "connect VS Code (Remote-SSH) to this machine and rerun", urls=urls)
-    return {"batch": args.batch, "opened": len(urls), "urls": urls, "all_confirmed": window["answered"],
-            "upload_to": str(store.inbox), "then": "paperbank ingest --analyse"}
+    ready_serve(store, cfg["port"])
+    sessionopen.open_or_refuse([sessionopen.through_reader(cfg["port"], url) for url in urls], cfg["port"],
+                               "the addresses in urls open in any browser", urls=urls)
+    return {**done, "through": "your ssh session"}
