@@ -185,9 +185,14 @@ def cmd_open(args) -> dict:
             return {"id": paper, "serve": served["state"], "url": url, "loaded": True, "socket": window,
                     "ports_tried": tried}
     if sessionopen.over_ssh():
+        before = (ask_get(port, "/api/ping") or {}).get("loads", 0)
         opened = sessionopen.open_or_refuse([held], port, [f"http://localhost:{port}{path}"],
                                             f"the link above opens the reader when your ssh session forwards port {port}")
-        return {"id": paper, "serve": served["state"], "url": opened[0], "opened": "through your ssh session"}
+        loaded = ask_server(port, "/api/open-port/wait", {"port": port, "after": before, "ms": LOAD_WAITS_MS[0]})
+        if not (loaded and loaded.get("loaded")):
+            raise Refusal("not_loaded", f"a page load: your browser was asked to open {opened[0]} and nothing reached the reader in {LOAD_WAITS_MS[0] // 1000} s, so your ssh session does not forward port {port}",
+                          f"add `LocalForward {port} 127.0.0.1:{port}` to the {socket.gethostname()} block of ~/.ssh/config on your computer, then reconnect and rerun paperbank", links=[opened[0]])
+        return {"id": paper, "serve": served["state"], "url": opened[0], "opened": "through your ssh session", "loaded": True}
     if not tried:
         raise Refusal("no_vscode_window", "a VS Code window connected to this machine that accepts the open",
                       f"open {held} in a browser on this machine, or connect VS Code (Remote-SSH) and rerun")

@@ -1,7 +1,7 @@
 """HTTP on 127.0.0.1: the reader (a web app to search, read and annote papers; notes/routes.py), JSON endpoints and
 the PDFs. The library folders are only read; the reader writes nothing but <root>/notes/.
 
-  GET /api/ping                       {"service": "paperbank"}
+  GET /api/ping                       {"service": "paperbank", "reader", "loads"}: loads = browser page loads on this port so far
   GET /api/filter?q=<filter json>     papers
   GET /api/search?q=<words>&exact=1   page hits
   GET /api/show/<id>                  record + analysis
@@ -217,7 +217,7 @@ def make_handler(store: Store, loads: Loads | None = None):
             if reader.handle(self, "GET", path, args, {}, store, conn):
                 return None
             if path == "/api/ping":
-                return self.json({"service": "paperbank", "reader": READER_VERSION})
+                return self.json({"service": "paperbank", "reader": READER_VERSION, "loads": loads.counts.get(self.server.server_address[1], 0)})
             if path == "/api/filter":
                 return self.json(search_mod.filter_papers(conn, json.loads(args.get("q", "{}")), 200))
             if path == "/api/search":

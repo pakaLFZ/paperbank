@@ -152,7 +152,13 @@ def test_open_in_plain_ssh_without_a_channel_refuses_with_the_setup(lib, plain_s
     assert "LocalForward 8890 127.0.0.1:8890" in refused.value.fix and "RemoteForward" in refused.value.fix
 
 
-def test_open_in_plain_ssh_opens_the_reader_through_the_opener(lib, plain_ssh_terminal):
+def browser_loads(monkeypatch, loaded):
+    monkeypatch.setattr(library, "ask_get", lambda port, path: {"service": "paperbank", "loads": 0})
+    monkeypatch.setattr(library, "ask_server", lambda port, path, body, timeout=40: {"port": 1, "loads": 0, "loaded": loaded})
+
+
+def test_open_in_plain_ssh_opens_the_reader_through_the_opener(lib, plain_ssh_terminal, monkeypatch):
+    browser_loads(monkeypatch, True)
     server, asked = fake_opener("s3cret")
     channel(plain_ssh_terminal, server)
     done = library.cmd_open(Namespace(id=None, page=None, port=None))
@@ -163,7 +169,7 @@ def test_open_in_plain_ssh_opens_the_reader_through_the_opener(lib, plain_ssh_te
 def test_vscode_terminal_with_no_window_falls_back_to_the_opener(lib, plain_ssh_terminal, monkeypatch):
     monkeypatch.setenv("TERM_PROGRAM", "vscode")
     monkeypatch.setattr(vscode, "open_in_editor", lambda url: None)
-    monkeypatch.setattr(library, "ask_server", lambda port, path, body, timeout=40: {"port": 1, "loads": 0})
+    browser_loads(monkeypatch, True)
     server, asked = fake_opener("s3cret")
     channel(plain_ssh_terminal, server)
     done = library.cmd_open(Namespace(id=None, page=None, port=None))
@@ -202,6 +208,7 @@ def test_a_person_in_a_terminal_gets_the_link_first_then_why_and_the_setup(lib, 
 
 def test_a_person_in_a_terminal_is_told_the_reader_opened(lib, plain_ssh_terminal, monkeypatch, capsys):
     monkeypatch.setattr(terminal.sys.stdout, "isatty", lambda: True)
+    browser_loads(monkeypatch, True)
     server, asked = fake_opener("s3cret")
     channel(plain_ssh_terminal, server)
     assert main.main(["open"]) == 0
@@ -212,3 +219,14 @@ def test_a_person_in_a_terminal_is_told_the_reader_opened(lib, plain_ssh_termina
 def test_a_pipe_keeps_the_json_envelope(lib, plain_ssh_terminal, capsys):
     assert main.main(["open"]) == 2
     assert json.loads(capsys.readouterr().out)["error"]["links"] == ["http://localhost:8890/"]
+
+
+def test_an_opened_page_that_never_loads_is_not_called_opened_and_names_the_missing_forward(lib, plain_ssh_terminal, monkeypatch):
+    browser_loads(monkeypatch, False)
+    server, _ = fake_opener("s3cret")
+    channel(plain_ssh_terminal, server)
+    with pytest.raises(Refusal) as refused:
+        library.cmd_open(Namespace(id=None, page=None, port=None))
+    server.shutdown()
+    assert refused.value.code == "not_loaded" and "does not forward port 8890" in refused.value.missing
+    assert "LocalForward 8890 127.0.0.1:8890" in refused.value.fix and refused.value.given["links"] == ["http://localhost:8890/"]
