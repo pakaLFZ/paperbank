@@ -6,6 +6,8 @@ kept with `deleted` set and can be restored; nothing is removed.
   notes      one row per mark on a page (shape.py), its Markdown comment and tags
   messages   replies under a note, from the reader or an agent
   reading    the last page read and when, per paper
+  titles     the title the reader gave a paper (rename); the paper's record.json keeps the registry's
+  settings   the reader's choices on the Settings page, one value per key (cite_style)
   events     every write, in order, so `paperbank notes watch` can follow them
   notes_fts  the note's quote, comment, replies, tags and its paper's reference, for search
 """
@@ -33,6 +35,8 @@ CREATE TABLE IF NOT EXISTS messages (
   id TEXT PRIMARY KEY, note TEXT NOT NULL, author TEXT NOT NULL, body TEXT NOT NULL, at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS messages_note ON messages(note, at);
 CREATE TABLE IF NOT EXISTS reading (paper TEXT PRIMARY KEY, page INTEGER NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS titles (paper TEXT PRIMARY KEY, title TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, kind TEXT NOT NULL, note TEXT NOT NULL,
   message TEXT, author TEXT NOT NULL);
@@ -224,6 +228,42 @@ class Notes:
         for row in self.conn.execute("SELECT * FROM reading"):
             out[row["paper"]] = {"page": row["page"], "at": row["at"]}
         return out
+
+    def rename(self, paper: str, title: str) -> None:
+        """Show the paper under `title` in the reader; an empty title brings back the registry's."""
+        with self.conn:
+            if title.strip():
+                self.conn.execute("INSERT INTO titles(paper, title, at) VALUES (?, ?, ?) ON CONFLICT(paper) "
+                                  "DO UPDATE SET title = excluded.title, at = excluded.at", (paper, title.strip(), now()))
+            else:
+                self.conn.execute("DELETE FROM titles WHERE paper = ?", (paper,))
+
+    def titles(self) -> dict[str, str]:
+        out = {}
+        for row in self.conn.execute("SELECT paper, title FROM titles"):
+            out[row["paper"]] = row["title"]
+        return out
+
+    def setting(self, key: str, default: str) -> str:
+        row = self.conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        return row["value"] if row else default
+
+    def set_setting(self, key: str, value: str) -> None:
+        with self.conn:
+            self.conn.execute("INSERT INTO settings(key, value, at) VALUES (?, ?, ?) ON CONFLICT(key) "
+                              "DO UPDATE SET value = excluded.value, at = excluded.at", (key, value, now()))
+
+    def delete_paper_notes(self, paper: str, author: str) -> int:
+        """Mark every live note of a paper deleted (each can still be restored); returns how many."""
+        stamp = now()
+        with self.conn:
+            ids = []
+            for row in self.conn.execute("SELECT id FROM notes WHERE paper = ? AND deleted IS NULL", (paper,)):
+                ids.append(row["id"])
+            for note_id in ids:
+                self.conn.execute("UPDATE notes SET deleted = ?, updated = ? WHERE id = ?", (stamp, stamp, note_id))
+                self._event("delete", note_id, author)
+        return len(ids)
 
     def events(self, after: int = 0, limit: int = 500) -> list[dict]:
         rows = self.conn.execute("SELECT * FROM events WHERE seq > ? ORDER BY seq LIMIT ?", (after, limit)).fetchall()

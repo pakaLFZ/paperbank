@@ -42,7 +42,7 @@ version = { attr = "paperbank.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-paperbank = ["analyse/prompt.md", "web/*.html", "web/assets/**/*"]
+paperbank = ["analyse/prompt.md", "styles/*.csl", "web/*.html", "web/assets/**/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

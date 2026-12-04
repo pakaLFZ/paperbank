@@ -2,6 +2,7 @@
 
 import json
 import threading
+import time
 import urllib.request
 from http.server import ThreadingHTTPServer
 
@@ -62,6 +63,24 @@ def test_attached_files_and_pdf_ranges(http, filled):
     with urllib.request.urlopen(urllib.request.Request(pdf, headers={"Range": "bytes=0-9"}), timeout=10) as answer:
         assert answer.status == 206 and answer.read() == whole[:10]
         assert answer.headers["Content-Range"] == f"bytes 0-9/{len(whole)}"
+
+
+def test_page_pictures_are_drawn_once_and_kept(http, filled):
+    pytest.importorskip("pymupdf")
+    code, lib = http("GET", "/api/library")
+    paper = lib["papers"][0]["id"]
+    with urllib.request.urlopen(f"{http.base}/pages/{paper}/1.jpg", timeout=40) as answer:
+        first = answer.read()
+        assert answer.headers["Content-Type"] == "image/jpeg" and "immutable" in answer.headers["Cache-Control"]
+    assert first[:2] == b"\xff\xd8"
+    kept = filled.root / "cache" / "pages" / paper[:2] / paper
+    for _ in range(200):
+        if (kept / "2.jpg").is_file():
+            break
+        time.sleep(0.1)
+    assert (kept / "1.jpg").read_bytes() == first and (kept / "2.jpg").is_file()
+    code, refused = http("GET", f"/pages/{paper}/9.jpg")
+    assert code == 400 and refused["error"]["code"] == "no_picture"
 
 
 def test_desktop_origin_may_read(http):
@@ -132,6 +151,28 @@ def test_http_routes(http):
     http("POST", "/api/reading", {"paper": paper, "page": 2})
     code, summary = http("GET", f"/api/paper/{paper[:8]}")
     assert summary["read"]["page"] == 2 and summary["record"]["csl"]["title"]
+
+
+def test_cite_rename_and_remove_a_paper(http, filled):
+    code, lib = http("GET", "/api/library")
+    paper = lib["papers"][0]["id"]
+    code, cited = http("GET", f"/api/cite/{paper[:8]}")
+    assert code == 200 and cited["bibtex"].startswith("@") and cited["ris"].startswith("TY  -")
+    code, renamed = http("PATCH", f"/api/paper/{paper}", {"title": "My own name"})
+    assert renamed["title"] == "My own name"
+    code, found = http("GET", "/api/library?q=own%20name")
+    assert found["papers"][0]["title"] == "My own name"
+    record = json.loads((filled.paper_dir(paper) / "record.json").read_text())
+    assert record["csl"]["title"] != "My own name"
+    code, note = http("POST", "/api/notes", {**HIGHLIGHT, "paper": paper})
+    assert note["source"]["title"] == "My own name"
+    code, removed = http("DELETE", f"/api/paper/{paper}?notes=1")
+    assert code == 200 and removed["notes_deleted"] == 1
+    assert (filled.root / "trash" / paper / "paper.pdf").is_file() and not filled.paper_dir(paper).exists()
+    code, lib = http("GET", "/api/library")
+    assert lib["papers"] == []
+    code, listed = http("GET", "/api/notes")
+    assert listed["notes"] == []
 
 
 def test_agent_verbs(http, capsys):

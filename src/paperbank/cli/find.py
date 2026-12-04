@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .. import citeformat
+from .. import citeformat, citestyles
 from .. import index as index_mod
 from .. import search as search_mod
 from ..identity import resolve_prefix
@@ -57,7 +57,7 @@ def cmd_cite(args) -> dict:
         return {"format": "bibtex", "text": "\n".join(citeformat.to_bibtex(i) for i in items)}
     if args.as_ == "ris":
         return {"format": "ris", "text": "\n".join(citeformat.to_ris(i) for i in items)}
-    return {"format": "text", "style": args.style, "entries": citeformat.to_text(items, args.style)}
+    return {"format": "text", "style": args.style, "entries": citeformat.to_text(items, citestyles.path(args.style))}
 
 
 def cmd_refs(args) -> dict:

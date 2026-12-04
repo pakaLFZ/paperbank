@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type PageHit, type Paper } from "../api";
+import { onFiled } from "./inbox";
+import { PaperRow, readSoon } from "./PaperRow";
+import { DropSheet, Uploads } from "./Uploads";
 import { go, linkClick, readHref } from "../nav";
 import { SearchField, TopBar } from "../ui/TopBar";
 import { Snippet } from "../ui/Snippet";
@@ -18,6 +21,8 @@ export function LibraryPage({ initial }: { initial: string }) {
     return () => window.clearTimeout(timer);
   }, [q]);
 
+  useEffect(() => onFiled(() => api.library(q).then(setFound, () => undefined)), [q]);
+
   const pages = useMemo(() => {
     const seen = new Set<string>();
     const kept: PageHit[] = [];
@@ -34,8 +39,10 @@ export function LibraryPage({ initial }: { initial: string }) {
   return (
     <div className="h-full overflow-y-auto">
       <TopBar place="library" />
+      <DropSheet />
       <main className="mx-auto box-content max-w-[860px] px-4 pb-24 pt-6 sm:px-6">
         <SearchField value={q} onChange={setQ} placeholder="Search titles, authors and the full text" />
+        <Uploads />
         {error ? <p className="mt-8 text-[var(--color-danger)]">{error}</p> : null}
         {found && found.papers.length === 0 && pages.length === 0 ? (
           <p className="mt-10 text-center text-[var(--color-ink-faint)]">Nothing matches.</p>
@@ -45,7 +52,12 @@ export function LibraryPage({ initial }: { initial: string }) {
             {q ? <h2 className="mb-1 px-3 text-[12px] font-medium text-[var(--color-ink-faint)]">Papers</h2> : null}
             <ul>
               {found.papers.map((paper) => (
-                <PaperRow key={paper.id} paper={paper} />
+                <PaperRow
+                  key={paper.id}
+                  paper={paper}
+                  onRenamed={(renamed) => setFound((was) => was && { ...was, papers: was.papers.map((each) => (each.id === renamed.id ? { ...each, title: renamed.title } : each)) })}
+                  onRemoved={() => setFound((was) => was && { papers: was.papers.filter((each) => each.id !== paper.id), pages: was.pages.filter((hit) => hit.id !== paper.id) })}
+                />
               ))}
             </ul>
           </section>
@@ -65,28 +77,13 @@ export function LibraryPage({ initial }: { initial: string }) {
   );
 }
 
-function PaperRow({ paper }: { paper: Paper }) {
-  const href = readHref(paper.id, paper.read?.page ?? null);
-  return (
-    <li>
-      <a
-        href={href}
-        onClick={(event) => linkClick(event, href)}
-        className="group flex items-baseline gap-4 rounded-[var(--radius-control)] px-3 py-2.5 transition-colors hover:bg-[var(--color-hover)]"
-      >
-        <span className="min-w-0 flex-1 truncate text-[15px] text-[var(--color-ink)]">{paper.title || paper.id.slice(0, 12)}</span>
-        <span className="shrink-0 text-[13px] text-[var(--color-ink-faint)]">{paper.label}</span>
-      </a>
-    </li>
-  );
-}
-
 function HitRow({ hit, q }: { hit: PageHit; q: string }) {
   const href = readHref(hit.id, hit.page, null, q);
   return (
     <li>
       <a
         href={href}
+        {...readSoon(hit.id, hit.page)}
         onClick={(event) => linkClick(event, href)}
         className="block rounded-[var(--radius-control)] px-3 py-2.5 transition-colors hover:bg-[var(--color-hover)]"
       >

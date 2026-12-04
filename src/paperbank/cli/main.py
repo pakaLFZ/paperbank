@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+from .. import citestyles
 from ..refusal import Refusal
 from . import connect, curate, find, ideas, library, literature, notes, requests, terminal
 from .envelope import emit, refuse
@@ -102,7 +103,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("ids", nargs="*")
     s.add_argument("--query", help="filter JSON instead of ids")
     s.add_argument("--as", dest="as_", choices=("csl-json", "bibtex", "ris", "text"), default="bibtex")
-    s.add_argument("--style", default="harvard1", help="CSL style name for --as text")
+    s.add_argument("--style", default=citestyles.DEFAULT, choices=list(citestyles.STYLES), help="citation style for --as text")
     s.set_defaults(run=find.cmd_cite)
 
     s = sub.add_parser("refs", help="references of a paper that are in the library, and papers citing it")

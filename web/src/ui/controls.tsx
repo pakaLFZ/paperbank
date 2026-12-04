@@ -1,6 +1,7 @@
 import clsx from "clsx";
-import { Moon, Sun } from "lucide-react";
+import { Moon, Settings, Sun } from "lucide-react";
 import { forwardRef, useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { linkClick } from "../nav";
 import { Tip } from "./Tip";
 
 type IconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -63,6 +64,22 @@ export function ThemeButton() {
     <IconButton label={dark ? "Light theme" : "Dark theme"} onClick={toggle}>
       {dark ? <Sun size={16} strokeWidth={1.6} /> : <Moon size={16} strokeWidth={1.6} />}
     </IconButton>
+  );
+}
+
+/** Opens the Settings page; it stands beside the theme button in the Library, Notes and the reader. */
+export function SettingsButton() {
+  return (
+    <Tip label="Settings">
+      <a
+        href="/settings"
+        aria-label="Settings"
+        onClick={(event) => linkClick(event, "/settings")}
+        className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--color-ink-muted)] transition-colors duration-150 hover:bg-[var(--color-hover)] hover:text-[var(--color-ink)]"
+      >
+        <Settings size={16} strokeWidth={1.6} />
+      </a>
+    </Tip>
   );
 }
 

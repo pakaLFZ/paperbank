@@ -9,7 +9,8 @@ run it on their own papers. The CLI, its JSON envelopes, its refusals and the RE
 - **Identity is the sha256 of the PDF bytes.** Never key anything by a DOI, a title, a parsed value, a
   policy or a settings digest. Editing the package must never move a library folder.
 - **The citation record is registry data only**, except for a document with no DOI of its own, whose record a
-  person states through `review resolve --no-doi` (method `stated-no-doi`). Nothing a model writes ever enters `record.json`.
+  person states through `review resolve --no-doi` (method `stated-no-doi`), and a PDF dropped on the Library whose DOI is
+  not found, filed the same way under its PDF title or file name (`spec/library/drop-to-add.md`). Nothing a model writes ever enters `record.json`.
   Model output lives in `analysis.json` and is verified by code (`analyse/verify.py`) before it is written.
 - **Nothing is deleted except a proven duplicate.** That is an incoming file whose sha256, or whose
   title-confirmed DOI, already belongs to a library paper, or a manuscript replaced by its publisher

@@ -13,6 +13,14 @@ export type Paper = {
   noted?: string | null;
 };
 
+export type Citation = { bibtex: string; ris: string; text: string | null; style: string };
+
+export type CiteStyle = { key: string; label: string; example: string | null };
+
+export type Settings = { cite_style: string; cite_styles: CiteStyle[] };
+
+export type Dropped = { id: string; name: string; status: "waiting" | "filing" | "added" | "review" | "duplicate" | "error"; reason: string | null };
+
 export type PageHit = { id: string; page: number; snippet: string; title: string; year: number | null };
 
 export type Kind = "highlight" | "underline" | "region" | "ink" | "text" | "note";
@@ -150,6 +158,13 @@ export const api = {
   reply: (id: string, body: string) => call<Note>("POST", `/api/notes/${id}/messages`, { body }),
   unreply: (id: string, message: string) => call<Note>("DELETE", `/api/notes/${id}/messages/${message}`),
   read: (paper: string, page: number) => call<{ ok: boolean }>("POST", "/api/reading", { paper, page }),
+  cite: (paper: string) => call<Citation>("GET", `/api/cite/${paper}`),
+  settings: () => call<Settings>("GET", "/api/settings"),
+  saveSettings: (changes: Partial<Pick<Settings, "cite_style">>) => call<Settings>("PATCH", "/api/settings", changes),
+  inbox: () => call<{ running: boolean; files: Dropped[] }>("GET", "/api/inbox"),
+  rename: (paper: string, title: string) => call<Paper>("PATCH", `/api/paper/${paper}`, { title }),
+  removePaper: (paper: string, notes: boolean) =>
+    call<{ removed: boolean; notes_deleted: number }>("DELETE", `/api/paper/${paper}${query({ notes })}`),
 };
 
 export type NoteEvent = { seq: number; kind: string; note: string; author: string };

@@ -16,10 +16,13 @@ The standing rules of the repository (identity is the PDF's sha256, the PDF is n
 |--------|------|-------|
 | `reader/` | `panels.md` | The contents and notes panels float over the page; the corner buttons stand still and the open notes panel takes them in, as cavitas's panel does |
 | | `marks-and-comments.md` | Marks (highlight, underline, pen, words on the page) stay on the page; areas and commented passages are notes; the comment box opens at once, Enter sends, sending is optimistic; marks can be hidden |
-| | `rendering.md` | Smooth scroll and zoom; one page or two pages side by side |
+| | `rendering.md` | Smooth scroll and zoom; page pictures, a paper opening on its picture, zoom as a picture; one page or two pages side by side |
 | | `agent-highlights.md` | `paperbank notes highlight`: an agent highlights a paper's key sentences, found by their words in the PDF |
 | `comments/` | `mentions.md` | `@` in a comment searches the library and links a paper |
 | | `attachments.md` | Files attached to a comment, images previewed |
 | `library/` | `layout.md` | The Library and Notes pages share one column and one search-field width |
+| | `paper-actions.md` | Cite in the reader's top row; delete, rename and cite on a library row, shown when it is pointed at |
+| | `drop-to-add.md` | PDFs and folders dropped on the Library are uploaded as rows with a grey progress fill, ingested, filed without a DOI when none is found, and analysed |
 | `app/` | `browser-open.md` | `paperbank`, `paperbank open` and `request open` open pages in the user's browser: through `folio opener` at once in a plain ssh terminal, through VS Code in a VS Code terminal |
 | | `desktop.md` | The Tauri v2 desktop app: local, fully agentic; the seams in place, the shell, the agent's routes and verbs; the publishable wheel it starts |
+| | `settings.md` | The gear beside the theme button opens Settings; the citation format (19 styles, each shown on a real paper) used by the Cite menu, which opens already filled |

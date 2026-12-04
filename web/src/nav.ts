@@ -3,6 +3,7 @@ import { useEffect, useState, type MouseEvent } from "react";
 export type Route =
   | { page: "library"; q: string }
   | { page: "notes"; q: string }
+  | { page: "settings" }
   | { page: "read"; paper: string; pageNumber: number | null; note: string | null; find: string | null };
 
 export function parse(location: Location): Route {
@@ -17,6 +18,7 @@ export function parse(location: Location): Route {
       find: params.get("find"),
     };
   }
+  if (location.pathname === "/settings") return { page: "settings" };
   if (location.pathname === "/notes") return { page: "notes", q: params.get("q") ?? "" };
   return { page: "library", q: params.get("q") ?? "" };
 }

@@ -3,6 +3,18 @@
   GET    /api/library?q=<words>          papers (all, last read first; or matching title, authors, abstract) and
                                          page hits from the full text
   GET    /api/paper/<id>                 one paper's summary, CSL record and reading position
+  PATCH  /api/paper/<id>                 {title}: show the paper under this title (notes.db; "" brings back the
+                                         registry's); record.json is never touched
+  DELETE /api/paper/<id>?notes=1         take the paper out of the library: its folder moves to <root>/trash/<id>/
+                                         (nothing is erased), its by-name link and index rows go; notes=1 also marks
+                                         its notes deleted
+  GET    /api/cite/<id>?style=           {bibtex, ris, text, style}: the citation from the stored CSL record, text in
+                                         the chosen style (Settings) unless ?style= names another; null without [cite]
+  GET    /api/settings                   {cite_style, cite_styles: [{key, label, example}]}: each example is one built-in
+                                         paper (Vaswani et al. 2017) in that style
+  PATCH  /api/settings                   {cite_style}
+  POST   /api/inbox                      raw bytes of a dropped PDF (header X-Filename): into inbox/, then ingest
+  GET    /api/inbox                      {running, files}: each dropped PDF's progress (dropin.py)
   GET    /api/notes?q=&paper=&color=&kind=&tag=&deleted=1&commented=1&limit=&offset=
   POST   /api/notes                      {paper, page, kind, anchor, color?, quote?, body?, tags?, shot?: base64 PNG}
   GET    /api/notes/<id>                 the note with its thread
@@ -24,6 +36,7 @@
 from __future__ import annotations
 
 import base64
+import functools
 import hashlib
 import json
 import mimetypes
@@ -32,14 +45,17 @@ import time
 from pathlib import Path
 from urllib.parse import quote, unquote
 
+from .. import citeformat, citestyles
+from .. import index as index_mod
 from .. import search as search_mod
 from ..identity import resolve_prefix
 from ..refusal import Refusal
 from . import shape
 from .db import READER, Notes
+from .dropin import dropin_for
 
 WEB = Path(__file__).resolve().parent.parent / "web"
-APP_PAGES = ("/", "/read/", "/notes")
+APP_PAGES = ("/", "/read/", "/notes", "/settings")
 PAPER_FIELDS = "id, title, authors, year, container, container_short, doi, kind, total_pages, parent"
 MAX_FILE_BYTES = 64 * 1024 * 1024
 
@@ -66,13 +82,28 @@ def reference_text(conn, paper: str) -> str:
     return " ".join(str(v) for v in (p["label"], p["title"], p["authors"], p["container"], p["year"]) if v)
 
 
+def retitle(papers: list[dict], titles: dict[str, str]) -> list[dict]:
+    for paper in papers:
+        if paper and paper["id"] in titles:
+            paper["title"] = titles[paper["id"]]
+    return papers
+
+
 def library(conn, notes: Notes, q: str) -> dict:
     reading = notes.reading()
     noted = notes.papers_with_notes()
+    titles = notes.titles()
     if q.strip():
         papers = []
+        for paper, title in titles.items():
+            if q.strip().casefold() in title.casefold():
+                papers.extend(paper_rows(conn, "id = ?", (paper,)))
+        found = set()
+        for paper in papers:
+            found.add(paper["id"])
         for hit in search_mod.search_meta(conn, q, {}, 60):
-            papers.extend(paper_rows(conn, "id = ?", (hit["id"],)))
+            if hit["id"] not in found:
+                papers.extend(paper_rows(conn, "id = ?", (hit["id"],)))
         try:
             pages = search_mod.search_pages(conn, q, {}, 60, False)
         except Refusal:
@@ -82,6 +113,7 @@ def library(conn, notes: Notes, q: str) -> dict:
         papers.sort(key=lambda p: (max((reading.get(p["id"]) or {}).get("at") or "", noted.get(p["id"]) or ""),
                                    p["year"] or 0), reverse=True)
         pages = []
+    retitle(papers, titles)
     for paper in papers:
         paper["read"] = reading.get(paper["id"])
         paper["noted"] = noted.get(paper["id"])
@@ -99,7 +131,7 @@ def static(handler, path: str) -> bool:
             kind = "text/javascript"
         handler.send(200, target.read_bytes(), kind, cache="public, max-age=31536000, immutable")
         return True
-    if path == "/" or path.startswith("/read/") or path == "/notes":
+    if path in ("/", "/notes", "/settings") or path.startswith("/read/"):
         handler.send(200, (WEB / "index.html").read_bytes(), "text/html; charset=utf-8", cache="no-cache")
         return True
     return False
@@ -179,7 +211,7 @@ def events(handler, store, after: int | None) -> None:
 
 def handle(handler, method: str, path: str, args: dict, body: dict, store, conn) -> bool:
     """Answer one request if it belongs to the reader; False leaves it to serve's own routes."""
-    if method == "GET" and (path.startswith("/assets/") or path in ("/", "/notes") or path.startswith("/read/")):
+    if method == "GET" and (path.startswith("/assets/") or path in ("/", "/notes", "/settings") or path.startswith("/read/")):
         return static(handler, path)
     if method == "GET" and path.startswith("/files/"):
         return attached(handler, store, path)
@@ -187,22 +219,99 @@ def handle(handler, method: str, path: str, args: dict, body: dict, store, conn)
         return False
     notes = notes_for(store)
     try:
-        return route(handler, method, path, args, body, conn, notes)
+        return route(handler, method, path, args, body, conn, notes, store)
     finally:
         notes.close()
 
 
-def route(handler, method: str, path: str, args: dict, body: dict, conn, notes: Notes) -> bool:
+def csl_item(conn, paper: str) -> dict:
+    item = (search_mod.record(conn, paper) or {}).get("csl")
+    if not item:
+        raise Refusal("no_record", f"a citation record for paper {paper[:12]}",
+                      f"paperbank review resolve {paper[:12]} --doi 10.xxxx/...")
+    return item
+
+
+def formatted(item: dict, style: str) -> str | None:
+    try:
+        return citeformat.to_text([item], citestyles.path(style))[0]
+    except Refusal:
+        return None
+
+
+def cite(conn, paper: str, style: str) -> dict:
+    item = csl_item(conn, paper)
+    return {"bibtex": citeformat.to_bibtex(item), "ris": citeformat.to_ris(item), "text": formatted(item, style),
+            "style": style}
+
+
+@functools.cache
+def style_examples() -> tuple:
+    styles = []
+    for key, label in citestyles.STYLES.items():
+        example = {
+            "key": key,
+            "label": label,
+            "example": formatted(citestyles.EXAMPLE, key),
+        }
+        styles.append(example)
+    return tuple(styles)
+
+
+def settings(notes: Notes) -> dict:
+    """The chosen citation style and every style the reader can choose, each shown on one built-in paper (citestyles.EXAMPLE), formatted once per server."""
+    return {"cite_style": notes.setting("cite_style", citestyles.DEFAULT), "cite_styles": list(style_examples())}
+
+
+def remove_paper(store, notes: Notes, paper: str, with_notes: bool) -> dict:
+    """Take a paper out of the library without erasing anything: its folder moves to <root>/trash/<id>/, where moving it back and running `paperbank reindex` restores it."""
+    folder = store.paper_dir(paper)
+    trash = store.root / "trash" / paper
+    with store.lock(wait_s=20):
+        if trash.exists():
+            raise Refusal("exists", f"no folder at {trash} already", f"move {trash} aside, then delete again")
+        trash.parent.mkdir(exist_ok=True)
+        store.unlink_by_name(paper)
+        folder.replace(trash)
+        store.event(trash, "removed")
+        store.log("ingest", {"action": "removed", "id": paper, "trash": str(trash)})
+        conn = index_mod.connect(store.index_path)
+        with conn:
+            index_mod.delete(conn, paper)
+        conn.close()
+    deleted = notes.delete_paper_notes(paper, READER) if with_notes else 0
+    return {"id": paper, "removed": True, "trash": str(trash), "notes_deleted": deleted}
+
+
+def route(handler, method: str, path: str, args: dict, body: dict, conn, notes: Notes, store) -> bool:
     ids = [r[0] for r in conn.execute("SELECT id FROM papers")]
     if method == "GET" and path == "/api/library":
         handler.json(library(conn, notes, args.get("q", "")))
         return True
-    if method == "GET" and path.startswith("/api/paper/"):
+    if path.startswith("/api/paper/"):
         paper = resolve_prefix(path.rsplit("/", 1)[1], ids)
-        summary = paper_rows(conn, "id = ?", (paper,))[0]
+        if method == "DELETE":
+            handler.json(remove_paper(store, notes, paper, bool(args.get("notes"))))
+            return True
+        if method == "PATCH":
+            notes.rename(paper, str(body.get("title") or ""))
+        summary = retitle(paper_rows(conn, "id = ?", (paper,)), notes.titles())[0]
         summary["read"] = notes.reading().get(paper)
         summary["record"] = search_mod.record(conn, paper)
         handler.json(summary)
+        return True
+    if method == "GET" and path.startswith("/api/cite/"):
+        style = args.get("style") or notes.setting("cite_style", citestyles.DEFAULT)
+        handler.json(cite(conn, resolve_prefix(path.rsplit("/", 1)[1], ids), style))
+        return True
+    if path == "/api/settings" and method in ("GET", "PATCH"):
+        if method == "PATCH" and "cite_style" in body:
+            citestyles.path(str(body["cite_style"]))
+            notes.set_setting("cite_style", str(body["cite_style"]))
+        handler.json(settings(notes))
+        return True
+    if method == "GET" and path == "/api/inbox":
+        handler.json(dropin_for(store).state())
         return True
     if method == "POST" and path == "/api/reading":
         notes.mark_read(resolve_prefix(str(body.get("paper", "")), ids), int(body.get("page") or 1))
@@ -227,13 +336,13 @@ def route(handler, method: str, path: str, args: dict, body: dict, conn, notes: 
                              kind=args.get("kind"), tag=args.get("tag"), deleted=bool(args.get("deleted")),
                              commented=bool(args.get("commented")), limit=min(int(args.get("limit") or 200), 1000),
                              offset=int(args.get("offset") or 0))
-        handler.json({"notes": with_papers(conn, found)})
+        handler.json({"notes": with_papers(conn, found, notes.titles())})
         return True
     if path == "/api/notes" and method == "POST":
         paper = resolve_prefix(str(body.get("paper", "")), ids)
         shot = base64.b64decode(body["shot"].split(",")[-1]) if body.get("shot") else None
         note = notes.create({**body, "paper": paper}, READER, reference_text(conn, paper), shot)
-        handler.json(with_papers(conn, [note])[0])
+        handler.json(with_papers(conn, [note], notes.titles())[0])
         return True
     parts = path.split("/")
     if len(parts) >= 4 and parts[2] == "notes":
@@ -252,16 +361,16 @@ def route(handler, method: str, path: str, args: dict, body: dict, conn, notes: 
             note = notes.unreply(note_id, parts[5], READER)
         else:
             return False
-        handler.json(with_papers(conn, [note])[0])
+        handler.json(with_papers(conn, [note], notes.titles())[0])
         return True
     return False
 
 
-def with_papers(conn, found: list[dict]) -> list[dict]:
+def with_papers(conn, found: list[dict], titles: dict[str, str] | None = None) -> list[dict]:
     cache: dict[str, dict | None] = {}
     for note in found:
         if note["paper"] not in cache:
-            rows = paper_rows(conn, "id = ?", (note["paper"],))
+            rows = retitle(paper_rows(conn, "id = ?", (note["paper"],)), titles or {})
             cache[note["paper"]] = rows[0] if rows else None
         note["source"] = cache[note["paper"]]
     return found

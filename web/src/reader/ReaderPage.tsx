@@ -6,7 +6,9 @@ import { linkClick, type Route } from "../nav";
 import { useColors } from "../notes/colors";
 import { isComment } from "../notes/NoteCard";
 import { citationText } from "../notes/NoteDetail";
-import { IconButton, ThemeButton } from "../ui/controls";
+import { CiteButton } from "../ui/CiteButton";
+import { prefetchCitation } from "../ui/citations";
+import { IconButton, SettingsButton, ThemeButton } from "../ui/controls";
 import { download, exportWithMarks } from "./exportPdf";
 import { hitNote, hitPath, noteBounds, readSelection, shotOf, toPage, type Box, type Point } from "./geometry";
 import { PageLayer, type TextDraft } from "./PageLayer";
@@ -14,8 +16,10 @@ import { FindBar, Outline, Pane, PaperNotes } from "./Panels";
 import { usePeek } from "./usePeek";
 import { SelectionBar } from "./SelectionBar";
 import { Toolbar, TOOLS, type Tool } from "./Toolbar";
+import { Cover } from "./Cover";
 import { useViewer } from "./useViewer";
 import { pageDiv } from "./viewer";
+import { gestureZoom, type GestureZoom } from "./zoom";
 
 type Selected = NonNullable<ReturnType<typeof readSelection>>;
 
@@ -57,7 +61,7 @@ function typing(target: EventTarget | null): boolean {
 export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> }) {
   const container = useRef<HTMLDivElement>(null);
   const [two, setTwo] = useState(() => stored(TWO_PAGES, false));
-  const { view, hosts, current, scale, error, zoomed, refit } = useViewer(container, route.paper, two);
+  const { view, hosts, current, ready, error, zoomed, refit } = useViewer(container, route.paper, two);
   const [paper, setPaper] = useState<Paper | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [tool, setTool] = useState<Tool>("cursor");
@@ -69,7 +73,9 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   const [left, setLeft] = useState(false);
   const [right, setRight] = useState(Boolean(route.note));
   const [finding, setFinding] = useState<string | null>(route.find);
-  const [zoomShown, setZoomShown] = useState(false);
+  const readout = useRef<HTMLSpanElement>(null);
+  const readoutTimer = useRef<number | undefined>(undefined);
+  const zoom = useRef<GestureZoom | null>(null);
   const [marksShown, setMarksShown] = useState(() => stored(MARKS_SHOWN, true));
   const unsettled = useRef(new Set<string>());
   const created = useRef(new Map<string, Promise<Note>>());
@@ -92,6 +98,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     api.paper(route.paper).then((found) => {
       setPaper(found);
       document.title = `${found.label} · ${found.title}`;
+      if (found.record?.csl) prefetchCitation(route.paper);
     });
     loadNotes();
   }, [route.paper, loadNotes]);
@@ -99,15 +106,12 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   useEffect(() => onNoteEvent(() => loadNotes()), [loadNotes]);
 
   useEffect(() => {
-    if (!view) return;
-    const start = () => {
-      const note = route.note ? notes.find((n) => n.id === route.note) : null;
-      if (route.pageNumber && !note) view.viewer.currentPageNumber = route.pageNumber;
-      if (route.find) view.bus.dispatch("find", { source: null, type: "", query: route.find, caseSensitive: false, entireWord: false, highlightAll: true, findPrevious: false, matchDiacritics: false });
-    };
-    view.bus.on("pagesinit", start, { once: true });
+    if (!view || !ready) return;
+    const note = route.note ? notes.find((n) => n.id === route.note) : null;
+    if (route.pageNumber && !note) view.viewer.currentPageNumber = route.pageNumber;
+    if (route.find) view.bus.dispatch("find", { source: null, type: "", query: route.find, caseSensitive: false, entireWord: false, highlightAll: true, findPrevious: false, matchDiacritics: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view]);
+  }, [view, ready]);
 
   const scrollToNote = useCallback(
     (note: Note) => {
@@ -139,11 +143,22 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     return () => window.clearTimeout(timer);
   }, [current, paper]);
 
+  /* The zoom readout is written straight to its element: a zoom gesture re-renders nothing. */
+  const showScale = useCallback((scale: number) => {
+    const element = readout.current;
+    if (!element) return;
+    element.textContent = `${Math.round(scale * 100)}%`;
+    element.style.opacity = "1";
+    window.clearTimeout(readoutTimer.current);
+    readoutTimer.current = window.setTimeout(() => (element.style.opacity = "0"), 1200);
+  }, []);
+
   useEffect(() => {
-    setZoomShown(true);
-    const timer = window.setTimeout(() => setZoomShown(false), 1200);
-    return () => window.clearTimeout(timer);
-  }, [scale]);
+    if (!view) return;
+    const onScale = ({ scale }: { scale: number }) => showScale(scale);
+    view.bus.on("scalechanging", onScale);
+    return () => view.bus.off("scalechanging", onScale);
+  }, [view, showScale]);
 
   const upsert = (note: Note) => setNotes((list) => (list.some((n) => n.id === note.id) ? list.map((n) => (n.id === note.id ? { ...n, ...note } : n)) : [...list, note]).filter((n) => !n.deleted));
 
@@ -322,10 +337,13 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       }
       if ((event.ctrlKey || event.metaKey) && view && ["=", "+", "-", "0"].includes(event.key)) {
         event.preventDefault();
-        if (event.key === "0") refit();
-        else {
+        if (event.key === "0") {
+          zoom.current?.settle();
+          refit();
+        } else {
           zoomed();
-          view.viewer.updateScale({ steps: event.key === "-" ? -1 : 1 });
+          const box = view.viewer.container.getBoundingClientRect();
+          zoom.current?.step(event.key === "-" ? 1 / 1.1 : 1.1, box.left + box.width / 2, box.top + box.height / 2);
         }
         return;
       }
@@ -357,28 +375,21 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   useEffect(() => {
     const element = container.current;
     if (!element || !view) return;
-    let factor = 1;
-    let origin: [number, number] = [0, 0];
-    let frame = 0;
+    const gesture = gestureZoom(view.viewer, showScale);
+    zoom.current = gesture;
     const onWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey && !event.metaKey) return;
+      if (!event.ctrlKey && !event.metaKey) return gesture.settle();
       event.preventDefault();
       zoomed();
-      factor *= Math.exp(-event.deltaY / 300);
-      origin = [event.clientX, event.clientY];
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        view.viewer.updateScale({ scaleFactor: factor, origin, drawingDelay: 300 });
-        factor = 1;
-      });
+      gesture.step(Math.exp(-event.deltaY / 300), event.clientX, event.clientY);
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => {
       element.removeEventListener("wheel", onWheel);
-      cancelAnimationFrame(frame);
+      gesture.stop();
+      zoom.current = null;
     };
-  }, [view]);
+  }, [view, showScale]);
 
   useEffect(() => {
     if (!view || finding === null) return;
@@ -446,6 +457,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       >
         <div className="pdfViewer" />
       </div>
+      {error ? null : <Cover key={route.paper} paper={route.paper} page={route.pageNumber ?? 1} two={two} ready={ready} scroller={container} />}
       {error ? <p className="fixed inset-x-0 top-1/3 text-center text-[var(--color-danger)]">{error}</p> : null}
       {view
         ? Array.from(hosts.entries()).map(([page, host]) => {
@@ -498,12 +510,10 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       </div>
       <div className="fixed right-2 top-1 z-30 flex items-center gap-1">
         <span
-          className="mr-1 font-[family-name:var(--font-mono)] text-[12px] tabular-nums text-[var(--color-ink-faint)] transition-opacity duration-500"
-          style={{ opacity: zoomShown ? 1 : 0 }}
+          ref={readout}
+          className="mr-1 font-[family-name:var(--font-mono)] text-[12px] tabular-nums text-[var(--color-ink-faint)] opacity-0 transition-opacity duration-500"
           aria-hidden
-        >
-          {Math.round(scale * 100)}%
-        </span>
+        />
         <IconButton label={marksShown ? "Hide marks" : "Show marks"} active={!marksShown} onClick={() => setMarksShown(!marksShown)}>
           {marksShown ? <Eye size={16} strokeWidth={1.6} /> : <EyeOff size={16} strokeWidth={1.6} />}
         </IconButton>
@@ -513,6 +523,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
         <IconButton label="Find in this paper" keys="Ctrl F" onClick={() => setFinding((was) => (was === null ? "" : null))}>
           <Search size={16} strokeWidth={1.6} />
         </IconButton>
+        <CiteButton paper={route.paper} />
         <Popover.Root>
           <Popover.Trigger asChild>
             <IconButton label="Download">
@@ -539,6 +550,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
             </Popover.Content>
           </Popover.Portal>
         </Popover.Root>
+        <SettingsButton />
         <ThemeButton />
         <IconButton label={right ? "Hide notes" : "Notes"} onClick={() => setRight(!right)}>
           <PanelRight size={16} strokeWidth={1.6} />

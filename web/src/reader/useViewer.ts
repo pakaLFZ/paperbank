@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Host } from "./PageLayer";
 import { openViewer, pageDiv, setSpread, type Viewer } from "./viewer";
 
-const MAX_FIT = 1.6;
+export const MAX_FIT = 1.6;
 
 /** The page as wide as the space allows, but never past MAX_FIT: a wide screen keeps a readable line. */
 export function fit(made: Viewer): void {
@@ -15,7 +15,7 @@ export function useViewer(container: React.RefObject<HTMLDivElement | null>, pap
   const [view, setView] = useState<Viewer | null>(null);
   const [hosts, setHosts] = useState<Map<number, Host>>(new Map());
   const [current, setCurrent] = useState(1);
-  const [scale, setScale] = useState(1);
+  const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hostsRef = useRef(new Map<number, Host>());
   const autoFit = useRef(true);
@@ -63,8 +63,10 @@ export function useViewer(container: React.RefObject<HTMLDivElement | null>, pap
         made.bus.on("textlayerrendered", attach);
         made.bus.on("annotationlayerrendered", attach);
         made.bus.on("pagechanging", ({ pageNumber }: { pageNumber: number }) => setCurrent(pageNumber));
-        made.bus.on("scalechanging", ({ scale: next }: { scale: number }) => setScale(next));
-        made.bus.on("pagesinit", () => fit(made));
+        made.bus.on("pagesinit", () => {
+          fit(made);
+          setReady(true);
+        });
         setView(made);
       },
       (reason: Error) => setError(reason.message),
@@ -73,6 +75,7 @@ export function useViewer(container: React.RefObject<HTMLDivElement | null>, pap
       alive = false;
       opened?.destroy();
       hostsRef.current = new Map();
+      setReady(false);
     };
   }, [container, paper]);
 
@@ -107,5 +110,5 @@ export function useViewer(container: React.RefObject<HTMLDivElement | null>, pap
     if (view) fit(view);
   };
 
-  return { view, hosts, current, scale, error, zoomed, refit };
+  return { view, hosts, current, ready, error, zoomed, refit };
 }

@@ -2,10 +2,10 @@ import clsx from "clsx";
 import { Search, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { linkClick } from "../nav";
-import { Kbd, ThemeButton } from "./controls";
+import { Kbd, SettingsButton, ThemeButton } from "./controls";
 
-/** Library and Notes: the two places, one switch; the theme at the right end. */
-export function TopBar({ place, children }: { place: "library" | "notes"; children?: ReactNode }) {
+/** Library and Notes: the two places, one switch; settings and the theme at the right end. */
+export function TopBar({ place, children }: { place: "library" | "notes" | "settings"; children?: ReactNode }) {
   const tabs = [
     { key: "library", label: "Library", href: "/" },
     { key: "notes", label: "Notes", href: "/notes" },
@@ -33,6 +33,7 @@ export function TopBar({ place, children }: { place: "library" | "notes"; childr
         </nav>
         <div className="flex-1" />
         {children}
+        <SettingsButton />
         <ThemeButton />
       </div>
     </header>

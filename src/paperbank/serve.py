@@ -1,11 +1,13 @@
 """HTTP on 127.0.0.1: the reader (a web app to search, read and annote papers; notes/routes.py), JSON endpoints and
-the PDFs. The library folders are only read; the reader writes nothing but <root>/notes/.
+the PDFs. The library folders are only read; the reader writes nothing but <root>/notes/ and the page pictures in
+<root>/cache/pages/ (pagepics.py).
 
   GET /api/ping                       {"service": "paperbank", "reader", "loads"}: loads = browser page loads on this port so far
   GET /api/filter?q=<filter json>     papers
   GET /api/search?q=<words>&exact=1   page hits
   GET /api/show/<id>                  record + analysis
   GET /pdf/<id>                       the PDF
+  GET /pages/<id>/<n>.jpg             a picture of page n, drawn once and kept (pagepics.py)
   GET /, /read/<id>, /notes          the reader (notes/routes.py lists its endpoints)
   POST /api/open-port                 {"port", "loads"}: a new loopback port no VS Code forward has seen, same app
   POST /api/open-port/wait            {"port", "after", "ms"} -> {"loaded"}: a browser page load beyond `after`
@@ -31,7 +33,9 @@ from urllib.parse import parse_qs, urlparse
 from . import index as index_mod
 from . import search as search_mod
 from .identity import resolve_prefix
+from .notes import dropin
 from .notes import routes as reader
+from .pagepics import PagePictures
 from .refusal import Refusal
 from .store import Store, read_json
 
@@ -80,8 +84,24 @@ def page_load(handler: BaseHTTPRequestHandler) -> bool:
 
 def make_handler(store: Store, loads: Loads | None = None):
     loads = loads or Loads()
+    held: list = []
+    pictures = PagePictures(store.root, lambda paper: store.paper_dir(paper) / "paper.pdf")
+
+    def open_index():
+        """On a network filesystem SQLite rebuilds a database's shared WAL index whenever its last connection closes, and connections that open together then wait seconds for each other. One idle connection held for the server's life keeps that index alive, so each request's own connection opens in milliseconds."""
+        if not held:
+            keeper = index_mod.connect(store.index_path, readonly=True)
+            keeper.execute("SELECT 1 FROM papers LIMIT 1").fetchall()
+            held.append(keeper)
+        return index_mod.connect(store.index_path, readonly=True)
+
+    if store.index_path.exists():
+        open_index().close()
 
     class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        page_pictures = pictures
+
         def log_message(self, *args) -> None:
             return
 
@@ -108,35 +128,37 @@ def make_handler(store: Store, loads: Loads | None = None):
             self.end_headers()
             self.wfile.write(body)
 
-        def send_pdf(self, data: bytes) -> None:
-            """A paper's bytes never change (its id is their sha256): cached for good, and served in ranges so
-            pdf.js draws the first page before the whole file has arrived."""
+        def send_pdf(self, path) -> None:
+            """A paper's bytes never change (its id is their sha256): cached for good, and served in ranges so pdf.js draws the first page before the whole file has arrived. Only the asked range is read from disk."""
+            size = path.stat().st_size
             wanted = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
             if not wanted or not (wanted[1] or wanted[2]):
                 self.send_response(200)
-                start, end = 0, len(data) - 1
+                start, end = 0, size - 1
             else:
                 if wanted[1]:
                     start = int(wanted[1])
-                    end = min(int(wanted[2]), len(data) - 1) if wanted[2] else len(data) - 1
+                    end = min(int(wanted[2]), size - 1) if wanted[2] else size - 1
                 else:
-                    start, end = max(0, len(data) - int(wanted[2])), len(data) - 1
+                    start, end = max(0, size - int(wanted[2])), size - 1
                 if start > end:
                     self.send_response(416)
                     self.cors()
-                    self.send_header("Content-Range", f"bytes */{len(data)}")
+                    self.send_header("Content-Range", f"bytes */{size}")
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
                 self.send_response(206)
-                self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
             self.cors()
             self.send_header("Content-Type", "application/pdf")
             self.send_header("Accept-Ranges", "bytes")
             self.send_header("Content-Length", str(end - start + 1))
             self.send_header("Cache-Control", "private, max-age=31536000, immutable")
             self.end_headers()
-            self.wfile.write(data[start:end + 1])
+            with path.open("rb") as pdf:
+                pdf.seek(start)
+                self.wfile.write(pdf.read(end - start + 1))
 
         def json(self, data: object, code: int = 200) -> None:
             self.send(code, json.dumps(data, ensure_ascii=False).encode(), "application/json")
@@ -154,7 +176,7 @@ def make_handler(store: Store, loads: Loads | None = None):
             args = {k: v[0] for k, v in parse_qs(url.query).items()}
             try:
                 body = self.body()
-                conn = index_mod.connect(store.index_path, readonly=True)
+                conn = open_index()
                 try:
                     handled = reader.handle(self, method, url.path, args, body, store, conn)
                 finally:
@@ -172,10 +194,13 @@ def make_handler(store: Store, loads: Loads | None = None):
 
         def do_POST(self) -> None:
             url = urlparse(self.path)
-            if url.path == "/api/files":
+            if url.path in ("/api/files", "/api/inbox"):
                 try:
+                    if url.path == "/api/inbox":
+                        return dropin.receive(self, store)
                     return reader.upload(self, store)
                 except Refusal as refusal:
+                    self.close_connection = True
                     return self.json({"ok": False, "error": refusal.as_dict()}, 400)
             if url.path not in ("/api/open-port", "/api/open-port/wait"):
                 return self.reader_write("POST")
@@ -205,7 +230,7 @@ def make_handler(store: Store, loads: Loads | None = None):
                 self.send_header("Content-Length", "0")
                 return self.end_headers()
             try:
-                conn = index_mod.connect(store.index_path, readonly=True)
+                conn = open_index()
                 try:
                     self.route(url.path, args, conn)
                 finally:
@@ -230,15 +255,25 @@ def make_handler(store: Store, loads: Loads | None = None):
                                   "analysis": read_json(folder / "analysis.json")})
             if path.startswith("/pdf/"):
                 paper = resolve_prefix(path.rsplit("/", 1)[1], ids)
-                return self.send_pdf((store.paper_dir(paper) / "paper.pdf").read_bytes())
+                return self.send_pdf(store.paper_dir(paper) / "paper.pdf")
+            wanted = re.fullmatch(r"/pages/([0-9a-f]+)/([1-9][0-9]*)\.jpg", path)
+            if wanted:
+                paper = resolve_prefix(wanted[1], ids)
+                pages = conn.execute("SELECT total_pages FROM papers WHERE id = ?", (paper,)).fetchone()[0]
+                picture = pictures.get(paper, int(wanted[2]), pages)
+                return self.send(200, picture.read_bytes(), "image/jpeg", cache="private, max-age=31536000, immutable")
             self.json({"ok": False, "error": {"code": "not_found", "missing": "a known path", "fix": "GET /"}}, 404)
 
     return Handler
 
 
 def serve_forever(store: Store, port: int) -> None:
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(store))
+    handler = make_handler(store)
+    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
     server.daemon_threads = True
+    sweep = threading.Timer(1.0, lambda: handler.page_pictures.sweep(store.library_ids()))
+    sweep.daemon = True
+    sweep.start()
     server.serve_forever()
 
 
