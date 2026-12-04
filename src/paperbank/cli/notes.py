@@ -5,6 +5,8 @@
   notes reply <note id> 'text' [--as A]   a reply in the note's thread; the reader sees it at once
   notes watch [--once] [--after SEQ]      one JSON line per thing the reader did: note, edit, message, delete
   notes export <paper id>                 the paper's notes as Markdown, in page order, each with its reference
+  notes highlight <paper id> 'sentence' ['sentence'...] [--page N] [--color #rrggbb] [--comment 'why'] [--tag T] [--as A]
+                                          each sentence, copied from `paperbank read`, highlighted where it stands in the PDF
 """
 
 from __future__ import annotations
@@ -15,14 +17,15 @@ import time
 
 from .. import index as index_mod
 from ..identity import resolve_prefix
-from ..notes import routes
+from .. import pdftext
+from ..notes import routes, sentence
 from ..notes.export import export_markdown
 from ..notes.db import READER, Notes
 from ..notes.shape import KINDS
 from ..refusal import Refusal
 from .library import open_store
 
-ACTIONS = ("search", "show", "reply", "watch", "export")
+ACTIONS = ("search", "show", "reply", "watch", "export", "highlight")
 
 
 def watch_line(notes: Notes, event: dict) -> dict:
@@ -62,6 +65,69 @@ def watch(notes: Notes, after: int | None, once: bool) -> dict:
         time.sleep(1.0)
 
 
+def agent_name(args, fix: str) -> str:
+    author = args.as_ or "agent"
+    if author == READER:
+        raise Refusal("reader_name", "an agent name other than 'user' (that name is the reader's)", fix)
+    return author
+
+
+def highlight(store, notes: Notes, conn, paper: str, quotes: list[str], args) -> dict:
+    """Every sentence is found exactly once before any is written, so a refused call leaves no highlight behind."""
+    import pymupdf
+
+    read_fix = f"paperbank read {paper[:8]} --pages {args.page or 1}  (copy the sentence's words exactly)"
+    author = agent_name(args, f"paperbank notes highlight {paper[:8]} 'sentence' --as agent")
+    found = []
+    with pymupdf.open(store.locate(paper) / "paper.pdf") as doc:
+        if args.page is not None and not 1 <= args.page <= doc.page_count:
+            raise Refusal("bad_page", f"--page from 1 to {doc.page_count}", f"paperbank notes highlight {paper[:8]} 'sentence' --page 1")
+        numbers = [args.page] if args.page else range(1, doc.page_count + 1)
+        for quote in quotes:
+            hits = []
+            for number in numbers:
+                page = doc[number - 1]
+                words = page.get_text("words")
+                for covered in sentence.occurrences(quote, words):
+                    hits.append({
+                        "page": number,
+                        "rects": sentence.line_rects(words, covered, page.rect.width, page.rect.height),
+                        "quote": sentence.matched_text(words, covered),
+                    })
+            if not hits:
+                where = f"page {args.page}" if args.page else "any page"
+                raise Refusal("sentence_not_found", f"the words of '{quote[:80]}' as they stand on {where}", read_fix)
+            if len(hits) > 1:
+                pages = []
+                for hit in hits:
+                    pages.append(hit["page"])
+                raise Refusal("sentence_ambiguous", f"one place for '{quote[:80]}'; it stands on pages {pages}",
+                              f"paperbank notes highlight {paper[:8]} '<a longer sentence>' --page {pages[0]}", pages=pages)
+            found.append(hits[0])
+    reference = routes.reference_text(conn, paper)
+    made = []
+    for hit in found:
+        data = {
+            "paper": paper,
+            "page": hit["page"],
+            "kind": "highlight",
+            "anchor": {"rects": hit["rects"]},
+            "quote": hit["quote"],
+            "body": args.comment or "",
+            "tags": [args.tag] if args.tag else [],
+        }
+        if args.color:
+            data["color"] = args.color
+        note = notes.create(data, author, reference)
+        made.append({
+            "id": note["id"],
+            "page": note["page"],
+            "quote": note["quote"],
+            "read": f"paperbank notes show {note['id']}",
+        })
+    return {"paper": paper, "count": len(made), "highlights": made}
+
+
 def cmd_notes(args) -> dict:
     cfg, store = open_store()
     notes = routes.notes_for(store)
@@ -86,12 +152,15 @@ def cmd_notes(args) -> dict:
             return routes.with_papers(conn, [notes.get(args.terms[0])])[0]
         if args.action == "reply":
             text = " ".join(args.terms[1:]) if len(args.terms) > 1 else sys.stdin.read()
-            author = args.as_ or "agent"
-            if author == READER:
-                raise Refusal("reader_name", "an agent name other than 'user' (that name is the reader's)",
-                              f"paperbank notes reply {args.terms[0]} 'text' --as agent")
+            author = agent_name(args, f"paperbank notes reply {args.terms[0]} 'text' --as agent")
             return routes.with_papers(conn, [notes.reply(args.terms[0], text, author)])[0]
         paper = resolve_prefix(args.terms[0], ids)
+        if args.action == "highlight":
+            if len(args.terms) < 2:
+                raise Refusal("missing_args", "a sentence to highlight after the paper id",
+                              f"paperbank notes highlight {paper[:8]} 'the sentence as paperbank read prints it'")
+            pdftext.require("pymupdf")
+            return highlight(store, notes, conn, paper, args.terms[1:], args)
         return {"paper": paper, "markdown": export_markdown(notes, conn, paper)}
     finally:
         conn.close()
@@ -99,17 +168,19 @@ def cmd_notes(args) -> dict:
 
 
 def add_parser(sub) -> None:
-    s = sub.add_parser("notes", help="search | show | reply | watch | export: the reader's notes and threads")
+    s = sub.add_parser("notes", help="search | show | reply | watch | export | highlight: the reader's notes and threads")
     s.add_argument("action", choices=ACTIONS)
-    s.add_argument("terms", nargs="*", help="search words; a note id (show, reply) and the reply text; a paper id (export)")
+    s.add_argument("terms", nargs="*", help="search words; a note id (show, reply) and the reply text; a paper id (export); a paper id and sentences (highlight)")
     s.add_argument("--paper", help="search: only this paper's notes")
     s.add_argument("--tag")
     s.add_argument("--color", help="#rrggbb")
+    s.add_argument("--page", type=int, help="highlight: look for the sentences on this page only")
+    s.add_argument("--comment", help="highlight: why the sentence matters; a commented highlight is listed as a note")
     s.add_argument("--kind", help=", ".join(KINDS))
     s.add_argument("--commented", action="store_true", help="search: only notes with a comment or a reply")
     s.add_argument("--deleted", action="store_true", help="search: deleted notes instead")
     s.add_argument("--limit", type=int, default=50)
-    s.add_argument("--as", dest="as_", help="reply: the agent's name (default agent)")
+    s.add_argument("--as", dest="as_", help="reply, highlight: the agent's name (default agent)")
     s.add_argument("--after", type=int, help="watch: start after this event seq (default: now)")
     s.add_argument("--once", action="store_true", help="watch: print what is pending and stop")
     s.set_defaults(run=cmd_notes)

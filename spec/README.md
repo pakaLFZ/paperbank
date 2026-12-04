@@ -17,6 +17,7 @@ The standing rules of the repository (identity is the PDF's sha256, the PDF is n
 | `reader/` | `panels.md` | The contents and notes panels float over the page; the corner buttons stand still and the open notes panel takes them in, as cavitas's panel does |
 | | `marks-and-comments.md` | Marks (highlight, underline, pen, words on the page) stay on the page; areas and commented passages are notes; the comment box opens at once, Enter sends, sending is optimistic; marks can be hidden |
 | | `rendering.md` | Smooth scroll and zoom; one page or two pages side by side |
+| | `agent-highlights.md` | `paperbank notes highlight`: an agent highlights a paper's key sentences, found by their words in the PDF |
 | `comments/` | `mentions.md` | `@` in a comment searches the library and links a paper |
 | | `attachments.md` | Files attached to a comment, images previewed |
 | `library/` | `layout.md` | The Library and Notes pages share one column and one search-field width |

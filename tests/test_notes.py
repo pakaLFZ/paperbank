@@ -8,7 +8,7 @@ from http.server import ThreadingHTTPServer
 import pytest
 
 from paperbank import serve
-from paperbank.notes import shape
+from paperbank.notes import sentence, shape
 from paperbank.notes.db import Notes
 from test_cli import ALPHA, run
 
@@ -171,3 +171,43 @@ def test_backup_keeps_notes(filled, tmp_path):
     assert code == 0
     copy = Notes(tmp_path / "bk" / "notes")
     assert copy.search("kept")[0]["body"] == "kept" and list((tmp_path / "bk" / "notes" / "shots").glob("*.png"))
+
+
+def test_sentence_found_across_hyphen_break_and_split_subscript():
+    words = [
+        (10, 10, 60, 20, "Strong", 0, 0),
+        (62, 10, 100, 20, "adsorp-", 0, 0),
+        (10, 30, 30, 40, "tion", 0, 1),
+        (32, 30, 40, 40, "of", 0, 1),
+        (42, 30, 52, 40, "CO", 0, 1),
+        (52, 34, 56, 42, "2", 0, 1),
+        (58, 30, 70, 40, "here.", 0, 1),
+    ]
+    hits = sentence.occurrences("adsorption of CO₂", words)
+    assert hits == [[1, 2, 3, 4, 5]]
+    rects = sentence.line_rects(words, hits[0], 200, 100)
+    assert rects == [[0.31, 0.1, 0.5, 0.2], [0.05, 0.3, 0.28, 0.42]]
+    assert sentence.occurrences("of", words + [(80, 30, 90, 40, "of", 0, 1)]) == [[3], [7]]
+    assert sentence.occurrences("...", words) == []
+
+
+def test_agent_highlights_a_sentence(http):
+    code, lib = http("GET", "/api/library")
+    paper = lib["papers"][0]["id"]
+    code, body = run("notes", "highlight", paper[:8], "co2 uptake in Al(HCOO)3", "--comment", "the key number", "--as", "pi")
+    assert code == 0, body
+    made = body["data"]["highlights"][0]
+    assert made["page"] == 2 and "uptake" in made["quote"]
+    code, body = run("notes", "show", made["id"])
+    note = body["data"]
+    assert note["kind"] == "highlight" and note["author"] == "pi" and note["body"] == "the key number"
+    for x0, y0, x1, y1 in note["anchor"]["rects"]:
+        assert 0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1
+    code, body = run("notes", "highlight", paper[:8], "a sentence this paper never wrote")
+    assert code != 0 and body["error"]["code"] == "sentence_not_found"
+    code, body = run("notes", "highlight", paper[:8], "CO2 uptake", "missing words", "--page", "2")
+    assert body["error"]["code"] == "sentence_not_found"
+    code, body = run("notes", "search", "--paper", paper[:8], "--kind", "highlight")
+    assert body["data"]["count"] == 1
+    code, body = run("notes", "highlight", paper[:8], "x", "--as", "user")
+    assert body["error"]["code"] == "reader_name"

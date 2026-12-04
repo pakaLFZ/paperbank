@@ -71,9 +71,15 @@ or a picture, an optional Markdown comment, tags and a thread.
     paperbank notes show <note id>              # the quote, comment, reference and whole thread
     paperbank notes reply <note id> 'text'      # answer in the thread; the user sees it at once
     paperbank notes export <paper id>           # that paper's notes as Markdown with references
+    paperbank notes highlight <paper id> 'sentence' ['sentence'...] [--page N] [--comment 'why it matters']
 
 The notes are written for the user to read later, not as tasks: reply when the user asks a question in a comment or
 asks you to, and cite the page you answer from.
+
+When the user asks you to highlight a paper's key sentences, read it with `paperbank read`, choose the sentences and
+pass each one exactly as `read` printed it (whole sentences; spacing and punctuation may differ). The highlights show
+in the reader at once. Add `--comment` to say why a sentence matters: a commented highlight is listed as a note. A
+sentence found nowhere or in several places is refused and nothing is written; fix it with `--page N` or more words.
 
 ## Maintain
 

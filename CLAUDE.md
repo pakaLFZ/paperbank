@@ -15,7 +15,7 @@ run it on their own papers. The CLI, its JSON envelopes, its refusals and the RE
   title-confirmed DOI, already belongs to a library paper, or a manuscript replaced by its publisher
   version. Every other doubt goes to `review/`.
 - **Core takes values and returns values.** `doi`, `textnorm`, `locate`, `match`, `csl`, `citeformat`,
-  `pages`, `query`, `tags`, `policy`, `schemas` and `analyse/verify` import no path, network,
+  `pages`, `query`, `tags`, `policy`, `schemas`, `notes/sentence` and `analyse/verify` import no path, network,
   argparse or printing. Scratch (`store`, `ingest`, `index`, `resolver`, `pdftext`, `cli/`,
   `analyse/runner`) imports core, never the reverse.
 - **No machine paths in the package.** Locations come from the config file. Policy, meaning

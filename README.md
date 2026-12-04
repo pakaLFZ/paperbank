@@ -138,7 +138,7 @@ paperbank read <id> --pages 1-5                 # ≤ 40 KB per call; follow "ne
 paperbank show <id>
 paperbank                                      # the reader in your browser: search, read, annotate, review notes
 paperbank open [<id>] [--page N]               # the reader (at that paper) in your browser through VS Code or your ssh session
-paperbank notes search|show|reply|watch|export # the reader's notes and threads (see The reader)
+paperbank notes search|show|reply|watch|export|highlight # the reader's notes and threads (see The reader)
 paperbank cite <id>... | --query '<filter>'  --as bibtex|ris|csl-json|text [--style harvard1]
 paperbank refs <id>                             # references in the library, and papers citing it
 paperbank tags list | add <id> <tag> | remove <id> <tag> | promote [--apply]
@@ -244,6 +244,8 @@ paperbank notes show <note id>                   # the note, its reference and i
 paperbank notes reply <note id> 'text' [--as A]  # a reply in the thread (A defaults to agent; 'user' is the reader)
 paperbank notes watch [--once] [--after SEQ]     # one JSON line per thing the reader did: note, edit, message, delete
 paperbank notes export <paper id>                # the paper's notes as Markdown, each quote with its reference
+paperbank notes highlight <paper id> 'sentence' ['sentence'...] [--page N] [--color #rrggbb] [--comment 'why'] [--tag T] [--as A]
+                                                 # highlight each sentence, copied from paperbank read, where it stands in the PDF
 ```
 
 The web app's source is `web/` (React, pdf.js, CodeMirror); `cd web && pnpm install && pnpm build` writes it into
