@@ -30,6 +30,8 @@ COMMON_SHARE = 0.1
 LABEL_COVER_MIN = 0.2
 ROUNDS = 20
 RESTARTS = 4
+MERGE_COVER_MIN = 0.4
+MERGE_LIFT_MIN = 1.5
 WORD = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 SURFACE = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*")
 
@@ -42,13 +44,44 @@ def stem(word: str) -> str:
     return word
 
 
-def terms(text: str) -> list[str]:
+def concepts(merges: dict[str, list[str]] | None) -> list[tuple[tuple[str, ...], str]]:
+    """Each word or phrase of a merge as its stemmed words, longest first, with the merged topic's own word."""
+    out = []
+    for name, aliases in (merges or {}).items():
+        token = slug(name)
+        for alias in [name, *aliases]:
+            words = tuple(stem(word) for word in WORD.findall(alias.lower()))
+            if words:
+                out.append((words, token))
+    out.sort(key=lambda item: -len(item[0]))
+    return out
+
+
+def merged(words: list[str], known: list[tuple[tuple[str, ...], str]]) -> list[str]:
+    if not known:
+        return words
+    out = []
+    i = 0
+    while i < len(words):
+        for alias, token in known:
+            if words[i] and tuple(words[i:i + len(alias)]) == alias:
+                out.append(token)
+                i += len(alias)
+                break
+        else:
+            out.append(words[i])
+            i += 1
+    return out
+
+
+def terms(text: str, known: list[tuple[tuple[str, ...], str]] | None = None) -> list[str]:
     words = []
     for word in WORD.findall(text.lower()):
         if len(word) > 2 and word not in STOPWORDS and not word.isdigit():
             words.append(stem(word))
         else:
             words.append("")
+    words = merged(words, known or [])
     out = []
     for i, word in enumerate(words):
         if not word:
@@ -72,15 +105,27 @@ def surfaces(docs: list[dict]) -> dict[str, str]:
     return out
 
 
-def vectors(docs: list[dict]) -> tuple[list[dict[str, float]], Counter]:
+def doc_tags(doc: dict, known: list[tuple[tuple[str, ...], str]]) -> list[str]:
+    """The paper's tags, plus the merged topic's word for each tag that holds one of its words."""
+    out = []
+    for tag in doc.get("tags") or []:
+        out.append(tag)
+        for word in terms(tag.replace("-", " "), known):
+            if word in {token for _, token in known} and word not in out:
+                out.append(word)
+    return out
+
+
+def vectors(docs: list[dict], known: list[tuple[tuple[str, ...], str]] | None = None) -> tuple[list[dict[str, float]], Counter]:
+    known = known or []
     counts = []
     for doc in docs:
         bag: Counter = Counter()
-        for term in terms(doc.get("title") or ""):
+        for term in terms(doc.get("title") or "", known):
             bag[term] += 3
-        for term in terms(doc.get("text") or ""):
+        for term in terms(doc.get("text") or "", known):
             bag[term] += 1
-        for tag in doc.get("tags") or []:
+        for tag in doc_tags(doc, known):
             bag["#" + tag] += 4
         counts.append(bag)
     df: Counter = Counter()
@@ -161,14 +206,30 @@ def one_kmeans(vecs: list[dict[str, float]], k: int, seed: int) -> list[list[int
             assign[i] = max(keep, key=lambda c: (dot(vecs[i], centres[c]), -c))
 
 
-def naming_terms(doc: dict) -> set[str]:
-    """What a folder may be named by: the paper's tags and the words and phrases of its title, never its body text."""
+def naming_terms(doc: dict, known: list[tuple[tuple[str, ...], str]]) -> set[str]:
+    """What a folder may be named by: the paper's tags and the words and phrases of its title, never its body text; a merged topic's word counts wherever the paper names it, abstract included."""
     out = set()
-    for tag in doc.get("tags") or []:
+    for tag in doc_tags(doc, known):
         out.add("#" + tag)
-    for term in terms(doc.get("title") or ""):
+    for term in terms(doc.get("title") or "", known):
         out.add(term)
+    tokens = {token for _, token in known}
+    for term in terms(doc.get("text") or "", known):
+        if term in tokens:
+            out.add(term)
     return out
+
+
+def merged_name(group: list[int], named: list[set[str]], named_df: Counter, n: int, names_of: dict[str, str]) -> str | None:
+    """The merged topic this group is about: one that many of its papers name, far more often than the library does."""
+    best, best_cover = None, 0.0
+    for token, name in sorted(names_of.items()):
+        hits = sum(1 for i in group if token in named[i] or "#" + token in named[i])
+        cover = hits / len(group)
+        library = max(named_df[token], named_df["#" + token]) / n
+        if cover >= MERGE_COVER_MIN and cover >= MERGE_LIFT_MIN * library and cover > best_cover:
+            best, best_cover = name, cover
+    return best
 
 
 def label(group: list[int], named: list[set[str]], named_df: Counter, n: int, taken: set[str], names: dict[str, str],
@@ -217,38 +278,62 @@ def ordered(group: list[int], docs: list[dict]) -> list[str]:
     return ids
 
 
-def folders(docs: list[dict]) -> list[dict]:
-    """docs: [{id, title, text, tags, year}] -> [{key, label, papers: [id], folders: [...]}], largest first; a folder with sub-folders lists its papers only inside them."""
+def split(name: str, key: str, group: list[int], vecs, named, named_df, n, names, docs) -> dict:
+    folder = {"key": key, "label": name, "papers": [], "folders": []}
+    if len(group) >= SUB_SPLIT_MIN:
+        sub_k = min(SUB_FOLDERS, max(2, round(math.sqrt(len(group) / 2))))
+        parts = kmeans([vecs[i] for i in group], sub_k)
+        if len(parts) > 1:
+            sub_taken = {name.casefold()}
+            for part in sorted(parts, key=lambda g: (-len(g), min(g))):
+                members = [group[j] for j in part]
+                sub_name = label(members, named, named_df, n, sub_taken, names, name)
+                sub_taken.add(sub_name.casefold())
+                folder["folders"].append({"key": key + "/" + slug(sub_name), "label": sub_name,
+                                          "papers": ordered(members, docs), "folders": []})
+    if not folder["folders"]:
+        folder["papers"] = ordered(group, docs)
+    return folder
+
+
+def folders(docs: list[dict], merges: dict[str, list[str]] | None = None) -> list[dict]:
+    """docs: [{id, title, text, tags, year}] -> [{key, label, papers: [id], folders: [...]}], largest first; a folder with sub-folders lists its papers only inside them.
+
+    merges: {topic name: [words or phrases]} that mean one topic ("Cavity": ["pore", "porous", "pocket", "void", "free volume"]). Those words count as one word when papers are grouped, and every top folder about that topic becomes one folder under that name."""
     if not docs:
         return []
     docs = sorted(docs, key=lambda d: d["id"])
-    vecs, _ = vectors(docs)
+    known = concepts(merges)
+    names_of = {}
+    for name in merges or {}:
+        names_of[slug(name)] = name
+    vecs, _ = vectors(docs, known)
     names = surfaces(docs)
-    named = [naming_terms(doc) for doc in docs]
+    for token, name in names_of.items():
+        names[token] = name
+    named = [naming_terms(doc, known) for doc in docs]
     named_df: Counter = Counter()
     for terms_of_doc in named:
         named_df.update(terms_of_doc)
     n = len(docs)
     k = max(1, min(TOP_FOLDERS, round(math.sqrt(n / 3))))
-    out = []
-    taken: set[str] = set()
+    tops: list[tuple[str, list[int]]] = []
+    taken: set[str] = set(name.casefold() for name in names_of.values())
     for group in sorted(kmeans(vecs, k), key=lambda g: (-len(g), min(g))):
+        name = merged_name(group, named, named_df, n, names_of)
+        if name:
+            for i, (other, members) in enumerate(tops):
+                if other == name:
+                    tops[i] = (other, members + group)
+                    break
+            else:
+                tops.append((name, group))
+            continue
         name = label(group, named, named_df, n, taken, names)
         taken.add(name.casefold())
-        folder = {"key": slug(name), "label": name, "papers": [], "folders": []}
-        if len(group) >= SUB_SPLIT_MIN:
-            inner = [vecs[i] for i in group]
-            sub_k = min(SUB_FOLDERS, max(2, round(math.sqrt(len(group) / 2))))
-            parts = kmeans(inner, sub_k)
-            if len(parts) > 1:
-                sub_taken = {name.casefold()}
-                for part in sorted(parts, key=lambda g: (-len(g), min(g))):
-                    members = [group[j] for j in part]
-                    sub_name = label(members, named, named_df, n, sub_taken, names, name)
-                    sub_taken.add(sub_name.casefold())
-                    folder["folders"].append({"key": folder["key"] + "/" + slug(sub_name), "label": sub_name,
-                                              "papers": ordered(members, docs), "folders": []})
-        if not folder["folders"]:
-            folder["papers"] = ordered(group, docs)
-        out.append(folder)
+        tops.append((name, group))
+    tops.sort(key=lambda top: (-len(top[1]), min(top[1])))
+    out = []
+    for name, group in tops:
+        out.append(split(name, slug(name), sorted(group), vecs, named, named_df, n, names, docs))
     return out

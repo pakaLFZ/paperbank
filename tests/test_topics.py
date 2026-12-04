@@ -58,6 +58,24 @@ def test_folders_follow_shared_words_and_are_named_by_their_tags():
     assert sum(tag.replace("-", " ") in named for _, tag, _ in GROUPS) >= 2, named
 
 
+def test_merged_words_make_one_folder_under_its_name():
+    groups = [
+        ("a", "pore-size", "pore size distribution adsorbent"),
+        ("b", "cavity-detection", "cavity detection algorithm protein"),
+        ("c", "battery-cathode", "lithium battery cathode cycling capacity"),
+    ]
+    apart = topics.folders(library_of(groups))
+    assert len(apart) == 3
+    joined = topics.folders(library_of(groups), {"Cavity": ["pore", "pocket", "void"]})
+    labels = [folder["label"] for folder in joined]
+    assert labels.count("Cavity") == 1 and len(joined) == 2, labels
+    cavity = next(folder for folder in joined if folder["label"] == "Cavity")
+    inside = set(cavity["papers"])
+    for inner in cavity["folders"]:
+        inside.update(inner["papers"])
+    assert {paper[0] for paper in inside} == {"a", "b"}
+
+
 def test_empty_library_has_no_folders():
     assert topics.folders([]) == []
 
@@ -81,6 +99,25 @@ def test_pins_lead_the_library_and_come_off(http, filled):
     assert unpinned["pinned"] is None and unpinned["title"] == pinned["title"]
 
 
+def test_a_pinned_supplement_still_leads_the_library(http, filled, monkeypatch):
+    from paperbank.notes import routes
+
+    code, lib = http("GET", "/api/library")
+    paper = lib["papers"][0]["id"]
+    real = routes.paper_rows
+
+    def without(conn, where="1", params=()):
+        rows = real(conn, where, params)
+        return [row for row in rows if row["id"] != paper] if where.startswith("kind") else rows
+
+    monkeypatch.setattr(routes, "paper_rows", without)
+    code, lib = http("GET", "/api/library")
+    assert paper not in [each["id"] for each in lib["papers"]]
+    http("PATCH", f"/api/paper/{paper}", {"pinned": True})
+    code, lib = http("GET", "/api/library")
+    assert lib["papers"][0]["id"] == paper
+
+
 def test_agents_pin_and_list_topics(filled):
     code, out = run("pin", filled.library_ids()[0][:8])
     assert code == 0 and out["data"]["pinned"]
@@ -88,3 +125,10 @@ def test_agents_pin_and_list_topics(filled):
     assert code == 0 and out["data"]["pinned"][0]["id"] == filled.library_ids()[0]
     code, out = run("pin", filled.library_ids()[0][:8], "--off")
     assert code == 0 and out["data"]["pinned"] is None
+
+
+def test_agents_merge_topics(filled):
+    code, out = run("topics", "--merge", "Cavity", "pore", "free volume")
+    assert code == 0 and out["data"]["merged"] == {"Cavity": ["pore", "free volume"]}
+    code, out = run("topics", "--unmerge", "Cavity")
+    assert code == 0 and out["data"]["merged"] == {}

@@ -113,6 +113,10 @@ def library(conn, notes: Notes, q: str) -> dict:
             pages = []
     else:
         papers = paper_rows(conn, "kind != 'supporting-information' OR kind IS NULL")
+        listed = {paper["id"] for paper in papers}
+        for paper in notes.pins():
+            if paper not in listed:
+                papers.extend(paper_rows(conn, "id = ?", (paper,)))
         papers.sort(key=lambda p: (max((reading.get(p["id"]) or {}).get("at") or "", noted.get(p["id"]) or ""),
                                    p["year"] or 0), reverse=True)
         pages = []
@@ -311,7 +315,7 @@ def route(handler, method: str, path: str, args: dict, body: dict, conn, notes: 
         handler.json(summary)
         return True
     if method == "GET" and path == "/api/topics":
-        handler.json({"folders": folders(conn, notes.titles()), "papers": library(conn, notes, "")["papers"]})
+        handler.json({"folders": folders(conn, notes), "papers": library(conn, notes, "")["papers"]})
         return True
     if method == "GET" and path.startswith("/api/cite/"):
         style = args.get("style") or notes.setting("cite_style", citestyles.DEFAULT)

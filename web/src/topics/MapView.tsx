@@ -143,7 +143,10 @@ export function MapView({ folders, papers, open, onToggle }: {
   }, []);
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || (event.target as Element).closest("[data-map-node], [data-map-chrome]")) return;
+    const target = event.target as Element;
+    if (target.closest("[data-map-chrome]")) return;
+    if (event.button !== 2 && (event.button !== 0 || target.closest("[data-map-node]"))) return;
+    event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = { x: event.clientX, y: event.clientY, cx: camera.x, cy: camera.y };
     setGlide(false);
@@ -172,6 +175,7 @@ export function MapView({ folders, papers, open, onToggle }: {
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onContextMenu={(event) => event.preventDefault()}
       onDoubleClick={(event) => {
         if (!(event.target as Element).closest("[data-map-node], [data-map-chrome]")) fit(true);
       }}
