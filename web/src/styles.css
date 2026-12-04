@@ -1,3 +1,4 @@
+@import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
 @import "pdfjs-dist/web/pdf_viewer.css";
 @import "katex/dist/katex.min.css";
@@ -371,12 +372,358 @@
   background: color-mix(in srgb, var(--color-ink) 16%, transparent) !important;
 }
 
+/* Topics: the view switch, the outline, the folder tiles and the map. One ease and three lengths: 160 ms for a press, 260 ms for a state, 380 ms for anything that moves across the page. */
+:root {
+  --move: 380ms;
+  --state: 260ms;
+}
+
+.pb-segmented {
+  position: relative;
+  display: inline-flex;
+  isolation: isolate;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--color-whisper);
+}
+
+.pb-segmented-indicator {
+  position: absolute;
+  z-index: -1;
+  top: var(--segmented-control-indicator-top);
+  left: var(--segmented-control-indicator-left);
+  width: var(--segmented-control-indicator-width);
+  height: var(--segmented-control-indicator-height);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--card-lift);
+  transition-property: top, left, width, height;
+  transition-duration: var(--state);
+  transition-timing-function: var(--ease);
+}
+
+.pb-segmented-indicator:not([data-visible]),
+.pb-segmented-indicator[data-activation-direction="none"] {
+  transition: none;
+}
+
+.pb-segmented-indicator:not([data-visible]) {
+  opacity: 0;
+}
+
+.pb-segmented-item {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-ink-faint);
+  transition: color 160ms var(--ease);
+}
+
+.pb-segmented-item:hover,
+.pb-segmented-item[data-checked] {
+  color: var(--color-ink);
+}
+
+.pb-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 12px 6px calc(12px + (var(--tree-level) - 1) * 22px);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  outline: none;
+  transition: background-color 160ms var(--ease);
+}
+
+.pb-tree-row:hover {
+  background: var(--color-hover);
+}
+
+[data-slot="tree-item"]:focus-visible > .pb-tree-row {
+  box-shadow: inset 0 0 0 2px var(--color-ink);
+}
+
+[data-slot="tree-item"] {
+  outline: none;
+}
+
+.pb-tree-row.is-folder {
+  font-size: 15px;
+  color: var(--color-ink);
+}
+
+.pb-tree-row.is-folder[data-depth="1"] {
+  font-weight: 500;
+}
+
+.pb-tree-row.is-paper {
+  font-size: 14px;
+  color: var(--color-ink-muted);
+}
+
+.pb-tree-row.is-paper:hover {
+  color: var(--color-ink);
+}
+
+.pb-tree-chevron {
+  display: inline-flex;
+  color: var(--color-ink-faint);
+  transition: rotate var(--state) var(--ease);
+}
+
+.pb-tree-chevron[data-expanded] {
+  rotate: 90deg;
+}
+
+.pb-tree-bullet {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin: 0 5px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-ink) 30%, transparent);
+}
+
+.pb-tree-cite {
+  flex: none;
+  font-size: 13px;
+  color: var(--color-ink-faint);
+}
+
+.pb-tree-group {
+  height: var(--tree-group-height);
+  overflow: hidden;
+  transition: height var(--state) var(--ease), opacity var(--state) var(--ease);
+}
+
+.pb-tree-group:is([data-starting-style], [data-ending-style]) {
+  height: 0;
+  opacity: 0;
+}
+
+.pb-tile {
+  display: flex;
+  width: 100%;
+  height: 88px;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 14px 14px 12px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--card-lift);
+  text-align: left;
+  transition: box-shadow var(--state) var(--ease), background-color var(--state) var(--ease);
+}
+
+.pb-tile:hover {
+  box-shadow: var(--glass-lift);
+}
+
+.pb-tile-icon {
+  color: var(--color-ink-faint);
+  transition: color var(--state) var(--ease);
+}
+
+.pb-tile:hover .pb-tile-icon {
+  color: var(--color-ink);
+}
+
+.pb-tile-label {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pb-map {
+  touch-action: none;
+  user-select: none;
+}
+
+.pb-map-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+.pb-map-canvas.is-gliding {
+  transition: transform 460ms var(--ease);
+}
+
+.pb-map-links {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.pb-map-link {
+  fill: none;
+  stroke: var(--color-line);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  transition: d var(--move) var(--ease);
+  animation: pb-draw var(--move) var(--ease);
+  vector-effect: non-scaling-stroke;
+}
+
+.pb-map-link.is-leaving {
+  animation: pb-fade-out 180ms var(--ease) forwards;
+}
+
+.pb-map-node {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  transition: transform var(--move) var(--ease), background-color var(--state) var(--ease), color var(--state) var(--ease), box-shadow var(--state) var(--ease);
+  animation: pb-grow var(--move) var(--ease);
+}
+
+.pb-map-node.is-leaving {
+  pointer-events: none;
+  animation: pb-fold 180ms var(--ease) forwards;
+}
+
+.pb-map-root {
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+  font-size: 15px;
+  font-weight: 600;
+  animation: none;
+}
+
+.pb-map-folder {
+  justify-content: center;
+  padding: 0 11px;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.pb-map-folder.is-top {
+  background: var(--color-surface);
+  box-shadow: var(--card-lift);
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.pb-map-folder.is-top:hover {
+  box-shadow: var(--glass-lift);
+}
+
+.pb-map-folder.is-top.is-open {
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}
+
+.pb-map-folder.is-sub {
+  background: var(--color-whisper);
+  color: var(--color-ink-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.pb-map-folder.is-sub:hover,
+.pb-map-folder.is-sub.is-open {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+
+.pb-map-paper {
+  gap: 8px;
+  padding: 0 2px;
+  font-size: 13px;
+  color: var(--color-ink-muted);
+}
+
+.pb-map-paper.is-left {
+  flex-direction: row-reverse;
+}
+
+.pb-map-paper:hover {
+  color: var(--color-ink);
+}
+
+.pb-map-dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-ink) 35%, transparent);
+  transition: background-color var(--state) var(--ease), scale var(--state) var(--ease);
+}
+
+.pb-map-paper:hover .pb-map-dot {
+  background: var(--color-ink);
+  scale: 1.3;
+}
+
+.pb-map-node:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+@keyframes pb-grow {
+  from {
+    opacity: 0;
+    translate: calc(var(--side, 1) * -14px) 0;
+  }
+}
+
+@keyframes pb-fold {
+  to {
+    opacity: 0;
+    translate: calc(var(--side, 1) * -10px) 0;
+  }
+}
+
+@keyframes pb-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes pb-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+::view-transition-group(*) {
+  animation-duration: var(--move);
+  animation-timing-function: var(--ease);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--state);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     transition-duration: 0ms !important;
     animation-duration: 0ms !important;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }
 

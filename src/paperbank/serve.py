@@ -8,7 +8,7 @@ the PDFs. The library folders are only read; the reader writes nothing but <root
   GET /api/show/<id>                  record + analysis
   GET /pdf/<id>                       the PDF
   GET /pages/<id>/<n>.jpg             a picture of page n, drawn once and kept (pagepics.py)
-  GET /, /read/<id>, /notes          the reader (notes/routes.py lists its endpoints)
+  GET /, /read/<id>, /notes, /topics the reader (notes/routes.py lists its endpoints)
   POST /api/open-port                 {"port", "loads"}: a new loopback port no VS Code forward has seen, same app
   POST /api/open-port/wait            {"port", "after", "ms"} -> {"loaded"}: a browser page load beyond `after`
   GET /go?to=<https page>             sends the browser on to the page (a publisher's, for `request open` through an ssh session)

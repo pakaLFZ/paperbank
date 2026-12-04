@@ -14,7 +14,7 @@ import sys
 
 from .. import citestyles
 from ..refusal import Refusal
-from . import connect, curate, find, ideas, library, literature, notes, requests, terminal
+from . import connect, curate, find, ideas, library, literature, notes, requests, terminal, topics
 from .envelope import emit, refuse
 
 EPILOG = """examples:
@@ -22,6 +22,8 @@ EPILOG = """examples:
   paperbank connect me@cluster.example.org  # on your laptop: the reader on that ssh host, in this browser
   paperbank notes search 'breathing' --commented
   paperbank notes watch
+  paperbank topics
+  paperbank pin 3fa9c1
   paperbank init --root /data/papers --mailto me@example.org
   paperbank ingest --analyse
   paperbank filter --query '{"author": "Kitagawa", "year": {"gte": 2015}}' --json id,title,year
@@ -208,6 +210,7 @@ def parser() -> argparse.ArgumentParser:
     s.set_defaults(run=connect.cmd_connect)
 
     notes.add_parser(sub)
+    topics.add_parser(sub)
 
     s = sub.add_parser("schema", help="print a JSON Schema: analysis | record | envelope | query | policy | idea | gap | relation")
     s.add_argument("name")

@@ -7,6 +7,7 @@ kept with `deleted` set and can be restored; nothing is removed.
   messages   replies under a note, from the reader or an agent
   reading    the last page read and when, per paper
   titles     the title the reader gave a paper (rename); the paper's record.json keeps the registry's
+  pins       the papers the reader pinned, and when
   settings   the reader's choices on the Settings page, one value per key (cite_style)
   events     every write, in order, so `paperbank notes watch` can follow them
   notes_fts  the note's quote, comment, replies, tags and its paper's reference, for search
@@ -37,6 +38,7 @@ CREATE INDEX IF NOT EXISTS messages_note ON messages(note, at);
 CREATE TABLE IF NOT EXISTS reading (paper TEXT PRIMARY KEY, page INTEGER NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS titles (paper TEXT PRIMARY KEY, title TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS pins (paper TEXT PRIMARY KEY, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, kind TEXT NOT NULL, note TEXT NOT NULL,
   message TEXT, author TEXT NOT NULL);
@@ -242,6 +244,19 @@ class Notes:
         out = {}
         for row in self.conn.execute("SELECT paper, title FROM titles"):
             out[row["paper"]] = row["title"]
+        return out
+
+    def pin(self, paper: str, pinned: bool) -> None:
+        with self.conn:
+            if pinned:
+                self.conn.execute("INSERT INTO pins(paper, at) VALUES (?, ?) ON CONFLICT(paper) DO NOTHING", (paper, now()))
+            else:
+                self.conn.execute("DELETE FROM pins WHERE paper = ?", (paper,))
+
+    def pins(self) -> dict[str, str]:
+        out = {}
+        for row in self.conn.execute("SELECT paper, at FROM pins"):
+            out[row["paper"]] = row["at"]
         return out
 
     def setting(self, key: str, default: str) -> str:

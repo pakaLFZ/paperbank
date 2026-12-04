@@ -1,0 +1,45 @@
+# Topics and pins
+
+## Demand
+
+- "add feature of pin, and folder option, where the folder is we can auto classify papers based on topic, and we spread them like bulletpoints, thus we can have a mindmap like distribution of papers, or show it as expandable bulletpoints, or like folders. add such new panel among libary and notes. follow existing design logic. use impeccable and ui sdk. plan first, then implement. again, minimalistic industrial design with amazing animation that is smooth and quiet. do not have subtitle or numbers representing number of items in a set which I dont care" *(user, 2026-12-04)*
+
+## Behaviour
+
+- The top bar reads Library, Topics, Notes. Topics (`/topics`) shows the whole library sorted into folders by topic, two levels deep, with no counts and no subtitles anywhere.
+- The folders are made by paperbank, not by a person: each paper is described by its title, abstract, analysed claims and tags; papers that share them are grouped (spherical k-means, about the square root of a third of the library as top folders, at most 12; a folder of 14 papers or more is split again, into the square root of half its papers, at most 5); each folder is named by the tag or title phrase most particular to it, spelled as the papers spell it (MOF, CO2, AiiDA). The same library always gives the same folders. A paper sits in exactly one topic folder.
+- Pinned papers form a Pinned folder ahead of the topics, newest pin first.
+- One control above the page, a segmented control (View: Map, Outline, Folders), switches between three ways of showing the same folders; the choice is in the address (`?view=`). Switching moves each top folder's name from where it stood to where it stands in the new view (a view transition), so the eye follows the folder.
+  - **Map**: a mind map. Library in the middle, the top folders dealt right and left in turn as branches, so opening one never sends another across. Pressing a folder opens or closes its branch: the new branch grows out of its parent while the rest of the map glides to make room; the curves follow. Papers are leaves; pressing one opens it in the reader. Drag pans, the wheel pans, Ctrl or pinch zooms around the pointer; Fit (corner button, or a double-click on the empty map) frames the open map. An opened branch that would fall outside the view is brought into it.
+  - **Outline**: expandable bullet points (UI SDK Tree): folders open and close with their height animating, arrow keys move and open, Enter opens a paper. Map and Outline share which folders are open.
+  - **Folders**: folder tiles; pressing one goes into it, its name moving up into the path above (Topics / In situ XRD / Gate opening); the papers of a folder are library rows with the same row actions as the Library.
+- Pin: a library row pointed at offers Pin (Unpin when pinned) beside delete, rename and cite. Pinned papers lead the Library under the heading Pinned. The pin is kept in `notes.db` (`pins`), so every browser and port sees it; `PATCH /api/paper/<id>` with `{pinned}`.
+- Agents: `paperbank topics` prints the same folders with paper ids and titles; `paperbank pin <id> [--off]`.
+- Motion is quiet: 200 to 400 ms, the app's ease (cubic-bezier(0.16, 1, 0.3, 1)), nothing bounces; with reduced motion nothing moves, states still change.
+
+## Never
+
+- Counts beside folders, subtitles under titles.
+- A paper filed by a person into a folder (the folders are computed; only pins are personal).
+- Folder names from body text alone (words like "lowering" or "accessible" named folders in the first try): names come from tags and title phrases.
+
+## Status
+
+- Met in the code. Folder names are as good as the tags and titles allow; unanalysed papers are grouped by title and abstract only.
+
+## Where it lives
+
+- `src/paperbank/topics.py` (core: grouping and naming), `src/paperbank/notes/folders.py` (index.db to documents, kept until they change), `src/paperbank/notes/routes.py` (`GET /api/topics`, `PATCH /api/paper/<id>` pinned, pinned first in `/api/library`), `src/paperbank/notes/db.py` (`pins`), `src/paperbank/cli/topics.py`.
+- `web/src/topics/` (`TopicsPage.tsx`, `MapView.tsx`, `mapLayout.ts`, `OutlineView.tsx`, `FolderView.tsx`, `model.ts`), `web/src/library/PaperRow.tsx` (Pin), `web/src/library/LibraryPage.tsx` (Pinned), `web/src/ui/TopBar.tsx`, `web/src/styles.css` (tree, segmented control, map, view transitions).
+
+## References
+
+- Vercel Labs, UI SDK (Tree, SegmentedControl, Button; "Make it agent-ready": every control named): https://github.com/vercel-labs/ui, https://ui-sdk.dev/docs
+- Spherical k-means for text: Dhillon and Modha, "Concept decompositions for large sparse text data using clustering", Machine Learning 42, 143-175 (2001), https://doi.org/10.1023/A:1007612920971
+- k-means++ seeding: Arthur and Vassilvitskii, SODA 2007, https://dl.acm.org/doi/10.5555/1283383.1283494
+- View Transitions: https://www.w3.org/TR/css-view-transitions-1/
+
+## Checks
+
+- `pytest -q tests/test_topics.py` (same papers give the same folders; every paper in one folder; names from tags; pins kept, listed first and taken off; `/api/topics`).
+- `cd web && pnpm build`.

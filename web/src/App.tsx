@@ -3,6 +3,7 @@ import { NotesPage } from "./notes/NotesPage";
 import { useRoute } from "./nav";
 import { ReaderPage } from "./reader/ReaderPage";
 import { SettingsPage } from "./settings/SettingsPage";
+import { TopicsPage } from "./topics/TopicsPage";
 import { Toaster } from "./ui/toast";
 import { Tips } from "./ui/Tip";
 
@@ -14,6 +15,8 @@ export function App() {
         <ReaderPage key={route.paper} route={route} />
       ) : route.page === "settings" ? (
         <SettingsPage />
+      ) : route.page === "topics" ? (
+        <TopicsPage route={route} />
       ) : route.page === "notes" ? (
         <NotesPage initial={route.q} />
       ) : (

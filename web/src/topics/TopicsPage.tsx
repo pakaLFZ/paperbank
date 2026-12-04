@@ -1,0 +1,119 @@
+import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api, type Folder, type Paper } from "../api";
+import { onFiled } from "../library/inbox";
+import { go, topicsHref, type Route, type TopicView } from "../nav";
+import { TopBar } from "../ui/TopBar";
+import { FolderView } from "./FolderView";
+import { MapView } from "./MapView";
+import { withPinned, travel } from "./model";
+import { OutlineView } from "./OutlineView";
+
+const OPEN_KEY = "paperbank.topics.open";
+const VIEWS: { value: TopicView; label: string }[] = [
+  { value: "map", label: "Map" },
+  { value: "outline", label: "Outline" },
+  { value: "folders", label: "Folders" },
+];
+
+function remembered(): string[] {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(OPEN_KEY) ?? "[]");
+    return Array.isArray(kept) ? kept : [];
+  } catch {
+    return [];
+  }
+}
+
+export function TopicsPage({ route }: { route: Extract<Route, { page: "topics" }> }) {
+  const [shelf, setShelf] = useState<{ folders: Folder[]; papers: Map<string, Paper> } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<string[]>(remembered);
+
+  const load = useCallback(() => {
+    api.topics().then(
+      (found) => setShelf({ folders: found.folders, papers: new Map(found.papers.map((paper) => [paper.id, paper])) }),
+      (reason: Error) => setError(reason.message),
+    );
+  }, []);
+
+  useEffect(() => {
+    document.title = "Topics";
+    load();
+  }, [load]);
+  useEffect(() => onFiled(load), [load]);
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(OPEN_KEY, JSON.stringify(open));
+    } catch {
+      /* a private window keeps nothing */
+    }
+  }, [open]);
+
+  const folders = useMemo(() => (shelf ? withPinned(shelf.folders, shelf.papers) : []), [shelf]);
+
+  const changed = (paper: Paper) =>
+    setShelf((was) => was && { ...was, papers: new Map(was.papers).set(paper.id, { ...was.papers.get(paper.id), ...paper }) });
+  const removed = (id: string) => {
+    setShelf((was) => {
+      if (!was) return was;
+      const papers = new Map(was.papers);
+      papers.delete(id);
+      const prune = (list: Folder[]): Folder[] =>
+        list.map((folder) => ({ ...folder, papers: folder.papers.filter((each) => each !== id), folders: prune(folder.folders) }));
+      return { folders: prune(was.folders), papers };
+    });
+  };
+
+  const show = (view: TopicView | null) => {
+    if (!view || view === route.view) return;
+    travel(() => go(topicsHref(view, route.at), true));
+  };
+
+  const empty = shelf && folders.length === 0;
+  return (
+    <div className="flex h-full flex-col">
+      <TopBar place="topics">
+        <SegmentedControl aria-label="View" value={route.view} onValueChange={(value) => show(value as TopicView | null)} className="pb-segmented">
+          <SegmentedControlIndicator className="pb-segmented-indicator" />
+          {VIEWS.map((view) => (
+            <SegmentedControlItem key={view.value} value={view.value} className="pb-segmented-item">
+              {view.label}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+      </TopBar>
+      {error ? <p className="mt-8 text-center text-[var(--color-danger)]">{error}</p> : null}
+      {empty ? <p className="mt-16 text-center text-[var(--color-ink-faint)]">Papers you add are sorted here by topic.</p> : null}
+      {shelf && !empty ? (
+        route.view === "map" ? (
+          <div className="min-h-0 flex-1">
+            <MapView
+              folders={folders}
+              papers={shelf.papers}
+              open={open}
+              onToggle={(key, opened) => setOpen((was) => (opened ? [...was.filter((each) => each !== key), key] : was.filter((each) => each !== key)))}
+            />
+          </div>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <main className="mx-auto box-content max-w-[860px] px-4 pb-24 pt-6 sm:px-6">
+              {route.view === "outline" ? (
+                <OutlineView folders={folders} papers={shelf.papers} open={open} onOpenChange={setOpen} />
+              ) : (
+                <FolderView
+                  folders={folders}
+                  papers={shelf.papers}
+                  at={route.at}
+                  onOpen={(key) => travel(() => go(topicsHref("folders", key)))}
+                  onChanged={changed}
+                  onRemoved={removed}
+                />
+              )}
+            </main>
+          </div>
+        )
+      ) : null}
+    </div>
+  );
+}

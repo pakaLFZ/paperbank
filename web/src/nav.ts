@@ -3,8 +3,19 @@ import { useEffect, useState, type MouseEvent } from "react";
 export type Route =
   | { page: "library"; q: string }
   | { page: "notes"; q: string }
+  | { page: "topics"; view: TopicView; at: string | null }
   | { page: "settings" }
   | { page: "read"; paper: string; pageNumber: number | null; note: string | null; find: string | null };
+
+export type TopicView = "map" | "outline" | "folders";
+
+export function topicsHref(view: TopicView, at: string | null = null): string {
+  const params = new URLSearchParams();
+  if (view !== "map") params.set("view", view);
+  if (view === "folders" && at) params.set("at", at);
+  const text = params.toString();
+  return `/topics${text ? `?${text}` : ""}`;
+}
 
 export function parse(location: Location): Route {
   const params = new URLSearchParams(location.search);
@@ -19,6 +30,10 @@ export function parse(location: Location): Route {
     };
   }
   if (location.pathname === "/settings") return { page: "settings" };
+  if (location.pathname === "/topics") {
+    const view = params.get("view");
+    return { page: "topics", view: view === "outline" || view === "folders" ? view : "map", at: params.get("at") };
+  }
   if (location.pathname === "/notes") return { page: "notes", q: params.get("q") ?? "" };
   return { page: "library", q: params.get("q") ?? "" };
 }

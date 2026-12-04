@@ -3,8 +3,10 @@
   GET    /api/library?q=<words>          papers (all, last read first; or matching title, authors, abstract) and
                                          page hits from the full text
   GET    /api/paper/<id>                 one paper's summary, CSL record and reading position
-  PATCH  /api/paper/<id>                 {title}: show the paper under this title (notes.db; "" brings back the
-                                         registry's); record.json is never touched
+  PATCH  /api/paper/<id>                 {title?, pinned?}: show the paper under this title (notes.db; "" brings back
+                                         the registry's; record.json is never touched); pin it or take the pin off
+  GET    /api/topics                     {folders, papers}: the library grouped by topic, two levels (topics.py),
+                                         and every paper's summary as in /api/library
   DELETE /api/paper/<id>?notes=1         take the paper out of the library: its folder moves to <root>/trash/<id>/
                                          (nothing is erased), its by-name link and index rows go; notes=1 also marks
                                          its notes deleted
@@ -53,9 +55,10 @@ from ..refusal import Refusal
 from . import shape
 from .db import READER, Notes
 from .dropin import dropin_for
+from .folders import folders
 
 WEB = Path(__file__).resolve().parent.parent / "web"
-APP_PAGES = ("/", "/read/", "/notes", "/settings")
+APP_PAGES = ("/", "/notes", "/topics", "/settings")
 PAPER_FIELDS = "id, title, authors, year, container, container_short, doi, kind, total_pages, parent"
 MAX_FILE_BYTES = 64 * 1024 * 1024
 
@@ -114,9 +117,13 @@ def library(conn, notes: Notes, q: str) -> dict:
                                    p["year"] or 0), reverse=True)
         pages = []
     retitle(papers, titles)
+    pins = notes.pins()
     for paper in papers:
         paper["read"] = reading.get(paper["id"])
         paper["noted"] = noted.get(paper["id"])
+        paper["pinned"] = pins.get(paper["id"])
+    if not q.strip():
+        papers.sort(key=lambda p: p["pinned"] or "", reverse=True)
     return {"papers": papers, "pages": pages}
 
 
@@ -131,7 +138,7 @@ def static(handler, path: str) -> bool:
             kind = "text/javascript"
         handler.send(200, target.read_bytes(), kind, cache="public, max-age=31536000, immutable")
         return True
-    if path in ("/", "/notes", "/settings") or path.startswith("/read/"):
+    if path in APP_PAGES or path.startswith("/read/"):
         handler.send(200, (WEB / "index.html").read_bytes(), "text/html; charset=utf-8", cache="no-cache")
         return True
     return False
@@ -211,7 +218,7 @@ def events(handler, store, after: int | None) -> None:
 
 def handle(handler, method: str, path: str, args: dict, body: dict, store, conn) -> bool:
     """Answer one request if it belongs to the reader; False leaves it to serve's own routes."""
-    if method == "GET" and (path.startswith("/assets/") or path in ("/", "/notes", "/settings") or path.startswith("/read/")):
+    if method == "GET" and (path.startswith("/assets/") or path in APP_PAGES or path.startswith("/read/")):
         return static(handler, path)
     if method == "GET" and path.startswith("/files/"):
         return attached(handler, store, path)
@@ -293,12 +300,18 @@ def route(handler, method: str, path: str, args: dict, body: dict, conn, notes: 
         if method == "DELETE":
             handler.json(remove_paper(store, notes, paper, bool(args.get("notes"))))
             return True
-        if method == "PATCH":
+        if method == "PATCH" and "title" in body:
             notes.rename(paper, str(body.get("title") or ""))
+        if method == "PATCH" and "pinned" in body:
+            notes.pin(paper, bool(body["pinned"]))
         summary = retitle(paper_rows(conn, "id = ?", (paper,)), notes.titles())[0]
         summary["read"] = notes.reading().get(paper)
+        summary["pinned"] = notes.pins().get(paper)
         summary["record"] = search_mod.record(conn, paper)
         handler.json(summary)
+        return True
+    if method == "GET" and path == "/api/topics":
+        handler.json({"folders": folders(conn, notes.titles()), "papers": library(conn, notes, "")["papers"]})
         return True
     if method == "GET" and path.startswith("/api/cite/"):
         style = args.get("style") or notes.setting("cite_style", citestyles.DEFAULT)

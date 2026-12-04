@@ -4,10 +4,11 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { linkClick } from "../nav";
 import { Kbd, SettingsButton, ThemeButton } from "./controls";
 
-/** Library and Notes: the two places, one switch; settings and the theme at the right end. */
-export function TopBar({ place, children }: { place: "library" | "notes" | "settings"; children?: ReactNode }) {
+/** Library, Topics and Notes: the three places, one switch; settings and the theme at the right end. */
+export function TopBar({ place, children }: { place: "library" | "topics" | "notes" | "settings"; children?: ReactNode }) {
   const tabs = [
     { key: "library", label: "Library", href: "/" },
+    { key: "topics", label: "Topics", href: "/topics" },
     { key: "notes", label: "Notes", href: "/notes" },
   ] as const;
   return (

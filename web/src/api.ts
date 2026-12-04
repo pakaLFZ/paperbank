@@ -11,7 +11,10 @@ export type Paper = {
   label: string;
   read?: { page: number; at: string } | null;
   noted?: string | null;
+  pinned?: string | null;
 };
+
+export type Folder = { key: string; label: string; papers: string[]; folders: Folder[] };
 
 export type Citation = { bibtex: string; ris: string; text: string | null; style: string };
 
@@ -163,6 +166,8 @@ export const api = {
   saveSettings: (changes: Partial<Pick<Settings, "cite_style">>) => call<Settings>("PATCH", "/api/settings", changes),
   inbox: () => call<{ running: boolean; files: Dropped[] }>("GET", "/api/inbox"),
   rename: (paper: string, title: string) => call<Paper>("PATCH", `/api/paper/${paper}`, { title }),
+  pin: (paper: string, pinned: boolean) => call<Paper>("PATCH", `/api/paper/${paper}`, { pinned }),
+  topics: () => call<{ folders: Folder[]; papers: Paper[] }>("GET", "/api/topics"),
   removePaper: (paper: string, notes: boolean) =>
     call<{ removed: boolean; notes_deleted: number }>("DELETE", `/api/paper/${paper}${query({ notes })}`),
 };

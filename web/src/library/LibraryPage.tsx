@@ -36,6 +36,20 @@ export function LibraryPage({ initial }: { initial: string }) {
     return kept;
   }, [found]);
 
+  const update = (changed: Paper) =>
+    setFound((was) => was && { ...was, papers: was.papers.map((each) => (each.id === changed.id ? { ...each, ...changed } : each)) });
+  const pinned = q ? [] : (found?.papers ?? []).filter((paper) => paper.pinned).sort((a, b) => (b.pinned ?? "").localeCompare(a.pinned ?? ""));
+  const rest = (found?.papers ?? []).filter((paper) => q || !paper.pinned);
+  const row = (paper: Paper) => (
+    <PaperRow
+      key={paper.id}
+      paper={paper}
+      onRenamed={(renamed) => update({ ...paper, title: renamed.title })}
+      onPinned={update}
+      onRemoved={() => setFound((was) => was && { papers: was.papers.filter((each) => each.id !== paper.id), pages: was.pages.filter((hit) => hit.id !== paper.id) })}
+    />
+  );
+
   return (
     <div className="h-full overflow-y-auto">
       <TopBar place="library" />
@@ -47,19 +61,16 @@ export function LibraryPage({ initial }: { initial: string }) {
         {found && found.papers.length === 0 && pages.length === 0 ? (
           <p className="mt-10 text-center text-[var(--color-ink-faint)]">Nothing matches.</p>
         ) : null}
-        {found && found.papers.length > 0 ? (
+        {pinned.length > 0 ? (
           <section className="mt-6">
-            {q ? <h2 className="mb-1 px-3 text-[12px] font-medium text-[var(--color-ink-faint)]">Papers</h2> : null}
-            <ul>
-              {found.papers.map((paper) => (
-                <PaperRow
-                  key={paper.id}
-                  paper={paper}
-                  onRenamed={(renamed) => setFound((was) => was && { ...was, papers: was.papers.map((each) => (each.id === renamed.id ? { ...each, title: renamed.title } : each)) })}
-                  onRemoved={() => setFound((was) => was && { papers: was.papers.filter((each) => each.id !== paper.id), pages: was.pages.filter((hit) => hit.id !== paper.id) })}
-                />
-              ))}
-            </ul>
+            <h2 className="mb-1 px-3 text-[12px] font-medium text-[var(--color-ink-faint)]">Pinned</h2>
+            <ul>{pinned.map(row)}</ul>
+          </section>
+        ) : null}
+        {rest.length > 0 ? (
+          <section className={pinned.length > 0 ? "mt-8" : "mt-6"}>
+            {q || pinned.length > 0 ? <h2 className="mb-1 px-3 text-[12px] font-medium text-[var(--color-ink-faint)]">Papers</h2> : null}
+            <ul>{rest.map(row)}</ul>
           </section>
         ) : null}
         {pages.length > 0 ? (

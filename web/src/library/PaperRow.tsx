@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useLayoutEffect, useRef, useState } from "react";
 import { api, type Paper } from "../api";
@@ -24,10 +24,11 @@ export function readSoon(paper: string, page: number | null) {
 }
 
 /** A paper in the library; pointed at, it offers delete, rename and cite at its right end. */
-export function PaperRow({ paper, onRenamed, onRemoved }: {
+export function PaperRow({ paper, onRenamed, onRemoved, onPinned }: {
   paper: Paper;
   onRenamed: (paper: Paper) => void;
   onRemoved: () => void;
+  onPinned: (paper: Paper) => void;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [held, setHeld] = useState(false);
@@ -63,8 +64,8 @@ export function PaperRow({ paper, onRenamed, onRemoved }: {
           className={clsx(
             "shrink-0 text-[13px] text-[var(--color-ink-faint)]",
             held
-              ? "invisible min-w-[108px]"
-              : "group-focus-within:invisible group-focus-within:min-w-[108px] group-hover:invisible group-hover:min-w-[108px]",
+              ? "invisible min-w-[140px]"
+              : "group-focus-within:invisible group-focus-within:min-w-[140px] group-hover:invisible group-hover:min-w-[140px]",
           )}
         >
           {paper.label}
@@ -77,12 +78,30 @@ export function PaperRow({ paper, onRenamed, onRemoved }: {
         )}
       >
         <DeleteButton paper={paper} onOpenChange={setHeld} onRemoved={onRemoved} />
+        <PinButton paper={paper} onPinned={onPinned} />
         <IconButton label="Rename" onClick={() => setRenaming(true)}>
           <Pencil size={15} strokeWidth={1.6} />
         </IconButton>
         <CiteButton paper={paper.id} onOpenChange={setHeld} />
       </div>
     </li>
+  );
+}
+
+/** Pins at once and takes the pin back if the server refuses. */
+function PinButton({ paper, onPinned }: { paper: Paper; onPinned: (paper: Paper) => void }) {
+  const pinned = Boolean(paper.pinned);
+  const toggle = () => {
+    onPinned({ ...paper, pinned: pinned ? null : new Date().toISOString() });
+    api.pin(paper.id, !pinned).then(
+      (saved) => onPinned({ ...paper, pinned: saved.pinned ?? null }),
+      () => onPinned(paper),
+    );
+  };
+  return (
+    <IconButton label={pinned ? "Unpin" : "Pin"} onClick={toggle}>
+      {pinned ? <PinOff size={15} strokeWidth={1.6} /> : <Pin size={15} strokeWidth={1.6} />}
+    </IconButton>
   );
 }
 
