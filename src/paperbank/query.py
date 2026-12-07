@@ -97,12 +97,15 @@ def compile_filter(query: dict) -> tuple[str, list]:
     return (" AND ".join(clauses) or "1"), params
 
 
-def fts_terms(text: str) -> str:
-    """Free text to an FTS5 query where every word must appear, with no operator syntax leaking."""
+def fts_terms(text: str, typing: bool = False) -> str:
+    """Free text to an FTS5 query where every word must appear, with no operator syntax leaking; typing makes the last word a prefix, so a search field narrows as each letter arrives."""
     words = [w.replace('"', '""') for w in text.split() if w.strip()]
     if not words:
         raise Refusal("bad_search", "at least one search word", "paperbank search 'linker rotation'")
-    return " ".join(f'"{w}"' for w in words)
+    terms = [f'"{w}"' for w in words]
+    if typing:
+        terms[-1] += "*"
+    return " ".join(terms)
 
 
 def rrf(rankings: list[list[str]], k: int = 60) -> list[tuple[str, float]]:

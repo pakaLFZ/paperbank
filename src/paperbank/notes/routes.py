@@ -104,11 +104,11 @@ def library(conn, notes: Notes, q: str) -> dict:
         found = set()
         for paper in papers:
             found.add(paper["id"])
-        for hit in search_mod.search_meta(conn, q, {}, 60):
+        for hit in search_mod.search_meta(conn, q, {}, 60, typing=True):
             if hit["id"] not in found:
                 papers.extend(paper_rows(conn, "id = ?", (hit["id"],)))
         try:
-            pages = search_mod.search_pages(conn, q, {}, 60, False)
+            pages = search_mod.search_pages(conn, q, {}, 60, False, typing=True)
         except Refusal:
             pages = []
     else:

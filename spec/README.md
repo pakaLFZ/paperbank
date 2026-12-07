@@ -23,6 +23,7 @@ The standing rules of the repository (identity is the PDF's sha256, the PDF is n
 | `library/` | `layout.md` | The Library and Notes pages share one column and one search-field width |
 | | `paper-actions.md` | Cite in the reader's top row; delete, rename and cite on a library row, shown when it is pointed at |
 | | `topics-and-pins.md` | The Topics page: the library sorted into folders by topic, shown as a map, an outline or folders; pinned papers lead the Library |
+| | `search.md` | The Library search field matches the last word typed as a word's start, so "Bench" finds "Benchmarks" |
 | | `drop-to-add.md` | PDFs and folders dropped on the Library are uploaded as rows with a grey progress fill, ingested, filed without a DOI when none is found, and analysed |
 | `app/` | `browser-open.md` | `paperbank`, `paperbank open` and `request open` open pages in the user's browser: through `folio opener` at once in a plain ssh terminal, through VS Code in a VS Code terminal |
 | | `desktop.md` | The Tauri v2 desktop app: local, fully agentic; the seams in place, the shell, the agent's routes and verbs; the publishable wheel it starts |

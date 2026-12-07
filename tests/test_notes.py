@@ -252,3 +252,10 @@ def test_agent_highlights_a_sentence(http):
     assert body["data"]["count"] == 1
     code, body = run("notes", "highlight", paper[:8], "x", "--as", "user")
     assert body["error"]["code"] == "reader_name"
+
+
+def test_library_search_matches_the_word_being_typed(http):
+    code, lib = http("GET", "/api/library?q=Breat")
+    assert code == 200 and [p["title"] for p in lib["papers"]] == ["Alpha Framework Breathing Under Pressure"]
+    code, lib = http("GET", "/api/library?q=CO2%20upt")
+    assert [hit["page"] for hit in lib["pages"]] == [2]

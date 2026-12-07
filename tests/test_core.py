@@ -112,6 +112,7 @@ def test_query_compiles_and_refuses_unknown_keys():
 
 def test_fts_terms_quote_every_word():
     assert query.fts_terms('linker "rotation" OR') == '"linker" """rotation""" "OR"'
+    assert query.fts_terms("linker rot", typing=True) == '"linker" "rot"*'
 
 
 def test_rrf_orders_by_fused_rank():

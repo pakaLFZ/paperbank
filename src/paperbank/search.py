@@ -23,7 +23,7 @@ def filter_papers(conn: sqlite3.Connection, query: dict, limit: int) -> list[dic
     return [_row(r) for r in rows]
 
 
-def search_pages(conn: sqlite3.Connection, text: str, where: dict, limit: int, exact: bool) -> list[dict]:
+def search_pages(conn: sqlite3.Connection, text: str, where: dict, limit: int, exact: bool, typing: bool = False) -> list[dict]:
     clause, params = compile_filter(where)
     if exact:
         if len(text.strip()) < 3:
@@ -31,7 +31,7 @@ def search_pages(conn: sqlite3.Connection, text: str, where: dict, limit: int, e
                           "paperbank search 'Al(HCOO)3' --exact")
         table, match = "pages_tri", '"' + text.replace('"', '""') + '"'
     else:
-        table, match = "pages_fts", fts_terms(text)
+        table, match = "pages_fts", fts_terms(text, typing)
     sql = (f"SELECT s.id, s.page, bm25({table}) AS score, "
            f"snippet({table}, 2, '[', ']', ' … ', 16) AS snippet, p.title, p.year, p.doi "
            f"FROM {table} s JOIN papers p ON p.id = s.id WHERE {table} MATCH ? AND {clause} "
@@ -41,11 +41,11 @@ def search_pages(conn: sqlite3.Connection, text: str, where: dict, limit: int, e
              "title": r["title"], "year": r["year"], "doi": r["doi"]} for r in rows]
 
 
-def search_meta(conn: sqlite3.Connection, text: str, where: dict, limit: int) -> list[dict]:
+def search_meta(conn: sqlite3.Connection, text: str, where: dict, limit: int, typing: bool = False) -> list[dict]:
     clause, params = compile_filter(where)
     sql = ("SELECT p.*, bm25(papers_fts) AS score FROM papers_fts f JOIN papers p ON p.id = f.id "
            f"WHERE papers_fts MATCH ? AND {clause} ORDER BY score LIMIT ?")
-    rows = conn.execute(sql, (fts_terms(text), *params, limit)).fetchall()
+    rows = conn.execute(sql, (fts_terms(text, typing), *params, limit)).fetchall()
     return [{**_row(r), "score": round(r["score"], 3)} for r in rows]
 
 
