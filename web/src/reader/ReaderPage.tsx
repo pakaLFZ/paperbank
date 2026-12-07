@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Download, Eye, EyeOff, PanelLeft, PanelRight, Search } from "lucide-react";
+import { ArrowLeft, BookOpen, Download, Eye, EyeOff, PanelLeft, PanelRight, Printer, Search } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, onNoteEvent, server, type NewNote, type Note, type Paper } from "../api";
@@ -10,6 +10,7 @@ import { CiteButton } from "../ui/CiteButton";
 import { prefetchCitation } from "../ui/citations";
 import { IconButton, SettingsButton, ThemeButton } from "../ui/controls";
 import { download, exportWithMarks } from "./exportPdf";
+import { printPdf } from "./printPdf";
 import { hitNote, hitPath, noteBounds, readSelection, shotOf, toPage, type Box, type Point } from "./geometry";
 import { PageLayer, type TextDraft } from "./PageLayer";
 import { FindBar, Outline, Pane, PaperNotes } from "./Panels";
@@ -550,6 +551,9 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
             </Popover.Content>
           </Popover.Portal>
         </Popover.Root>
+        <IconButton label="Print" onClick={() => void printPdf(route.paper)}>
+          <Printer size={16} strokeWidth={1.6} />
+        </IconButton>
         <SettingsButton />
         <ThemeButton />
         <IconButton label={right ? "Hide notes" : "Notes"} onClick={() => setRight(!right)}>
