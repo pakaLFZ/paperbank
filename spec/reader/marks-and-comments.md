@@ -7,7 +7,13 @@
 - "comment delete should be real time as well" *(user, 2026-11-28)*
 - "line and highlight they dont go to note part. only dash line square select and line select, and automatically at instant speed show input bar, which, ennter send (shift enter is next line), and send should be instant (optimisitic)" *(user, 2026-11-28)*. Reading: a plain underline or highlight is a mark on the page only; an area framed with the dashed-square tool, and selected words commented on, are notes and appear in the notes lists. For both, the comment box opens the instant the area or comment is chosen.
 
+- "the highlight is overlapping with the word causing the word looks less dark. ideally the highlight color sits underneath the words" *(user, 2026-12-09)*
+- "when I draw, there is a lag maybe due to internet, consequently the drawing is like flashing. make it optimisitc" *(user, 2026-12-09)*
+
 ## Behaviour
+
+- **Marks sit under the words.** The layer of highlights, underlines and areas blends with the page as a whole (multiply on a light page, screen on a dark one), so a highlighted word stays as dark as it is unmarked.
+- **Pen strokes never blink.** Strokes collect into one drawing until the pen rests 1.4 s, then become a local note in the same frame; the server's copy replaces it when it answers. A stroke on another page closes the current drawing and starts a new one. A notes list fetched before a local change (a new note, an erased stroke, a deletion) does not undo it on the page.
 
 - **Marks and notes.** The notes panel and the Notes page list a note when it is an area, a pinned comment, or a highlight/underline that carries a comment or replies. A plain highlight, underline, pen stroke or word written on the page is drawn on the page and listed nowhere. Clicking such a mark selects it (Delete removes it) but does not open the notes panel.
 - **Show or hide marks.** An eye button in the reader's top-right row hides every mark on every page and shows them again. While hidden, clicking the page selects nothing. The choice is remembered in this browser.

@@ -83,17 +83,28 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   const { color } = useColors();
   const dark = useDark();
   const inkTimer = useRef<number | undefined>(undefined);
+  const inkDraft = useRef<{ page: number; paths: number[][][] } | null>(null);
+  const touched = useRef(new Map<string, number>());
   const peek = usePeek(container, view?.pdf ?? null);
 
+  /* A list fetched before a local change is older than the page: for a note changed since the list was asked for, what is on the page wins. */
   const loadNotes = useCallback(() => {
+    const asked = performance.now();
     api.notes({ paper: route.paper, limit: 1000 }).then((found) =>
       setNotes((list) => {
-        const kept = [...found.notes];
-        for (const note of list) if (unsettled.current.has(note.id)) kept.push(note);
+        const changedSinceAsked = (id: string) => (touched.current.get(id) ?? -Infinity) > asked;
+        const kept: Note[] = [];
+        for (const note of found.notes) if (!changedSinceAsked(note.id)) kept.push(note);
+        for (const note of list) if (unsettled.current.has(note.id) || changedSinceAsked(note.id)) kept.push(note);
         return kept;
       }),
     );
   }, [route.paper]);
+
+  const touch = (...ids: string[]) => {
+    const now = performance.now();
+    for (const id of ids) touched.current.set(id, now);
+  };
 
   useEffect(() => {
     api.paper(route.paper).then((found) => {
@@ -161,7 +172,10 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     return () => view.bus.off("scalechanging", onScale);
   }, [view, showScale]);
 
-  const upsert = (note: Note) => setNotes((list) => (list.some((n) => n.id === note.id) ? list.map((n) => (n.id === note.id ? { ...n, ...note } : n)) : [...list, note]).filter((n) => !n.deleted));
+  const upsert = (note: Note) => {
+    touch(note.id);
+    setNotes((list) => (list.some((n) => n.id === note.id) ? list.map((n) => (n.id === note.id ? { ...n, ...note } : n)) : [...list, note]).filter((n) => !n.deleted));
+  };
 
   useEffect(() => store(MARKS_SHOWN, marksShown), [marksShown]);
   useEffect(() => store(TWO_PAGES, two), [two]);
@@ -193,6 +207,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     created.current.set(local.id, saving);
     saving.then(
       (real) => {
+        touch(real.id);
         unsettled.current.delete(local.id);
         setNotes((list) => {
           const mine = list.find((n) => n.id === local.id);
@@ -219,25 +234,28 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   };
 
   const removeNote = (id: string) => {
+    touch(id);
     setNotes((list) => list.filter((n) => n.id !== id));
     void serverId(id).then((real) => {
+      touch(real);
       setNotes((list) => list.filter((n) => n.id !== real));
       return api.remove(real);
     });
   };
 
-  const flushInk = useCallback(() => {
+  /* The pen's strokes become a local note in the same frame they leave the draft, so nothing blinks while the server saves them. */
+  const flushNow = useRef(() => {});
+  flushNow.current = () => {
     window.clearTimeout(inkTimer.current);
-    setInk((draft) => {
-      if (draft && draft.paths.length) {
-        const anchor = { paths: draft.paths, width: 0.003 };
-        const div = container.current ? pageDiv(container.current, draft.page) : null;
-        const shot = div ? shotOf(div, noteBounds(anchor) as Box, { paths: draft.paths, width: 0.003, color }) : null;
-        void api.create({ paper: route.paper, page: draft.page, kind: "ink", anchor, color, shot: shot ?? undefined }).then(upsert);
-      }
-      return null;
-    });
-  }, [color, route.paper]);
+    const pending = inkDraft.current;
+    inkDraft.current = null;
+    setInk(null);
+    if (!pending?.paths.length) return;
+    const anchor = { paths: pending.paths, width: 0.003 };
+    const div = container.current ? pageDiv(container.current, pending.page) : null;
+    draft({ paper: route.paper, page: pending.page, kind: "ink", anchor, color }, () => (div ? shotOf(div, noteBounds(anchor) as Box, { ...anchor, color }) : null));
+  };
+  const flushInk = useCallback(() => flushNow.current(), []);
 
   const chooseTool = useCallback(
     (next: Tool) => {
@@ -313,19 +331,19 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       return;
     }
     const anchor = { ...hit.anchor, paths: paths.filter((_, k) => k !== stroke) };
+    touch(hit.id);
     setNotes((list) => list.map((n) => (n.id === hit.id ? { ...n, anchor } : n)));
-    void serverId(hit.id).then((id) => api.update(id, { anchor }));
+    void serverId(hit.id).then((id) => {
+      touch(id);
+      return api.update(id, { anchor });
+    });
   };
 
   const onStroke = (page: number, path: number[][]) => {
+    if (inkDraft.current && inkDraft.current.page !== page) flushInk();
     window.clearTimeout(inkTimer.current);
-    setInk((draft) => {
-      if (draft && draft.page !== page) {
-        window.setTimeout(flushInk, 0);
-        return draft;
-      }
-      return { page, paths: [...(draft?.paths ?? []), path] };
-    });
+    inkDraft.current = { page, paths: [...(inkDraft.current?.paths ?? []), path] };
+    setInk(inkDraft.current);
     inkTimer.current = window.setTimeout(flushInk, 1400);
   };
 

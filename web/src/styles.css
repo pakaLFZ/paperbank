@@ -332,11 +332,17 @@
   background-color: rgb(0 0 0 / 0.28);
 }
 
+/* The layer is its own group (z-index), so it blends with the page as a whole: a marker under the words leaves black glyphs black. */
 .pb-marks {
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 1;
+  mix-blend-mode: multiply;
+}
+
+:root[data-theme="dark"] .pb-marks {
+  mix-blend-mode: screen;
 }
 
 .pb-draw {

@@ -97,7 +97,7 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
           {ink ? (
             <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 1 ${aspect}`} preserveAspectRatio="none">
               {ink.map((path, k) => (
-                <polyline key={k} points={path.map(([x, y]) => `${x},${y * aspect}`).join(" ")} stroke={color} strokeWidth={0.003} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                <polyline key={k} points={path.map(([x, y]) => `${x},${y * aspect}`).join(" ")} stroke={color} strokeWidth={0.003} opacity={0.92} fill="none" strokeLinecap="round" strokeLinejoin="round" />
               ))}
             </svg>
           ) : null}
@@ -112,7 +112,7 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
             >
               {stroke ? (
                 <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 1 ${aspect}`} preserveAspectRatio="none">
-                  <polyline points={stroke.map(([x, y]) => `${x},${y * aspect}`).join(" ")} stroke={color} strokeWidth={0.003} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                  <polyline points={stroke.map(([x, y]) => `${x},${y * aspect}`).join(" ")} stroke={color} strokeWidth={0.003} opacity={0.92} fill="none" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               ) : null}
               {drag ? (
