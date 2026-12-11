@@ -1,19 +1,20 @@
 import { memo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Note } from "../api";
+import type { Anchor, Note } from "../api";
 import { fill } from "../notes/colors";
 import { Composer } from "./Composer";
 import { boxOf, clampPoint, noteBounds, toPage, type Box, type Point } from "./geometry";
 import { OverMarks, UnderMarks } from "./Marks";
+import { TEXT_SIZE, textSizeKey, textSizeStep } from "./TextMark";
 import type { Tool } from "./Toolbar";
 
 export type Host = { under: HTMLElement; over: HTMLElement };
-export type TextDraft = { page: number; point: Point; text: string };
+export type TextDraft = { page: number; point: Point; text: string; size: number };
 
 const pct = (v: number) => `${v * 100}%`;
 
 /** Everything paperbank draws on one page: the marks, the stroke or box being drawn, and any open comment box. */
-export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown, selected, dark, tool, color, aspect, ink, composer, textDraft, onPick, onStroke, onErase, onRegion, onPin, onText, onTextDone, onComposed }: {
+export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown, selected, dark, tool, color, aspect, ink, composer, textDraft, onPick, onStroke, onErase, onRegion, onPin, onText, onTextDone, onComposed, onReshape }: {
   page: number;
   host: Host;
   notes: Note[];
@@ -34,6 +35,7 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
   onText: (draft: TextDraft) => void;
   onTextDone: (draft: TextDraft) => void;
   onComposed: (note: Note, text: string | null) => void;
+  onReshape: (note: Note, anchor: Anchor) => void;
 }) {
   const surface = useRef<HTMLDivElement>(null);
   const [stroke, setStroke] = useState<number[][] | null>(null);
@@ -81,7 +83,7 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
     } else if (tool === "note") {
       onPin(page, point);
     } else if (tool === "text") {
-      onText({ page, point, text: "" });
+      onText({ page, point, text: "", size: TEXT_SIZE });
     }
   };
 
@@ -93,7 +95,7 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
       {marksShown ? createPortal(<UnderMarks notes={notes} selected={selected} dark={dark} />, host.under) : null}
       {createPortal(
         <>
-          {marksShown ? <OverMarks notes={notes} selected={selected} aspect={aspect} onPick={onPick} /> : null}
+          {marksShown ? <OverMarks notes={notes} selected={selected} aspect={aspect} onPick={onPick} onReshape={onReshape} /> : null}
           {ink ? (
             <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 1 ${aspect}`} preserveAspectRatio="none">
               {ink.map((path, k) => (
@@ -137,6 +139,13 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
               onChange={(event) => onText({ ...textDraft, text: event.target.value })}
               onBlur={() => onTextDone(textDraft)}
               onKeyDown={(event) => {
+                const step = textSizeKey(event);
+                if (step) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onText({ ...textDraft, size: textSizeStep(textDraft.size, step) });
+                  return;
+                }
                 if (event.key === "Escape" || (event.key === "Enter" && (event.metaKey || event.ctrlKey))) (event.target as HTMLTextAreaElement).blur();
               }}
               onPointerDown={(event) => event.stopPropagation()}
@@ -150,7 +159,7 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
                 width: pct(Math.min(0.34, 0.98 - textDraft.point[0])),
                 color,
                 outlineColor: color,
-                fontSize: "1.4cqh",
+                fontSize: `${textDraft.size * 100}cqh`,
                 pointerEvents: "auto",
               }}
             />

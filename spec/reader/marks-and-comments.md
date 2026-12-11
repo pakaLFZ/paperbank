@@ -9,6 +9,7 @@
 
 - "the highlight is overlapping with the word causing the word looks less dark. ideally the highlight color sits underneath the words" *(user, 2026-12-09)*
 - "when I draw, there is a lag maybe due to internet, consequently the drawing is like flashing. make it optimisitc" *(user, 2026-12-09)*
+- "text annotation, allow me to change font size via hot key and move their position by dragging the box (also change the size and shape of the text box)" *(user, 2026-12-11)*
 
 ## Behaviour
 
@@ -21,6 +22,7 @@
 - **Sending.** Enter sends; Shift+Enter starts a new line; Esc leaves the mark without a comment; a press elsewhere keeps what was typed. The comment shows at once; the server write follows.
 - If the server refuses the new note, the local one disappears.
 - **Deleting is instant too.** Delete (the key, or the bin in a note) takes the note off the page and out of the lists at once; the server write follows, and a note that is still being created is deleted once it exists. Restore and replies behave the same; a reply box sends on Enter, Shift+Enter starts a new line.
+- **Words on the page: size, place and shape.** Ctrl+] (or Ctrl+Shift+>) makes the words larger and Ctrl+[ (or Ctrl+Shift+<) smaller, by 12 % a step, between 0.6 % and 8 % of the page height; Cmd on a Mac. It acts on the box being written and on a selected box of words. A selected box shows a frame with eight handles: dragging inside the frame moves the box, dragging a handle changes its width and height (the words wrap to the new width; the box never gets shorter than its words). The change shows at once and is saved when the drag ends.
 - **Eraser.** The eraser tool (E, between Draw and Mark an area) removes whatever mark it is pressed or dragged over: a highlight, underline, area, pin or words on the page goes whole; on a pen drawing of several strokes only the stroke under it goes. Erased notes are deleted like any other (restorable from the Notes page's deleted view). With marks hidden it erases nothing.
 
 ## Never
@@ -36,7 +38,7 @@
 
 ## Where it lives
 
-- `web/src/reader/ReaderPage.tsx` (`draft`, `serverId`, `removeNote`, `onErase`, `onComposed`, the eye button), `web/src/reader/Toolbar.tsx`, `web/src/reader/geometry.ts` (`hitPath`), `web/src/notes/NoteDetail.tsx` (`remove`, `restore`, `sendReply`), `web/src/reader/PageLayer.tsx` (`marksShown`), `web/src/reader/Composer.tsx`, `web/src/notes/MarkdownEditor.tsx` (`enterSends`), `web/src/notes/NoteCard.tsx` (`isComment`), `web/src/notes/NotesPage.tsx`.
+- `web/src/reader/ReaderPage.tsx` (`draft`, `serverId`, `removeNote`, `onErase`, `onComposed`, the eye button), `web/src/reader/Toolbar.tsx`, `web/src/reader/geometry.ts` (`hitPath`), `web/src/notes/NoteDetail.tsx` (`remove`, `restore`, `sendReply`), `web/src/reader/PageLayer.tsx` (`marksShown`), `web/src/reader/Composer.tsx`, `web/src/reader/TextMark.tsx` (frame, handles, `textSizeStep`), `web/src/notes/MarkdownEditor.tsx` (`enterSends`), `web/src/notes/NoteCard.tsx` (`isComment`), `web/src/notes/NotesPage.tsx`.
 
 ## Checks
 

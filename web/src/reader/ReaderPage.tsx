@@ -1,7 +1,7 @@
 import { ArrowLeft, BookOpen, Download, Eye, EyeOff, PanelLeft, PanelRight, Printer, Search } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, onNoteEvent, server, type NewNote, type Note, type Paper } from "../api";
+import { api, onNoteEvent, server, type Anchor, type NewNote, type Note, type Paper } from "../api";
 import { linkClick, type Route } from "../nav";
 import { useColors } from "../notes/colors";
 import { isComment } from "../notes/NoteCard";
@@ -15,6 +15,8 @@ import { hitNote, hitPath, noteBounds, readSelection, shotOf, toPage, type Box, 
 import { PageLayer, type TextDraft } from "./PageLayer";
 import { FindBar, Outline, Pane, PaperNotes } from "./Panels";
 import { usePeek } from "./usePeek";
+import { useLinkMenu } from "./LinkMenu";
+import { resizedText, textSizeKey } from "./TextMark";
 import { SelectionBar } from "./SelectionBar";
 import { Toolbar, TOOLS, type Tool } from "./Toolbar";
 import { Cover } from "./Cover";
@@ -86,6 +88,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   const inkDraft = useRef<{ page: number; paths: number[][][] } | null>(null);
   const touched = useRef(new Map<string, number>());
   const peek = usePeek(container, view?.pdf ?? null);
+  const linkMenu = useLinkMenu(container, view?.pdf ?? null, route.paper);
 
   /* A list fetched before a local change is older than the page: for a note changed since the list was asked for, what is on the page wins. */
   const loadNotes = useCallback(() => {
@@ -243,6 +246,16 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     });
   };
 
+  /* A changed anchor (a stroke erased, words moved, reshaped or resized) shows at once; the server write follows. */
+  const reanchor = (id: string, anchor: Anchor) => {
+    touch(id);
+    setNotes((list) => list.map((n) => (n.id === id ? { ...n, anchor } : n)));
+    void serverId(id).then((real) => {
+      touch(real);
+      return api.update(real, { anchor });
+    });
+  };
+
   /* The pen's strokes become a local note in the same frame they leave the draft, so nothing blinks while the server saves them. */
   const flushNow = useRef(() => {});
   flushNow.current = () => {
@@ -307,9 +320,10 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     setTextDraft(null);
     const text = draft.text.trim();
     if (!text) return;
-    const lines = Math.max(1, Math.ceil(text.length / 40)) + (text.match(/\n/g)?.length ?? 0);
-    const box: Box = [draft.point[0], draft.point[1], Math.min(1, draft.point[0] + 0.34), Math.min(1, draft.point[1] + lines * 0.0185)];
-    upsert(await api.create({ paper: route.paper, page: draft.page, kind: "text", anchor: { box, size: 0.014 }, color, body: text }));
+    const perLine = Math.max(8, Math.round((40 * 0.014) / draft.size));
+    const lines = Math.max(1, Math.ceil(text.length / perLine)) + (text.match(/\n/g)?.length ?? 0);
+    const box: Box = [draft.point[0], draft.point[1], Math.min(1, draft.point[0] + 0.34), Math.min(1, draft.point[1] + lines * draft.size * 1.32)];
+    upsert(await api.create({ paper: route.paper, page: draft.page, kind: "text", anchor: { box, size: draft.size }, color, body: text }));
   };
 
   const onComposed = async (note: Note, text: string | null) => {
@@ -330,13 +344,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       if (selected === hit.id) setSelected(null);
       return;
     }
-    const anchor = { ...hit.anchor, paths: paths.filter((_, k) => k !== stroke) };
-    touch(hit.id);
-    setNotes((list) => list.map((n) => (n.id === hit.id ? { ...n, anchor } : n)));
-    void serverId(hit.id).then((id) => {
-      touch(id);
-      return api.update(id, { anchor });
-    });
+    reanchor(hit.id, { ...hit.anchor, paths: paths.filter((_, k) => k !== stroke) });
   };
 
   const onStroke = (page: number, path: number[][]) => {
@@ -364,6 +372,13 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
           const box = view.viewer.container.getBoundingClientRect();
           zoom.current?.step(event.key === "-" ? 1 / 1.1 : 1.1, box.left + box.width / 2, box.top + box.height / 2);
         }
+        return;
+      }
+      const words = selected ? notes.find((n) => n.id === selected && n.kind === "text" && n.anchor.box) : null;
+      const step = textSizeKey(event);
+      if (step && words && !typing(event.target)) {
+        event.preventDefault();
+        reanchor(words.id, resizedText(words.anchor, step));
         return;
       }
       if (typing(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -426,8 +441,8 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   }, [notes]);
 
   /* The page layers are memoised; these handlers keep one identity and call the latest closures. */
-  const latest = useRef({ onStroke, onErase, onRegion, onPin, onTextDone, onComposed, setRight });
-  latest.current = { onStroke, onErase, onRegion, onPin, onTextDone, onComposed, setRight };
+  const latest = useRef({ onStroke, onErase, onRegion, onPin, onTextDone, onComposed, setRight, reanchor });
+  latest.current = { onStroke, onErase, onRegion, onPin, onTextDone, onComposed, setRight, reanchor };
   const handlers = useMemo(
     () => ({
       onPick: (note: Note) => {
@@ -440,6 +455,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       onPin: (page: number, point: Point) => latest.current.onPin(page, point),
       onTextDone: (draft: TextDraft) => void latest.current.onTextDone(draft),
       onComposed: (note: Note, text: string | null) => void latest.current.onComposed(note, text),
+      onReshape: (note: Note, anchor: Anchor) => latest.current.reanchor(note.id, anchor),
     }),
     [],
   );
@@ -505,6 +521,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
                 onText={setTextDraft}
                 onTextDone={handlers.onTextDone}
                 onComposed={handlers.onComposed}
+                onReshape={handlers.onReshape}
               />
             );
           })
@@ -623,6 +640,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
         />
       ) : null}
       {peek}
+      {linkMenu}
       <Toolbar tool={tool} onTool={chooseTool} />
     </div>
   );

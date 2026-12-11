@@ -748,7 +748,13 @@
   }
 }
 
-.annotationLayer .linkAnnotation > a:hover {
+/* A link in the paper takes no click: the words and pictures under it are selected and marked like the rest of the page; a right click opens its menu (LinkMenu.tsx), and the link pointed at is tinted by usePeek. */
+.pdfViewer .annotationLayer .linkAnnotation,
+.pdfViewer .annotationLayer .linkAnnotation > a {
+  pointer-events: none !important;
+}
+
+.annotationLayer .linkAnnotation > a.pb-link-on {
   opacity: 1;
   background: rgb(0 0 0 / 0.06);
   box-shadow: none;

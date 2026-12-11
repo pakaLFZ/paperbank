@@ -1,7 +1,7 @@
-import clsx from "clsx";
 import { MessageSquare } from "lucide-react";
-import type { Note } from "../api";
+import type { Anchor, Note } from "../api";
 import { fill } from "../notes/colors";
+import { TextMark } from "./TextMark";
 
 const pct = (value: number) => `${value * 100}%`;
 
@@ -65,11 +65,12 @@ export function UnderMarks({ notes, selected, dark }: { notes: Note[]; selected:
 }
 
 /** Marks drawn over everything: pen strokes, words written on the page, and pinned comments. */
-export function OverMarks({ notes, selected, aspect, onPick }: {
+export function OverMarks({ notes, selected, aspect, onPick, onReshape }: {
   notes: Note[];
   selected: string | null;
   aspect: number;
   onPick: (note: Note) => void;
+  onReshape: (note: Note, anchor: Anchor) => void;
 }) {
   return (
     <>
@@ -91,21 +92,7 @@ export function OverMarks({ notes, selected, aspect, onPick }: {
       {notes
         .filter((note) => note.kind === "text" && note.anchor.box)
         .map((note) => (
-          <div
-            key={note.id}
-            className={clsx("absolute whitespace-pre-wrap break-words leading-[1.25]", note.id === selected && "rounded-[2px] outline outline-1 outline-offset-2")}
-            style={{
-              ...boxStyle(note.anchor.box!),
-              height: "auto",
-              color: note.color,
-              outlineColor: note.color,
-              fontSize: `${(note.anchor.size ?? 0.014) * 100}cqh`,
-              fontFamily: "var(--font-sans)",
-              fontWeight: 500,
-            }}
-          >
-            {note.body}
-          </div>
+          <TextMark key={note.id} note={note} selected={note.id === selected} onReshape={onReshape} />
         ))}
       {notes
         .filter((note) => note.kind === "note" && note.anchor.point)

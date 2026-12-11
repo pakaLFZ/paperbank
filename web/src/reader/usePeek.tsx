@@ -1,13 +1,14 @@
 import { CornerUpLeft } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { isInternal, linkAt } from "./links";
 import { peekImage, resolveTarget } from "./peek";
 
 type Shown = { x: number; y: number; below: boolean; url: string; page: number };
 const WIDTH = 460;
 
 /**
- * Hovering an internal link shows where it leads; following one leaves a Back chip that returns to the line the
+ * Pointing at an internal link shows where it leads; following one leaves a Back chip that returns to the line the
  * reader left (the jump back and forth that Preview and Zotero readers ask for).
  */
 export function usePeek(container: React.RefObject<HTMLDivElement | null>, pdf: PDFDocumentProxy | null): ReactNode {
@@ -21,10 +22,11 @@ export function usePeek(container: React.RefObject<HTMLDivElement | null>, pdf: 
     if (!element || !pdf) return;
     const linkOf = (target: EventTarget | null) =>
       (target as HTMLElement | null)?.closest?.<HTMLAnchorElement>(".annotationLayer a[href^='#']") ?? null;
-    const over = (event: MouseEvent) => {
-      const link = linkOf(event.target);
-      if (!link) return;
+    let hovered: HTMLAnchorElement | null = null;
+    let frame = 0;
+    const enter = (link: HTMLAnchorElement) => {
       window.clearTimeout(hideTimer.current);
+      if (!isInternal(link)) return;
       const token = ++hoverToken.current;
       const rect = link.getBoundingClientRect();
       window.setTimeout(async () => {
@@ -37,10 +39,30 @@ export function usePeek(container: React.RefObject<HTMLDivElement | null>, pdf: 
         setShown({ x: Math.min(Math.max(12, rect.left + rect.width / 2 - WIDTH / 2), window.innerWidth - WIDTH - 12), y: below ? rect.bottom + 8 : rect.top - 8, below, url, page: target.page });
       }, 220);
     };
-    const out = (event: MouseEvent) => {
-      if (!linkOf(event.target)) return;
+    const leave = () => {
       hoverToken.current++;
       hideTimer.current = window.setTimeout(() => setShown(null), 160);
+    };
+    /* Links take no pointer events (styles.css), so the one pointed at is found by position, once a frame. */
+    const move = (event: MouseEvent) => {
+      if (frame) return;
+      const { target, clientX, clientY } = event;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const link = event.buttons ? null : linkAt(target, clientX, clientY);
+        if (link === hovered) return;
+        hovered?.classList.remove("pb-link-on");
+        if (hovered) leave();
+        hovered = link;
+        link?.classList.add("pb-link-on");
+        if (link) enter(link);
+      });
+    };
+    const out = (event: MouseEvent) => {
+      if (event.relatedTarget && element.contains(event.relatedTarget as Node)) return;
+      hovered?.classList.remove("pb-link-on");
+      if (hovered) leave();
+      hovered = null;
     };
     const click = (event: MouseEvent) => {
       if (!linkOf(event.target)) return;
@@ -48,11 +70,12 @@ export function usePeek(container: React.RefObject<HTMLDivElement | null>, pdf: 
       setShown(null);
       setBack(element.scrollTop);
     };
-    element.addEventListener("mouseover", over);
+    element.addEventListener("mousemove", move);
     element.addEventListener("mouseout", out);
     element.addEventListener("click", click, true);
     return () => {
-      element.removeEventListener("mouseover", over);
+      cancelAnimationFrame(frame);
+      element.removeEventListener("mousemove", move);
       element.removeEventListener("mouseout", out);
       element.removeEventListener("click", click, true);
     };
