@@ -5,6 +5,7 @@ import { api, onNoteEvent, server, type Anchor, type NewNote, type Note, type Pa
 import { linkClick, type Route } from "../nav";
 import { useColors } from "../notes/colors";
 import { isComment } from "../notes/NoteCard";
+import { outbox } from "../notes/outbox";
 import { citationText } from "../notes/NoteDetail";
 import { CiteButton } from "../ui/CiteButton";
 import { prefetchCitation } from "../ui/citations";
@@ -72,7 +73,6 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   const [selection, setSelection] = useState<Selected | null>(null);
   const [composer, setComposer] = useState<Note | null>(null);
   const [textDraft, setTextDraft] = useState<TextDraft | null>(null);
-  const [ink, setInk] = useState<{ page: number; paths: number[][][] } | null>(null);
   const [left, setLeft] = useState(false);
   const [right, setRight] = useState(Boolean(route.note));
   const [finding, setFinding] = useState<string | null>(route.find);
@@ -80,29 +80,43 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   const readoutTimer = useRef<number | undefined>(undefined);
   const zoom = useRef<GestureZoom | null>(null);
   const [marksShown, setMarksShown] = useState(() => stored(MARKS_SHOWN, true));
-  const unsettled = useRef(new Set<string>());
-  const created = useRef(new Map<string, Promise<Note>>());
   const { color } = useColors();
   const dark = useDark();
   const inkTimer = useRef<number | undefined>(undefined);
-  const inkDraft = useRef<{ page: number; paths: number[][][] } | null>(null);
+  const inkOpen = useRef<{ id: string; page: number; paths: number[][][]; color: string } | null>(null);
   const touched = useRef(new Map<string, number>());
   const peek = usePeek(container, view?.pdf ?? null);
   const linkMenu = useLinkMenu(container, view?.pdf ?? null, route.paper);
 
-  /* A list fetched before a local change is older than the page: for a note changed since the list was asked for, what is on the page wins. */
+  /* The server's list never undoes what the reader has done: changes still waiting in the outbox, and changes sent after the list was asked for, are applied on top of it. */
   const loadNotes = useCallback(() => {
     const asked = performance.now();
-    api.notes({ paper: route.paper, limit: 1000 }).then((found) =>
-      setNotes((list) => {
-        const changedSinceAsked = (id: string) => (touched.current.get(id) ?? -Infinity) > asked;
-        const kept: Note[] = [];
-        for (const note of found.notes) if (!changedSinceAsked(note.id)) kept.push(note);
-        for (const note of list) if (unsettled.current.has(note.id) || changedSinceAsked(note.id)) kept.push(note);
-        return kept;
-      }),
+    api.notes({ paper: route.paper, limit: 1000 }).then(
+      (found) =>
+        setNotes((list) => {
+          const changedSinceAsked = (id: string) => (touched.current.get(id) ?? -Infinity) > asked;
+          const kept: Note[] = [];
+          for (const note of found.notes) if (!changedSinceAsked(note.id)) kept.push(note);
+          for (const note of list) if (changedSinceAsked(note.id)) kept.push(note);
+          return outbox.over(route.paper, kept, list, asked);
+        }),
+      () => setNotes((list) => outbox.over(route.paper, list, list, asked)),
     );
   }, [route.paper]);
+
+  useEffect(
+    () =>
+      outbox.onSettled(({ job, note, refused }) => {
+        if (job.paper !== route.paper) return;
+        if (refused && job.op === "create") {
+          setNotes((list) => list.filter((n) => n.id !== job.id));
+          setComposer((open) => (open && open.id === job.id ? null : open));
+        } else if (job.op === "create" && note) {
+          setNotes((list) => list.map((n) => (n.id === job.id ? { ...note, anchor: n.anchor, body: n.body, color: n.color, shot: n.shot } : n)));
+        }
+      }),
+    [route.paper],
+  );
 
   const touch = (...ids: string[]) => {
     const now = performance.now();
@@ -183,90 +197,50 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   useEffect(() => store(MARKS_SHOWN, marksShown), [marksShown]);
   useEffect(() => store(TWO_PAGES, two), [two]);
 
-  /* A new note is on the page and in the list the instant it is made; its picture is taken once that frame is painted, and the server's copy replaces it when it answers. */
-  const draft = (fields: NewNote, shot?: () => string | null): Note => {
-    const now = new Date().toISOString();
-    const local: Note = {
-      id: `local-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-      paper: fields.paper,
-      page: fields.page,
-      kind: fields.kind,
-      color: fields.color,
-      anchor: fields.anchor,
-      quote: fields.quote ?? "",
-      body: fields.body ?? "",
-      tags: [],
-      author: "",
-      created: now,
-      updated: now,
-      deleted: null,
-      shot: false,
-    };
+  /* Once the frame is painted and the page has a free moment (at most 2 s later), so the work never lands in the middle of a stroke. */
+  const afterPaint = (work: () => void) => requestAnimationFrame(() => (window.requestIdleCallback ? window.requestIdleCallback(work, { timeout: 2000 }) : window.setTimeout(work)));
+
+  /* A note's picture is taken once the frame showing the note is painted, shown from this browser, and sent after the note. */
+  const picture = (id: string, shot: () => Promise<string | null>) =>
+    afterPaint(() => {
+      void shot().then((png) => {
+        if (!png) return;
+        outbox.shot(id, route.paper, png);
+        setNotes((list) => list.map((n) => (n.id === id ? { ...n, shot: true } : n)));
+      });
+    });
+
+  /* A new note is kept in this browser and is on the page and in the list the instant it is made; the outbox sends it in the background. */
+  const draft = (fields: NewNote, shot?: () => Promise<string | null>): Note => {
+    const local = outbox.create(fields);
     setNotes((list) => [...list, local]);
-    unsettled.current.add(local.id);
-    const saving = new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve))).then(() =>
-      api.create({ ...fields, shot: shot?.() ?? undefined }),
-    );
-    created.current.set(local.id, saving);
-    saving.then(
-      (real) => {
-        touch(real.id);
-        unsettled.current.delete(local.id);
-        setNotes((list) => {
-          const mine = list.find((n) => n.id === local.id);
-          const rest = list.filter((n) => n.id !== local.id && n.id !== real.id);
-          if (!mine) return rest;
-          rest.push({ ...real, body: mine.body });
-          return rest;
-        });
-        setComposer((open) => (open && open.id === local.id ? { ...real, body: open.body } : open));
-        setSelected((was) => (was === local.id ? real.id : was));
-      },
-      () => {
-        unsettled.current.delete(local.id);
-        setNotes((list) => list.filter((n) => n.id !== local.id));
-        setComposer((open) => (open && open.id === local.id ? null : open));
-      },
-    );
+    if (shot) picture(local.id, shot);
     return local;
   };
 
-  const serverId = async (id: string): Promise<string> => {
-    const saving = created.current.get(id);
-    return saving ? (await saving).id : id;
-  };
-
   const removeNote = (id: string) => {
-    touch(id);
+    if (inkOpen.current?.id === id) inkOpen.current = null;
     setNotes((list) => list.filter((n) => n.id !== id));
-    void serverId(id).then((real) => {
-      touch(real);
-      setNotes((list) => list.filter((n) => n.id !== real));
-      return api.remove(real);
-    });
+    outbox.remove(id, route.paper);
   };
 
-  /* A changed anchor (a stroke erased, words moved, reshaped or resized) shows at once; the server write follows. */
+  /* A changed anchor (a stroke added or erased, words moved, reshaped or resized) shows at once; the outbox sends it. */
   const reanchor = (id: string, anchor: Anchor) => {
-    touch(id);
+    if (inkOpen.current?.id === id && anchor.paths) inkOpen.current.paths = anchor.paths;
     setNotes((list) => list.map((n) => (n.id === id ? { ...n, anchor } : n)));
-    void serverId(id).then((real) => {
-      touch(real);
-      return api.update(real, { anchor });
-    });
+    outbox.update(id, route.paper, { anchor });
   };
 
-  /* The pen's strokes become a local note in the same frame they leave the draft, so nothing blinks while the server saves them. */
+  /* The pen's strokes on one page join one drawing until the pen rests; the drawing's picture is taken then. */
   const flushNow = useRef(() => {});
   flushNow.current = () => {
     window.clearTimeout(inkTimer.current);
-    const pending = inkDraft.current;
-    inkDraft.current = null;
-    setInk(null);
-    if (!pending?.paths.length) return;
-    const anchor = { paths: pending.paths, width: 0.003 };
-    const div = container.current ? pageDiv(container.current, pending.page) : null;
-    draft({ paper: route.paper, page: pending.page, kind: "ink", anchor, color }, () => (div ? shotOf(div, noteBounds(anchor) as Box, { ...anchor, color }) : null));
+    const open = inkOpen.current;
+    inkOpen.current = null;
+    if (!open) return;
+    const anchor = { paths: open.paths, width: 0.003 };
+    const div = container.current ? pageDiv(container.current, open.page) : null;
+    if (div) picture(open.id, () => shotOf(div, noteBounds(anchor) as Box, { ...anchor, color: open.color }));
   };
   const flushInk = useCallback(() => flushNow.current(), []);
 
@@ -307,30 +281,30 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
 
   const onRegion = (page: number, box: Box) => {
     const div = pageDiv(container.current!, page);
-    setComposer(draft({ paper: route.paper, page, kind: "region", anchor: { box }, color }, () => (div ? shotOf(div, box) : null)));
+    setComposer(draft({ paper: route.paper, page, kind: "region", anchor: { box }, color }, div ? () => shotOf(div, box) : undefined));
   };
 
   const onPin = (page: number, point: Point) => {
     const div = pageDiv(container.current!, page);
     const around: Box = [Math.max(0, point[0] - 0.2), Math.max(0, point[1] - 0.05), Math.min(1, point[0] + 0.2), Math.min(1, point[1] + 0.05)];
-    setComposer(draft({ paper: route.paper, page, kind: "note", anchor: { point }, color }, () => (div ? shotOf(div, around) : null)));
+    setComposer(draft({ paper: route.paper, page, kind: "note", anchor: { point }, color }, div ? () => shotOf(div, around) : undefined));
   };
 
-  const onTextDone = async (draft: TextDraft) => {
+  const onTextDone = (written: TextDraft) => {
     setTextDraft(null);
-    const text = draft.text.trim();
+    const text = written.text.trim();
     if (!text) return;
-    const perLine = Math.max(8, Math.round((40 * 0.014) / draft.size));
+    const perLine = Math.max(8, Math.round((40 * 0.014) / written.size));
     const lines = Math.max(1, Math.ceil(text.length / perLine)) + (text.match(/\n/g)?.length ?? 0);
-    const box: Box = [draft.point[0], draft.point[1], Math.min(1, draft.point[0] + 0.34), Math.min(1, draft.point[1] + lines * draft.size * 1.32)];
-    upsert(await api.create({ paper: route.paper, page: draft.page, kind: "text", anchor: { box, size: draft.size }, color, body: text }));
+    const box: Box = [written.point[0], written.point[1], Math.min(1, written.point[0] + 0.34), Math.min(1, written.point[1] + lines * written.size * 1.32)];
+    draft({ paper: route.paper, page: written.page, kind: "text", anchor: { box, size: written.size }, color, body: text });
   };
 
-  const onComposed = async (note: Note, text: string | null) => {
+  const onComposed = (note: Note, text: string | null) => {
     setComposer(null);
     if (text !== null) {
       setNotes((list) => list.map((n) => (n.id === note.id ? { ...n, body: text } : n)));
-      upsert(await api.update(await serverId(note.id), { body: text }));
+      outbox.update(note.id, route.paper, { body: text });
     } else if (note.kind === "note" && !note.body.trim()) removeNote(note.id);
   };
 
@@ -347,11 +321,23 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     reanchor(hit.id, { ...hit.anchor, paths: paths.filter((_, k) => k !== stroke) });
   };
 
-  const onStroke = (page: number, path: number[][]) => {
-    if (inkDraft.current && inkDraft.current.page !== page) flushInk();
+  /* The rest that closes a drawing is counted from the moment the pen lifts, never while it is down. */
+  const onPenDown = () => window.clearTimeout(inkTimer.current);
+
+  const onStroke = (page: number, path: number[][] | null) => {
+    if (path && inkOpen.current && (inkOpen.current.page !== page || inkOpen.current.color !== color)) flushInk();
     window.clearTimeout(inkTimer.current);
-    inkDraft.current = { page, paths: [...(inkDraft.current?.paths ?? []), path] };
-    setInk(inkDraft.current);
+    const open = inkOpen.current;
+    if (!path) {
+      if (open) inkTimer.current = window.setTimeout(flushInk, 1400);
+      return;
+    }
+    if (open) {
+      reanchor(open.id, { paths: [...open.paths, path], width: 0.003 });
+    } else {
+      const local = draft({ paper: route.paper, page, kind: "ink", anchor: { paths: [path], width: 0.003 }, color });
+      inkOpen.current = { id: local.id, page, paths: [path], color };
+    }
     inkTimer.current = window.setTimeout(flushInk, 1400);
   };
 
@@ -441,20 +427,21 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   }, [notes]);
 
   /* The page layers are memoised; these handlers keep one identity and call the latest closures. */
-  const latest = useRef({ onStroke, onErase, onRegion, onPin, onTextDone, onComposed, setRight, reanchor });
-  latest.current = { onStroke, onErase, onRegion, onPin, onTextDone, onComposed, setRight, reanchor };
+  const latest = useRef({ onPenDown, onStroke, onErase, onRegion, onPin, onTextDone, onComposed, setRight, reanchor });
+  latest.current = { onPenDown, onStroke, onErase, onRegion, onPin, onTextDone, onComposed, setRight, reanchor };
   const handlers = useMemo(
     () => ({
       onPick: (note: Note) => {
         setSelected(note.id);
         if (isComment(note)) latest.current.setRight(true);
       },
-      onStroke: (page: number, path: number[][]) => latest.current.onStroke(page, path),
+      onPenDown: () => latest.current.onPenDown(),
+      onStroke: (page: number, path: number[][] | null) => latest.current.onStroke(page, path),
       onErase: (page: number, point: Point, aspect: number) => latest.current.onErase(page, point, aspect),
       onRegion: (page: number, box: Box) => latest.current.onRegion(page, box),
       onPin: (page: number, point: Point) => latest.current.onPin(page, point),
-      onTextDone: (draft: TextDraft) => void latest.current.onTextDone(draft),
-      onComposed: (note: Note, text: string | null) => void latest.current.onComposed(note, text),
+      onTextDone: (draft: TextDraft) => latest.current.onTextDone(draft),
+      onComposed: (note: Note, text: string | null) => latest.current.onComposed(note, text),
       onReshape: (note: Note, anchor: Anchor) => latest.current.reanchor(note.id, anchor),
     }),
     [],
@@ -472,7 +459,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     : null;
 
   const exportPdf = async () => {
-    const full = await Promise.all(notes.map((n) => api.note(n.id)));
+    const full = await Promise.all(notes.map((n) => (outbox.waiting(n.id) ? n : api.note(n.id))));
     const blob = await exportWithMarks(route.paper, full);
     const name = `${paper?.label ?? "paper"} ${paper?.title ?? ""}`.replace(/[^\w .,&-]+/g, "").slice(0, 90).trim();
     download(blob, `${name} (marked).pdf`);
@@ -510,10 +497,10 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
                 tool={tool}
                 color={color}
                 aspect={aspect}
-                ink={ink && ink.page === page ? ink.paths : null}
                 composer={composer && composer.page === page ? composer : null}
                 textDraft={textDraft && textDraft.page === page ? textDraft : null}
                 onPick={handlers.onPick}
+                onPenDown={handlers.onPenDown}
                 onStroke={handlers.onStroke}
                 onErase={handlers.onErase}
                 onRegion={handlers.onRegion}

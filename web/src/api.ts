@@ -70,7 +70,11 @@ export type NewNote = {
   body?: string;
   tags?: string[];
   shot?: string;
+  /** Made by the reader (12 hex digits), so the note has its id before the server knows it. */
+  id?: string;
 };
+
+export type Changes = Partial<Pick<Note, "body" | "color" | "tags" | "anchor" | "quote">>;
 
 export type NoteQuery = {
   q?: string;
@@ -132,7 +136,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   const data = await answer.json();
   if (!answer.ok) {
     const error = data?.error;
-    throw new Error(error ? `${error.missing}` : `HTTP ${answer.status}`);
+    throw Object.assign(new Error(error ? `${error.missing}` : `HTTP ${answer.status}`), { status: answer.status });
   }
   return data as T;
 }
@@ -154,7 +158,7 @@ export const api = {
   note: (id: string) => call<Note>("GET", `/api/notes/${id}`),
   meta: () => call<{ tags: string[]; colors: string[] }>("GET", "/api/notes-meta"),
   create: (note: NewNote) => call<Note>("POST", "/api/notes", note),
-  update: (id: string, changes: Partial<Pick<Note, "body" | "color" | "tags" | "anchor" | "quote">>) =>
+  update: (id: string, changes: Changes & { shot?: string }) =>
     call<Note>("PATCH", `/api/notes/${id}`, changes),
   remove: (id: string) => call<Note>("DELETE", `/api/notes/${id}`),
   restore: (id: string) => call<Note>("POST", `/api/notes/${id}/restore`),

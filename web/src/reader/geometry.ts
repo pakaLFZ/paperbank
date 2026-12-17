@@ -140,8 +140,8 @@ export function hitNote(notes: Note[], point: Point, aspect: number): Note | nul
   return null;
 }
 
-/** A picture of part of the page as drawn now, with any pen strokes on top: kept with region, ink and pin notes. */
-export function shotOf(div: HTMLElement, box: Box, ink?: { paths: number[][][]; width: number; color: string }): string | null {
+/** A picture of part of the page as drawn now, with any pen strokes on top: kept with region, ink and pin notes. The PNG is encoded off the page's thread, so taking it holds up no frame. */
+export async function shotOf(div: HTMLElement, box: Box, ink?: { paths: number[][][]; width: number; color: string }): Promise<string | null> {
   const canvas = div.querySelector<HTMLCanvasElement>(".canvasWrapper canvas");
   if (!canvas) return null;
   const pad = 0.012;
@@ -175,5 +175,13 @@ export function shotOf(div: HTMLElement, box: Box, ink?: { paths: number[][][]; 
       ctx.stroke();
     }
   }
-  return out.toDataURL("image/png");
+  return new Promise((resolve) => {
+    out.toBlob((blob) => {
+      if (!blob) return resolve(null);
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    }, "image/png");
+  });
 }

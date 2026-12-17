@@ -107,6 +107,17 @@ def test_shape_checks_and_labels():
         assert caught.value.code == "bad_note"
 
 
+def test_a_reader_made_id_is_kept_and_a_repeat_changes_nothing(tmp_path):
+    notes = Notes(tmp_path / "notes")
+    made = notes.create({**HIGHLIGHT, "paper": "p1", "id": "0123456789ab"}, "user", "")
+    again = notes.create({**HIGHLIGHT, "paper": "p1", "id": "0123456789ab", "body": "sent twice"}, "user", "")
+    assert made["id"] == again["id"] == "0123456789ab" and again["body"] == "" and len(notes.search()) == 1
+    with pytest.raises(Exception) as caught:
+        notes.create({**HIGHLIGHT, "paper": "p1", "id": "../escape"}, "user", "")
+    assert caught.value.code == "bad_note"
+    assert notes.set_shot("0123456789ab", b"\x89PNG")["shot"] and notes.shot_path("0123456789ab").is_file()
+
+
 def test_store_threads_search_and_delete(tmp_path):
     notes = Notes(tmp_path / "notes")
     first = notes.create({**HIGHLIGHT, "paper": "p1", "body": "Compare with **ZIF-8**", "tags": ["Uptake", "co2"]},

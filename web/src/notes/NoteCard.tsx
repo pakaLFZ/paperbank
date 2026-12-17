@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { server, type Note } from "../api";
 import { go } from "../nav";
 import { renderMarkdown } from "./markdown";
+import { outbox } from "./outbox";
 
 /** What the notes lists hold: an area, a pinned comment, or marked words that carry a comment. A plain highlight, underline, pen stroke or word written on the page stays a mark on the page only. */
 export function isComment(note: Note): boolean {
@@ -44,7 +45,7 @@ export function Quote({ note, clamp }: { note: Note; clamp?: boolean }) {
   if (note.shot) {
     return (
       <img
-        src={server(`/shot/${note.id}.png`)}
+        src={outbox.localShot(note.id) ?? server(`/shot/${note.id}.png`)}
         alt={`Marked area on page ${note.page}`}
         loading="lazy"
         draggable={false}

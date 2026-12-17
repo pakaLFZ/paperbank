@@ -18,9 +18,11 @@
   POST   /api/inbox                      raw bytes of a dropped PDF (header X-Filename): into inbox/, then ingest
   GET    /api/inbox                      {running, files}: each dropped PDF's progress (dropin.py)
   GET    /api/notes?q=&paper=&color=&kind=&tag=&deleted=1&commented=1&limit=&offset=
-  POST   /api/notes                      {paper, page, kind, anchor, color?, quote?, body?, tags?, shot?: base64 PNG}
+  POST   /api/notes                      {paper, page, kind, anchor, color?, quote?, body?, tags?, shot?: base64 PNG,
+                                          id?: 12 hex digits made by the reader; a repeat with the same id answers
+                                          with the note already stored and changes nothing}
   GET    /api/notes/<id>                 the note with its thread
-  PATCH  /api/notes/<id>                 {body?, color?, tags?, anchor?, quote?}
+  PATCH  /api/notes/<id>                 {body?, color?, tags?, anchor?, quote?, shot?: base64 PNG}
   DELETE /api/notes/<id>                 mark deleted; POST /api/notes/<id>/restore brings it back
   POST   /api/notes/<id>/messages        {body}: a reply from the reader
   DELETE /api/notes/<id>/messages/<mid>  take back one of the reader's own replies
@@ -367,6 +369,8 @@ def route(handler, method: str, path: str, args: dict, body: dict, conn, notes: 
         if method == "GET" and len(parts) == 4:
             note = notes.get(note_id)
         elif method == "PATCH" and len(parts) == 4:
+            if body.get("shot"):
+                notes.set_shot(note_id, base64.b64decode(body["shot"].split(",")[-1]))
             note = notes.update(note_id, body, READER)
         elif method == "DELETE" and len(parts) == 4:
             note = notes.delete(note_id, READER)

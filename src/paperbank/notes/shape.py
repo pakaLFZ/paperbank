@@ -26,8 +26,9 @@ ANCHOR_KEYS = {
     "note": "point",
 }
 COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+NOTE_ID = re.compile(r"^[0-9a-f]{12}$")
 EDITABLE = ("body", "color", "tags", "anchor", "quote")
-FIX = "POST /api/notes with {paper, page, kind, anchor, color?, quote?, body?, tags?}; see the module docstring"
+FIX = "POST /api/notes with {paper, page, kind, anchor, color?, quote?, body?, tags?, id?}; see the module docstring"
 
 
 def _fraction(value: object) -> bool:
@@ -72,6 +73,15 @@ def tags_of(value: object) -> list[str]:
         if word and word not in tags:
             tags.append(word)
     return tags
+
+
+def given_id(value: object) -> str | None:
+    """The id a reader made for its new note before sending it (12 hex digits), or None when it made none."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or not NOTE_ID.match(value):
+        raise Refusal("bad_note", "id as 12 lowercase hex digits, or no id", FIX, given=value)
+    return value
 
 
 def check_new(data: dict) -> dict:

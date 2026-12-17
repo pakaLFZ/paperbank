@@ -91,7 +91,9 @@ class Notes:
 
     def create(self, data: dict, author: str, reference: str, shot: bytes | None = None) -> dict:
         note = shape.check_new(data)
-        note_id = new_id()
+        note_id = shape.given_id(data.get("id")) or new_id()
+        if self.conn.execute("SELECT 1 FROM notes WHERE id = ?", (note_id,)).fetchone():
+            return self.get(note_id)
         stamp = now()
         with self.conn:
             self.conn.execute(
@@ -105,6 +107,13 @@ class Notes:
             self._reindex(note_id)
             self._event("note", note_id, author)
         return self.get(note_id)
+
+    def set_shot(self, note_id: str, shot: bytes) -> dict:
+        row = self._row(note_id)
+        with self.conn:
+            self.shot_path(row["id"]).write_bytes(shot)
+            self.conn.execute("UPDATE notes SET shot = 1 WHERE id = ?", (row["id"],))
+        return self.get(row["id"])
 
     def update(self, note_id: str, data: dict, author: str) -> dict:
         row = self._row(note_id)

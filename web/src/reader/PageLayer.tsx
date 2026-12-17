@@ -14,7 +14,7 @@ export type TextDraft = { page: number; point: Point; text: string; size: number
 const pct = (v: number) => `${v * 100}%`;
 
 /** Everything paperbank draws on one page: the marks, the stroke or box being drawn, and any open comment box. */
-export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown, selected, dark, tool, color, aspect, ink, composer, textDraft, onPick, onStroke, onErase, onRegion, onPin, onText, onTextDone, onComposed, onReshape }: {
+export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown, selected, dark, tool, color, aspect, composer, textDraft, onPick, onPenDown, onStroke, onErase, onRegion, onPin, onText, onTextDone, onComposed, onReshape }: {
   page: number;
   host: Host;
   notes: Note[];
@@ -24,11 +24,11 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
   tool: Tool;
   color: string;
   aspect: number;
-  ink: number[][][] | null;
   composer: Note | null;
   textDraft: TextDraft | null;
   onPick: (note: Note) => void;
-  onStroke: (page: number, path: number[][]) => void;
+  onPenDown: () => void;
+  onStroke: (page: number, path: number[][] | null) => void;
   onErase: (page: number, point: Point, aspect: number) => void;
   onRegion: (page: number, box: Box) => void;
   onPin: (page: number, point: Point) => void;
@@ -51,7 +51,7 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
     const path = stroke.current;
     if (!path) return;
     stroke.current = null;
-    if (path.length > 1) onStroke(page, path);
+    onStroke(page, path.length > 1 ? path : null);
     drawLive();
   };
 
@@ -66,6 +66,7 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
       surface.current?.setPointerCapture(event.pointerId);
       stroke.current = [point];
       drawLive();
+      onPenDown();
     } else if (tool === "region") {
       surface.current?.setPointerCapture(event.pointerId);
       setDrag({ from: point, to: point });
@@ -119,13 +120,6 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
       {createPortal(
         <>
           {marksShown ? <OverMarks notes={notes} selected={selected} aspect={aspect} onPick={onPick} onReshape={onReshape} /> : null}
-          {ink ? (
-            <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 1 ${aspect}`} preserveAspectRatio="none">
-              {ink.map((path, k) => (
-                <polyline key={k} points={path.map(([x, y]) => `${x},${y * aspect}`).join(" ")} stroke={color} strokeWidth={0.003} opacity={0.92} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-              ))}
-            </svg>
-          ) : null}
           {drawing ? (
             <div
               ref={surface}
