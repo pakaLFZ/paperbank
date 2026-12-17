@@ -519,7 +519,8 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
         style={{ right: right ? "min(calc(var(--panel-w) + 12px), 100vw)" : 0 }}
         aria-hidden
       />
-      <div className="fixed left-2 top-1 z-30 flex max-w-[calc(100vw-300px)] items-center gap-1">
+      <div className="pointer-events-none fixed inset-x-2 top-1 z-30 flex items-center gap-3">
+      <div className="pointer-events-auto flex min-w-0 flex-1 items-center gap-1">
         <a href="/" onClick={(event) => linkClick(event, "/")} aria-label="Library" className="inline-flex size-8 items-center justify-center rounded-[var(--radius-control)] text-[var(--color-ink-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-ink)]">
           <ArrowLeft size={16} strokeWidth={1.7} />
         </a>
@@ -531,7 +532,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
           {paper ? `  ${paper.title}` : ""}
         </span>
       </div>
-      <div className="fixed right-2 top-1 z-30 flex items-center gap-1">
+      <div className="pointer-events-auto flex shrink-0 items-center gap-1">
         <span
           ref={readout}
           className="mr-1 font-[family-name:var(--font-mono)] text-[12px] tabular-nums text-[var(--color-ink-faint)] opacity-0 transition-opacity duration-500"
@@ -581,6 +582,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
         <IconButton label={right ? "Hide notes" : "Notes"} onClick={() => setRight(!right)}>
           <PanelRight size={16} strokeWidth={1.6} />
         </IconButton>
+      </div>
       </div>
 
       <Pane side="left" open={left}>
