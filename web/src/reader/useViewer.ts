@@ -27,6 +27,14 @@ export function useViewer(container: React.RefObject<HTMLDivElement | null>, pap
     if (!element) return;
     let alive = true;
     let opened: Viewer | null = null;
+    /* pdf.js empties a page before it draws it again (after a zoom, or when the page comes back into its cache). The layers are put back in the same turn, before the browser paints, so the marks and the drawing surface never leave the screen. */
+    const kept = new MutationObserver((records) => {
+      for (const record of records) {
+        const div = record.target as HTMLElement;
+        const host = hostsRef.current.get(Number(div.dataset.pageNumber));
+        if (host && (!div.contains(host.over) || !div.contains(host.under))) attach({ pageNumber: Number(div.dataset.pageNumber) });
+      }
+    });
     const attach = ({ pageNumber }: { pageNumber: number }) => {
       const div = pageDiv(element, pageNumber);
       if (!div) return;
@@ -41,6 +49,7 @@ export function useViewer(container: React.RefObject<HTMLDivElement | null>, pap
         over.style.containerType = "size";
         host = { under, over };
         hostsRef.current.set(pageNumber, host);
+        kept.observe(div, { childList: true });
       }
       const text = div.querySelector(":scope > .textLayer");
       if (text) {
@@ -73,6 +82,7 @@ export function useViewer(container: React.RefObject<HTMLDivElement | null>, pap
     );
     return () => {
       alive = false;
+      kept.disconnect();
       opened?.destroy();
       hostsRef.current = new Map();
       setReady(false);

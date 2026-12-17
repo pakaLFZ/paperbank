@@ -1,6 +1,7 @@
 import { ArrowLeft, BookOpen, Download, Eye, EyeOff, PanelLeft, PanelRight, Printer, Search } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { api, onNoteEvent, server, type Anchor, type NewNote, type Note, type Paper } from "../api";
 import { linkClick, type Route } from "../nav";
 import { useColors } from "../notes/colors";
@@ -15,6 +16,7 @@ import { printPdf } from "./printPdf";
 import { hitNote, hitPath, noteBounds, readSelection, shotOf, toPage, type Box, type Point } from "./geometry";
 import { PageLayer, type TextDraft } from "./PageLayer";
 import { FindBar, Outline, Pane, PaperNotes } from "./Panels";
+import { createPen } from "./pen";
 import { usePeek } from "./usePeek";
 import { useLinkMenu } from "./LinkMenu";
 import { resizedText, textSizeKey } from "./TextMark";
@@ -88,26 +90,54 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   const peek = usePeek(container, view?.pdf ?? null);
   const linkMenu = useLinkMenu(container, view?.pdf ?? null, route.paper);
 
+  /* While the pen is down nothing else may take the page's thread: pdf.js stops drawing pages, and lists, answers and pictures wait until it lifts. pdf.js goes on once the pen has been up for a moment, so a run of quick strokes is one hold. */
+  const inkCanvas = useRef<HTMLCanvasElement>(null);
+  const viewNow = useRef(view);
+  viewNow.current = view;
+  const holdTimer = useRef<number | undefined>(undefined);
+  const pen = useMemo(
+    () =>
+      createPen(
+        () => inkCanvas.current,
+        () => {
+          window.clearTimeout(inkTimer.current);
+          window.clearTimeout(holdTimer.current);
+          viewNow.current?.hold(true);
+        },
+      ),
+    [],
+  );
+
   /* The server's list never undoes what the reader has done: changes still waiting in the outbox, and changes sent after the list was asked for, are applied on top of it. */
   const loadNotes = useCallback(() => {
     const asked = performance.now();
     api.notes({ paper: route.paper, limit: 1000 }).then(
-      (found) =>
+      async (found) => {
+        await pen.whenUp();
         setNotes((list) => {
+          const shown = new Map<string, Note>();
+          for (const note of list) shown.set(note.id, note);
           const changedSinceAsked = (id: string) => (touched.current.get(id) ?? -Infinity) > asked;
           const kept: Note[] = [];
-          for (const note of found.notes) if (!changedSinceAsked(note.id)) kept.push(note);
+          for (const note of found.notes) {
+            if (changedSinceAsked(note.id)) continue;
+            const was = shown.get(note.id);
+            const same = was && was.updated === note.updated && was.shot === note.shot && (was.replies ?? 0) === (note.replies ?? 0);
+            kept.push(same ? was : note);
+          }
           for (const note of list) if (changedSinceAsked(note.id)) kept.push(note);
           return outbox.over(route.paper, kept, list, asked);
-        }),
+        });
+      },
       () => setNotes((list) => outbox.over(route.paper, list, list, asked)),
     );
-  }, [route.paper]);
+  }, [route.paper, pen]);
 
   useEffect(
     () =>
-      outbox.onSettled(({ job, note, refused }) => {
+      outbox.onSettled(async ({ job, note, refused }) => {
         if (job.paper !== route.paper) return;
+        await pen.whenUp();
         if (refused && job.op === "create") {
           setNotes((list) => list.filter((n) => n.id !== job.id));
           setComposer((open) => (open && open.id === job.id ? null : open));
@@ -115,7 +145,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
           setNotes((list) => list.map((n) => (n.id === job.id ? { ...note, anchor: n.anchor, body: n.body, color: n.color, shot: n.shot } : n)));
         }
       }),
-    [route.paper],
+    [route.paper, pen],
   );
 
   const touch = (...ids: string[]) => {
@@ -203,7 +233,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   /* A note's picture is taken once the frame showing the note is painted, shown from this browser, and sent after the note. */
   const picture = (id: string, shot: () => Promise<string | null>) =>
     afterPaint(() => {
-      void shot().then((png) => {
+      void pen.whenUp().then(shot).then((png) => {
         if (!png) return;
         outbox.shot(id, route.paper, png);
         setNotes((list) => list.map((n) => (n.id === id ? { ...n, shot: true } : n)));
@@ -321,10 +351,10 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     reanchor(hit.id, { ...hit.anchor, paths: paths.filter((_, k) => k !== stroke) });
   };
 
-  /* The rest that closes a drawing is counted from the moment the pen lifts, never while it is down. */
-  const onPenDown = () => window.clearTimeout(inkTimer.current);
-
+  /* The rest that closes a drawing is counted from the moment the pen lifts (the pen stops the count when it goes down). */
   const onStroke = (page: number, path: number[][] | null) => {
+    window.clearTimeout(holdTimer.current);
+    holdTimer.current = window.setTimeout(() => viewNow.current?.hold(false), 400);
     if (path && inkOpen.current && (inkOpen.current.page !== page || inkOpen.current.color !== color)) flushInk();
     window.clearTimeout(inkTimer.current);
     const open = inkOpen.current;
@@ -416,6 +446,8 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     view.bus.dispatch("find", { source: null, type: "", query: finding, caseSensitive: false, entireWord: false, highlightAll: true, findPrevious: false, matchDiacritics: false });
   }, [finding, view]);
 
+  /* A page whose notes did not change keeps its list, so a new stroke draws one page's marks again, not every page's. */
+  const pagesBefore = useRef(new Map<number, Note[]>());
   const byPage = useMemo(() => {
     const found = new Map<number, Note[]>();
     for (const note of notes) {
@@ -423,20 +455,25 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       if (list) list.push(note);
       else found.set(note.page, [note]);
     }
+    for (const [page, list] of found) {
+      const before = pagesBefore.current.get(page);
+      if (before && before.length === list.length && before.every((note, k) => note === list[k])) found.set(page, before);
+    }
+    pagesBefore.current = found;
     return found;
   }, [notes]);
 
   /* The page layers are memoised; these handlers keep one identity and call the latest closures. */
-  const latest = useRef({ onPenDown, onStroke, onErase, onRegion, onPin, onTextDone, onComposed, setRight, reanchor });
-  latest.current = { onPenDown, onStroke, onErase, onRegion, onPin, onTextDone, onComposed, setRight, reanchor };
+  const latest = useRef({ onStroke, onErase, onRegion, onPin, onTextDone, onComposed, setRight, reanchor });
+  latest.current = { onStroke, onErase, onRegion, onPin, onTextDone, onComposed, setRight, reanchor };
   const handlers = useMemo(
     () => ({
       onPick: (note: Note) => {
         setSelected(note.id);
         if (isComment(note)) latest.current.setRight(true);
       },
-      onPenDown: () => latest.current.onPenDown(),
-      onStroke: (page: number, path: number[][] | null) => latest.current.onStroke(page, path),
+      /* The finished stroke is on the page as a note before the pen's own canvas is wiped, in the same frame. */
+      onStroke: (page: number, path: number[][] | null) => flushSync(() => latest.current.onStroke(page, path)),
       onErase: (page: number, point: Point, aspect: number) => latest.current.onErase(page, point, aspect),
       onRegion: (page: number, box: Box) => latest.current.onRegion(page, box),
       onPin: (page: number, point: Point) => latest.current.onPin(page, point),
@@ -479,6 +516,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       >
         <div className="pdfViewer" />
       </div>
+      <canvas ref={inkCanvas} aria-hidden className="pointer-events-none fixed inset-0 z-20 h-full w-full" />
       {error ? null : <Cover key={route.paper} paper={route.paper} page={route.pageNumber ?? 1} two={two} ready={ready} scroller={container} />}
       {error ? <p className="fixed inset-x-0 top-1/3 text-center text-[var(--color-danger)]">{error}</p> : null}
       {view
@@ -497,10 +535,10 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
                 tool={tool}
                 color={color}
                 aspect={aspect}
+                pen={pen}
                 composer={composer && composer.page === page ? composer : null}
                 textDraft={textDraft && textDraft.page === page ? textDraft : null}
                 onPick={handlers.onPick}
-                onPenDown={handlers.onPenDown}
                 onStroke={handlers.onStroke}
                 onErase={handlers.onErase}
                 onRegion={handlers.onRegion}

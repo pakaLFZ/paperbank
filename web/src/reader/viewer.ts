@@ -64,6 +64,7 @@ type VisiblePages = { first?: { id: number }; last?: { id: number } };
 
 class ReadAheadViewer extends PDFViewer {
   #movedAt = 0;
+  #held = false;
   #wake: number | undefined;
 
   constructor(options: ConstructorParameters<typeof PDFViewer>[0]) {
@@ -71,6 +72,11 @@ class ReadAheadViewer extends PDFViewer {
     this.eventBus.on("scalechanging", () => {
       this.#movedAt = performance.now();
     });
+    const queue = this.renderingQueue;
+    if (queue) {
+      const highest = queue.isHighestPriority.bind(queue);
+      queue.isHighestPriority = (view) => !this.#held && highest(view);
+    }
   }
 
   _scrollUpdate(): void {
@@ -78,7 +84,15 @@ class ReadAheadViewer extends PDFViewer {
     super._scrollUpdate();
   }
 
+  /** While held (the pen is down) pdf.js draws nothing, so the pen has the page's thread to itself: a page being drawn stops at its next step, and goes on when the hold ends. */
+  hold(held: boolean): void {
+    if (this.#held === held) return;
+    this.#held = held;
+    if (!held) this.renderingQueue?.renderHighestPriority(this._getVisiblePages());
+  }
+
   forceRendering(currentlyVisiblePages?: VisiblePages): boolean {
+    if (this.#held) return false;
     if (super.forceRendering(currentlyVisiblePages)) return true;
     const quiet = performance.now() - this.#movedAt;
     if (quiet < QUIET_MS) {
@@ -110,6 +124,8 @@ export type Viewer = {
   bus: EventBus;
   links: PDFLinkService;
   find: PDFFindController;
+  /** Stop or let go pdf.js's drawing of pages (ReadAheadViewer.hold). */
+  hold: (held: boolean) => void;
   destroy: () => void;
 };
 
@@ -146,6 +162,7 @@ export async function openViewer(container: HTMLDivElement, paper: string): Prom
     bus,
     links,
     find,
+    hold: (held) => viewer.hold(held),
     destroy: () => {
       pictures.stop();
       viewer.setDocument(null as unknown as PDFDocumentProxy);

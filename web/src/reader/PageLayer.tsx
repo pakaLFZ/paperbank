@@ -5,6 +5,7 @@ import { fill } from "../notes/colors";
 import { Composer } from "./Composer";
 import { boxOf, clampPoint, noteBounds, toPage, type Box, type Point } from "./geometry";
 import { OverMarks, UnderMarks } from "./Marks";
+import type { Pen } from "./pen";
 import { TEXT_SIZE, textSizeKey, textSizeStep } from "./TextMark";
 import type { Tool } from "./Toolbar";
 
@@ -14,7 +15,7 @@ export type TextDraft = { page: number; point: Point; text: string; size: number
 const pct = (v: number) => `${v * 100}%`;
 
 /** Everything paperbank draws on one page: the marks, the stroke or box being drawn, and any open comment box. */
-export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown, selected, dark, tool, color, aspect, composer, textDraft, onPick, onPenDown, onStroke, onErase, onRegion, onPin, onText, onTextDone, onComposed, onReshape }: {
+export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown, selected, dark, tool, color, aspect, pen, composer, textDraft, onPick, onStroke, onErase, onRegion, onPin, onText, onTextDone, onComposed, onReshape }: {
   page: number;
   host: Host;
   notes: Note[];
@@ -24,10 +25,10 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
   tool: Tool;
   color: string;
   aspect: number;
+  pen: Pen;
   composer: Note | null;
   textDraft: TextDraft | null;
   onPick: (note: Note) => void;
-  onPenDown: () => void;
   onStroke: (page: number, path: number[][] | null) => void;
   onErase: (page: number, point: Point, aspect: number) => void;
   onRegion: (page: number, box: Box) => void;
@@ -38,22 +39,10 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
   onReshape: (note: Note, anchor: Anchor) => void;
 }) {
   const surface = useRef<HTMLDivElement>(null);
-  const liveLine = useRef<SVGPolylineElement>(null);
-  const stroke = useRef<number[][] | null>(null);
   const [drag, setDrag] = useState<{ from: Point; to: Point } | null>(null);
   const [erasing, setErasing] = useState(false);
   const drawing = tool === "pen" || tool === "eraser" || tool === "region" || tool === "text" || tool === "note";
   const pageEl = () => host.over.parentElement as HTMLElement;
-
-  /* The stroke being drawn lives outside React: each pointer sample goes straight into the polyline, so the line follows the pen with no render in between. */
-  const drawLive = () => liveLine.current?.setAttribute("points", (stroke.current ?? []).map(([x, y]) => `${x},${y * aspect}`).join(" "));
-  const finishStroke = () => {
-    const path = stroke.current;
-    if (!path) return;
-    stroke.current = null;
-    onStroke(page, path.length > 1 ? path : null);
-    drawLive();
-  };
 
   const down = (event: React.PointerEvent) => {
     if (event.button !== 0) return;
@@ -63,10 +52,7 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
       window.getSelection()?.removeAllRanges();
     }
     if (tool === "pen") {
-      surface.current?.setPointerCapture(event.pointerId);
-      stroke.current = [point];
-      drawLive();
-      onPenDown();
+      if (surface.current) pen.start(event.nativeEvent, surface.current, pageEl(), color, (path) => onStroke(page, path));
     } else if (tool === "region") {
       surface.current?.setPointerCapture(event.pointerId);
       setDrag({ from: point, to: point });
@@ -77,18 +63,6 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
     }
   };
   const move = (event: React.PointerEvent) => {
-    const path = stroke.current;
-    if (path) {
-      const page = pageEl();
-      const samples = event.nativeEvent.getCoalescedEvents?.() ?? [];
-      for (const sample of samples.length ? samples : [event.nativeEvent]) {
-        const point = clampPoint(toPage(page, sample.clientX, sample.clientY));
-        const last = path[path.length - 1];
-        if (Math.hypot(point[0] - last[0], (point[1] - last[1]) * aspect) > 0.0008) path.push(point);
-      }
-      drawLive();
-      return;
-    }
     if (!drag && !erasing) return;
     const point = clampPoint(toPage(pageEl(), event.clientX, event.clientY));
     if (erasing) onErase(page, point, aspect);
@@ -98,8 +72,6 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
     const point = clampPoint(toPage(pageEl(), event.clientX, event.clientY));
     if (erasing) {
       setErasing(false);
-    } else if (stroke.current) {
-      finishStroke();
     } else if (drag) {
       const box = boxOf(drag.from, point);
       setDrag(null);
@@ -128,14 +100,7 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
               onPointerDown={down}
               onPointerMove={move}
               onPointerUp={up}
-              onPointerCancel={finishStroke}
-              onLostPointerCapture={finishStroke}
             >
-              {tool === "pen" ? (
-                <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 1 ${aspect}`} preserveAspectRatio="none">
-                  <polyline ref={liveLine} points="" stroke={color} strokeWidth={0.003} opacity={0.92} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              ) : null}
               {drag ? (
                 <div
                   className="pointer-events-none absolute rounded-[3px]"
