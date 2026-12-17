@@ -9,16 +9,18 @@
 
 - "the highlight is overlapping with the word causing the word looks less dark. ideally the highlight color sits underneath the words" *(user, 2026-12-09)*
 - "when I draw, there is a lag maybe due to internet, consequently the drawing is like flashing. make it optimisitc" *(user, 2026-12-09)*
+- "when try to draw, during drawing (before release a line), the line is hidden (not showing). also, when the line is drawn, it flickers (flashes, some time s dont display) ... I wish a super responsive interaction" *(user, 2026-12-17)*
 - "text annotation, allow me to change font size via hot key and move their position by dragging the box (also change the size and shape of the text box)" *(user, 2026-12-11)*
 
 ## Behaviour
 
 - **Marks sit under the words.** The layer of highlights, underlines and areas blends with the page as a whole (multiply on a light page, screen on a dark one), so a highlighted word stays as dark as it is unmarked.
+- **The pen line follows the pen.** While the pen is down, every pointer sample (coalesced ones included) goes straight into the line on the page, with no React render in between. Pressing with the pen, the area tool or the eraser starts no text selection (the surface is unselectable, the press is cancelled and any selection is cleared), so pdf.js does not redraw a selection on every move. A cancelled or lost pointer keeps the stroke drawn so far.
 - **Pen strokes never blink.** Strokes collect into one drawing until the pen rests 1.4 s, then become a local note in the same frame; the server's copy replaces it when it answers. A stroke on another page closes the current drawing and starts a new one. A notes list fetched before a local change (a new note, an erased stroke, a deletion) does not undo it on the page.
 
 - **Marks and notes.** The notes panel and the Notes page list a note when it is an area, a pinned comment, or a highlight/underline that carries a comment or replies. A plain highlight, underline, pen stroke or word written on the page is drawn on the page and listed nowhere. Clicking such a mark selects it (Delete removes it) but does not open the notes panel.
 - **Show or hide marks.** An eye button in the reader's top-right row hides every mark on every page and shows them again. While hidden, clicking the page selects nothing. The choice is remembered in this browser.
-- **Instant comment box.** Framing an area, or choosing Comment (or C) on selected words, shows the mark and the comment box in the same frame: the note is created locally first, the server's copy replaces it when it answers, and its picture is taken after the box is on screen.
+- **Instant comment box.** Framing an area, or choosing Comment (or C) on selected words, shows the mark and the comment box in the same frame: the note is created locally first, the server's copy replaces it when it answers, and its picture is taken after the frame showing the box has been painted.
 - **Sending.** Enter sends; Shift+Enter starts a new line; Esc leaves the mark without a comment; a press elsewhere keeps what was typed. The comment shows at once; the server write follows.
 - If the server refuses the new note, the local one disappears.
 - **Deleting is instant too.** Delete (the key, or the bin in a note) takes the note off the page and out of the lists at once; the server write follows, and a note that is still being created is deleted once it exists. Restore and replies behave the same; a reply box sends on Enter, Shift+Enter starts a new line.

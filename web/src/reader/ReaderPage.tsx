@@ -183,7 +183,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   useEffect(() => store(MARKS_SHOWN, marksShown), [marksShown]);
   useEffect(() => store(TWO_PAGES, two), [two]);
 
-  /* A new note is on the page and in the list the instant it is made; the server's copy replaces it when it answers. */
+  /* A new note is on the page and in the list the instant it is made; its picture is taken once that frame is painted, and the server's copy replaces it when it answers. */
   const draft = (fields: NewNote, shot?: () => string | null): Note => {
     const now = new Date().toISOString();
     const local: Note = {
@@ -204,7 +204,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     };
     setNotes((list) => [...list, local]);
     unsettled.current.add(local.id);
-    const saving = new Promise<void>((resolve) => requestAnimationFrame(() => resolve())).then(() =>
+    const saving = new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve))).then(() =>
       api.create({ ...fields, shot: shot?.() ?? undefined }),
     );
     created.current.set(local.id, saving);

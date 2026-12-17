@@ -38,18 +38,34 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
   onReshape: (note: Note, anchor: Anchor) => void;
 }) {
   const surface = useRef<HTMLDivElement>(null);
-  const [stroke, setStroke] = useState<number[][] | null>(null);
+  const liveLine = useRef<SVGPolylineElement>(null);
+  const stroke = useRef<number[][] | null>(null);
   const [drag, setDrag] = useState<{ from: Point; to: Point } | null>(null);
   const [erasing, setErasing] = useState(false);
   const drawing = tool === "pen" || tool === "eraser" || tool === "region" || tool === "text" || tool === "note";
   const pageEl = () => host.over.parentElement as HTMLElement;
 
+  /* The stroke being drawn lives outside React: each pointer sample goes straight into the polyline, so the line follows the pen with no render in between. */
+  const drawLive = () => liveLine.current?.setAttribute("points", (stroke.current ?? []).map(([x, y]) => `${x},${y * aspect}`).join(" "));
+  const finishStroke = () => {
+    const path = stroke.current;
+    if (!path) return;
+    stroke.current = null;
+    if (path.length > 1) onStroke(page, path);
+    drawLive();
+  };
+
   const down = (event: React.PointerEvent) => {
     if (event.button !== 0) return;
     const point = clampPoint(toPage(pageEl(), event.clientX, event.clientY));
+    if (tool === "pen" || tool === "region" || tool === "eraser") {
+      event.preventDefault();
+      window.getSelection()?.removeAllRanges();
+    }
     if (tool === "pen") {
       surface.current?.setPointerCapture(event.pointerId);
-      setStroke([point]);
+      stroke.current = [point];
+      drawLive();
     } else if (tool === "region") {
       surface.current?.setPointerCapture(event.pointerId);
       setDrag({ from: point, to: point });
@@ -60,22 +76,29 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
     }
   };
   const move = (event: React.PointerEvent) => {
-    if (!stroke && !drag && !erasing) return;
+    const path = stroke.current;
+    if (path) {
+      const page = pageEl();
+      const samples = event.nativeEvent.getCoalescedEvents?.() ?? [];
+      for (const sample of samples.length ? samples : [event.nativeEvent]) {
+        const point = clampPoint(toPage(page, sample.clientX, sample.clientY));
+        const last = path[path.length - 1];
+        if (Math.hypot(point[0] - last[0], (point[1] - last[1]) * aspect) > 0.0008) path.push(point);
+      }
+      drawLive();
+      return;
+    }
+    if (!drag && !erasing) return;
     const point = clampPoint(toPage(pageEl(), event.clientX, event.clientY));
     if (erasing) onErase(page, point, aspect);
-    if (stroke) {
-      const last = stroke[stroke.length - 1];
-      if (Math.hypot(point[0] - last[0], (point[1] - last[1]) * aspect) > 0.0015) setStroke([...stroke, point]);
-    }
     if (drag) setDrag({ ...drag, to: point });
   };
   const up = (event: React.PointerEvent) => {
     const point = clampPoint(toPage(pageEl(), event.clientX, event.clientY));
     if (erasing) {
       setErasing(false);
-    } else if (stroke) {
-      if (stroke.length > 1) onStroke(page, stroke);
-      setStroke(null);
+    } else if (stroke.current) {
+      finishStroke();
     } else if (drag) {
       const box = boxOf(drag.from, point);
       setDrag(null);
@@ -106,15 +129,17 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
           {drawing ? (
             <div
               ref={surface}
-              className="absolute inset-0 touch-none"
+              className="pb-surface absolute inset-0 touch-none select-none"
               style={{ pointerEvents: "auto", cursor: tool === "text" ? "text" : tool === "eraser" ? "cell" : "crosshair" }}
               onPointerDown={down}
               onPointerMove={move}
               onPointerUp={up}
+              onPointerCancel={finishStroke}
+              onLostPointerCapture={finishStroke}
             >
-              {stroke ? (
+              {tool === "pen" ? (
                 <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 1 ${aspect}`} preserveAspectRatio="none">
-                  <polyline points={stroke.map(([x, y]) => `${x},${y * aspect}`).join(" ")} stroke={color} strokeWidth={0.003} opacity={0.92} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                  <polyline ref={liveLine} points="" stroke={color} strokeWidth={0.003} opacity={0.92} fill="none" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               ) : null}
               {drag ? (
