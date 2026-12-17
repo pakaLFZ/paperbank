@@ -56,7 +56,7 @@ def watch(notes: Notes, after: int | None, once: bool) -> dict:
     while True:
         for event in notes.events(seq):
             seq = event["seq"]
-            if event["author"] != READER:
+            if event["author"] != READER or event["kind"] in ("invite", "answer"):
                 continue
             print(json.dumps(watch_line(notes, event), ensure_ascii=False), flush=True)
             printed += 1
@@ -72,38 +72,44 @@ def agent_name(args, fix: str) -> str:
     return author
 
 
-def highlight(store, notes: Notes, conn, paper: str, quotes: list[str], args) -> dict:
-    """Every sentence is found exactly once before any is written, so a refused call leaves no highlight behind."""
+def locate(store, paper: str, quotes: list[str], page: int | None, command: str) -> list[dict]:
+    """Where each sentence stands: exactly one place each (on `page` when given), or a refusal naming the fix. `command` is the verb the fixes repeat, e.g. "paperbank notes highlight"."""
     import pymupdf
 
-    read_fix = f"paperbank read {paper[:8]} --pages {args.page or 1}  (copy the sentence's words exactly)"
-    author = agent_name(args, f"paperbank notes highlight {paper[:8]} 'sentence' --as agent")
+    read_fix = f"paperbank read {paper[:8]} --pages {page or 1}  (copy the sentence's words exactly)"
     found = []
     with pymupdf.open(store.locate(paper) / "paper.pdf") as doc:
-        if args.page is not None and not 1 <= args.page <= doc.page_count:
-            raise Refusal("bad_page", f"--page from 1 to {doc.page_count}", f"paperbank notes highlight {paper[:8]} 'sentence' --page 1")
-        numbers = [args.page] if args.page else range(1, doc.page_count + 1)
+        if page is not None and not 1 <= page <= doc.page_count:
+            raise Refusal("bad_page", f"--page from 1 to {doc.page_count}", f"{command} {paper[:8]} 'sentence' --page 1")
+        numbers = [page] if page else range(1, doc.page_count + 1)
         for quote in quotes:
             hits = []
             for number in numbers:
-                page = doc[number - 1]
-                words = page.get_text("words")
+                sheet = doc[number - 1]
+                words = sheet.get_text("words")
                 for covered in sentence.occurrences(quote, words):
                     hits.append({
                         "page": number,
-                        "rects": sentence.line_rects(words, covered, page.rect.width, page.rect.height),
+                        "rects": sentence.line_rects(words, covered, sheet.rect.width, sheet.rect.height),
                         "quote": sentence.matched_text(words, covered),
                     })
             if not hits:
-                where = f"page {args.page}" if args.page else "any page"
+                where = f"page {page}" if page else "any page"
                 raise Refusal("sentence_not_found", f"the words of '{quote[:80]}' as they stand on {where}", read_fix)
             if len(hits) > 1:
                 pages = []
                 for hit in hits:
                     pages.append(hit["page"])
                 raise Refusal("sentence_ambiguous", f"one place for '{quote[:80]}'; it stands on pages {pages}",
-                              f"paperbank notes highlight {paper[:8]} '<a longer sentence>' --page {pages[0]}", pages=pages)
+                              f"{command} {paper[:8]} '<a longer sentence>' --page {pages[0]}", pages=pages)
             found.append(hits[0])
+    return found
+
+
+def highlight(store, notes: Notes, conn, paper: str, quotes: list[str], args) -> dict:
+    """Every sentence is found exactly once before any is written, so a refused call leaves no highlight behind."""
+    author = agent_name(args, f"paperbank notes highlight {paper[:8]} 'sentence' --as agent")
+    found = locate(store, paper, quotes, args.page, "paperbank notes highlight")
     reference = routes.reference_text(conn, paper)
     made = []
     for hit in found:

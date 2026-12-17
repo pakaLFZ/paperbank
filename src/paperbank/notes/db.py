@@ -9,7 +9,9 @@ kept with `deleted` set and can be restored; nothing is removed.
   titles     the title the reader gave a paper (rename); the paper's record.json keeps the registry's
   pins       the papers the reader pinned, and when
   settings   the reader's choices on the Settings page, one value per key (cite_style)
-  events     every write, in order, so `paperbank notes watch` can follow them
+  events     every write, in order, so `paperbank notes watch` can follow them (and each invitation, kind "invite")
+  viewing    one row: the paper and page open in the reader and the words selected there (attention.py)
+  invitations  an agent's request that the reader look at a page or a sentence, and the reader's answer (attention.py)
   notes_fts  the note's quote, comment, replies, tags and its paper's reference, for search
 """
 
@@ -39,6 +41,11 @@ CREATE TABLE IF NOT EXISTS reading (paper TEXT PRIMARY KEY, page INTEGER NOT NUL
 CREATE TABLE IF NOT EXISTS titles (paper TEXT PRIMARY KEY, title TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS pins (paper TEXT PRIMARY KEY, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS viewing (id INTEGER PRIMARY KEY CHECK (id = 1), paper TEXT, page INTEGER, selection TEXT,
+  at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS invitations (
+  id TEXT PRIMARY KEY, paper TEXT NOT NULL, page INTEGER NOT NULL, rects TEXT NOT NULL, quote TEXT NOT NULL,
+  text TEXT NOT NULL, author TEXT NOT NULL, created TEXT NOT NULL, status TEXT NOT NULL, answered TEXT);
 CREATE TABLE IF NOT EXISTS events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, kind TEXT NOT NULL, note TEXT NOT NULL,
   message TEXT, author TEXT NOT NULL);

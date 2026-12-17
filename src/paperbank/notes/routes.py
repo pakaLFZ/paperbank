@@ -30,6 +30,10 @@
   POST   /api/reading                    {paper, page}
   GET    /api/export/<paper id>.md       the paper's notes as Markdown
   GET    /api/events?after=<seq>         server-sent events, one per write, from any writer (an agent's CLI too)
+  GET    /api/viewing                    the paper and page open in the reader and the words selected there
+  POST   /api/viewing                    {paper, page, selection: null | {page, quote, rects}}: the reader's own report
+  GET    /api/invitations?pending=1      agents' invitations to look at a page or sentence (attention.py)
+  POST   /api/invitations/<id>           {answer: followed | declined}
   GET    /shot/<note id>.png             the picture of a region note
   POST   /api/files                      raw bytes of a file attached to a comment (header X-Filename, URL-encoded);
                                          answers {url, name, size, type}; the file is kept under its sha256
@@ -54,7 +58,7 @@ from .. import index as index_mod
 from .. import search as search_mod
 from ..identity import resolve_prefix
 from ..refusal import Refusal
-from . import shape
+from . import attention, shape
 from .db import READER, Notes
 from .dropin import dropin_for
 from .folders import folders
@@ -362,6 +366,16 @@ def route(handler, method: str, path: str, args: dict, body: dict, conn, notes: 
         shot = base64.b64decode(body["shot"].split(",")[-1]) if body.get("shot") else None
         note = notes.create({**body, "paper": paper}, READER, reference_text(conn, paper), shot)
         handler.json(with_papers(conn, [note], notes.titles())[0])
+        return True
+    if path == "/api/viewing" and method in ("GET", "POST"):
+        handler.json((attention.set_viewing(notes, body) if method == "POST" else attention.viewing(notes)) or {})
+        return True
+    if method == "GET" and path == "/api/invitations":
+        found = attention.invitations(notes, pending=bool(args.get("pending")))
+        handler.json({"invitations": with_papers(conn, found, notes.titles())})
+        return True
+    if method == "POST" and path.startswith("/api/invitations/"):
+        handler.json(attention.answer(notes, path.rsplit("/", 1)[1], str(body.get("answer") or ""), READER))
         return True
     parts = path.split("/")
     if len(parts) >= 4 and parts[2] == "notes":

@@ -16,6 +16,7 @@ import { printPdf } from "./printPdf";
 import { hitNote, hitPath, noteBounds, readSelection, shotOf, toPage, type Box, type Point } from "./geometry";
 import { PageLayer, type TextDraft } from "./PageLayer";
 import { FindBar, Outline, Pane, PaperNotes } from "./Panels";
+import { onSpot, takeSpot } from "./attention";
 import { createPen } from "./pen";
 import { usePeek } from "./usePeek";
 import { useLinkMenu } from "./LinkMenu";
@@ -201,6 +202,44 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     const timer = window.setTimeout(() => void api.read(paper.id, current), 1500);
     return () => window.clearTimeout(timer);
   }, [current, paper]);
+
+  /* What the reader sees and selects, for an agent (`paperbank viewing`): sent a moment after it settles, never waited on. */
+  useEffect(() => {
+    const seen = {
+      paper: route.paper,
+      page: current,
+      selection: selection ? { page: selection.page, quote: selection.quote, rects: selection.rects } : null,
+    };
+    const timer = window.setTimeout(() => void api.viewing(seen).catch(() => undefined), 250);
+    return () => window.clearTimeout(timer);
+  }, [route.paper, current, selection]);
+  useEffect(() => () => void api.viewing({ paper: null, page: null, selection: null }).catch(() => undefined), []);
+
+  /* An invitation followed to this paper: the view glides to the words (or the page) and lights them up as a selection would, for a moment. */
+  const [glow, setGlow] = useState<{ page: number; rects: number[][]; at: number } | null>(null);
+  useEffect(() => {
+    if (!view || !ready) return;
+    const show = () => {
+      const spot = takeSpot(route.paper);
+      const scroller = container.current;
+      const div = spot && scroller ? pageDiv(scroller, spot.page) : null;
+      if (!spot || !scroller || !div) return;
+      const box = noteBounds({ rects: spot.rects });
+      const page = div.getBoundingClientRect();
+      const top = page.top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+      const target = box ? top + ((box[1] + box[3]) / 2) * page.height - scroller.clientHeight / 2 : top - 56;
+      const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      scroller.scrollTo({ top: Math.max(0, target), behavior: smooth ? "smooth" : "auto" });
+      if (spot.rects.length) setGlow({ page: spot.page, rects: spot.rects, at: spot.at });
+    };
+    show();
+    return onSpot(show);
+  }, [view, ready, route.paper]);
+  useEffect(() => {
+    if (!glow) return;
+    const timer = window.setTimeout(() => setGlow(null), 4600);
+    return () => window.clearTimeout(timer);
+  }, [glow]);
 
   /* The zoom readout is written straight to its element: a zoom gesture re-renders nothing. */
   const showScale = useCallback((scale: number) => {
@@ -536,6 +575,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
                 color={color}
                 aspect={aspect}
                 pen={pen}
+                glow={glow && glow.page === page ? glow : null}
                 composer={composer && composer.page === page ? composer : null}
                 textDraft={textDraft && textDraft.page === page ? textDraft : null}
                 onPick={handlers.onPick}

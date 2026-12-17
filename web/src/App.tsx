@@ -4,6 +4,7 @@ import { useRoute } from "./nav";
 import { ReaderPage } from "./reader/ReaderPage";
 import { SettingsPage } from "./settings/SettingsPage";
 import { TopicsPage } from "./topics/TopicsPage";
+import { Invitations } from "./ui/Invitations";
 import { Toaster } from "./ui/toast";
 import { Tips } from "./ui/Tip";
 
@@ -22,6 +23,7 @@ export function App() {
       ) : (
         <LibraryPage initial={route.q} />
       )}
+      <Invitations />
       <Toaster />
     </Tips>
   );

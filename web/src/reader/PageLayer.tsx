@@ -15,7 +15,7 @@ export type TextDraft = { page: number; point: Point; text: string; size: number
 const pct = (v: number) => `${v * 100}%`;
 
 /** Everything paperbank draws on one page: the marks, the stroke or box being drawn, and any open comment box. */
-export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown, selected, dark, tool, color, aspect, pen, composer, textDraft, onPick, onStroke, onErase, onRegion, onPin, onText, onTextDone, onComposed, onReshape }: {
+export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown, selected, dark, tool, color, aspect, pen, glow, composer, textDraft, onPick, onStroke, onErase, onRegion, onPin, onText, onTextDone, onComposed, onReshape }: {
   page: number;
   host: Host;
   notes: Note[];
@@ -26,6 +26,8 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
   color: string;
   aspect: number;
   pen: Pen;
+  /** Words an invitation pointed at, lit up for a moment as a selection would be; `at` restarts the light. */
+  glow: { rects: number[][]; at: number } | null;
   composer: Note | null;
   textDraft: TextDraft | null;
   onPick: (note: Note) => void;
@@ -89,6 +91,16 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
   return (
     <>
       {marksShown ? createPortal(<UnderMarks notes={notes} selected={selected} dark={dark} />, host.under) : null}
+      {glow
+        ? createPortal(
+            <>
+              {glow.rects.map((rect, k) => (
+                <div key={`${glow.at}:${k}`} className="pb-glow" style={{ left: pct(rect[0]), top: pct(rect[1]), width: pct(rect[2] - rect[0]), height: pct(rect[3] - rect[1]) }} />
+              ))}
+            </>,
+            host.under,
+          )
+        : null}
       {createPortal(
         <>
           {marksShown ? <OverMarks notes={notes} selected={selected} aspect={aspect} onPick={onPick} onReshape={onReshape} /> : null}

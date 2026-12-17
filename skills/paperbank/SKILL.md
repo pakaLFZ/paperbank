@@ -72,6 +72,13 @@ or a picture, an optional Markdown comment, tags and a thread.
     paperbank notes reply <note id> 'text'      # answer in the thread; the user sees it at once
     paperbank notes export <paper id>           # that paper's notes as Markdown with references
     paperbank notes highlight <paper id> 'sentence' ['sentence'...] [--page N] [--comment 'why it matters']
+    paperbank viewing                           # the paper and page the user has open, and the words they selected
+    paperbank invite <paper id> ['sentence'] [--page N] [--text 'why'] [--wait]   # a notification; Show me scrolls there
+
+When the user says "this", "here" or "the selected sentence", run `paperbank viewing` first: it names the paper, the
+page and the selected words. To show the user a place, send `paperbank invite` with the sentence exactly as
+`paperbank read` printed it and a short reason; never ask them to scroll themselves. The view moves only if they
+press Show me; `--wait` tells you whether they did.
 
 The notes are written for the user to read later, not as tasks: reply when the user asks a question in a comment or
 asks you to, and cite the page you answer from.

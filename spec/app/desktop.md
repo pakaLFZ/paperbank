@@ -42,7 +42,8 @@ The contract between UI and server is the HTTP API in `src/paperbank/notes/route
 | read and search the library, papers, pages | `paperbank search`, `show`, `read` (CLI); `GET /api/library`, `/api/paper/<id>` |
 | read, write, answer, follow notes | `paperbank notes search/show/reply/watch/export`; the app shows agent replies live through `/api/events` |
 | attach a file or name a paper in a reply | `POST /api/files`, then `[@Label](/read/<id>)` or `![name](/files/...)` in the reply's Markdown |
-| see what the user is reading | `paperbank viewing` → `GET /api/viewing`: paper, page, open note, selected words (posted by the app as they change) |
+| see what the user is reading | `paperbank viewing` → `GET /api/viewing`: paper, page, selected words (posted by the app as they change; `reader/agent-attention.md`) |
+| show the user a place | `paperbank invite <id> ['sentence']`: a notification; on Show me the app scrolls there and lights the words up (`reader/agent-attention.md`) |
 | take the app somewhere | `paperbank open <id> [--page N] [--note ID]` → `POST /api/navigate`, which the running app receives as an event and follows; with no app running it starts one (desktop) or opens the browser (as today) |
 | use it as tools | an MCP stdio server exposing the CLI verbs as tools, the same functions behind both (folio's `mcp` design) |
 
@@ -56,7 +57,7 @@ The contract between UI and server is the HTTP API in `src/paperbank/notes/route
 ## Status
 
 - Built: `server()` seam, desktop-origin CORS with preflight, byte ranges and caching for PDFs, server-relative addresses in notes, a wheel with the web app inside (`python -m build`, `twine check` passes, installs and runs in a clean environment).
-- Not built: `src-tauri/` (this machine has no Rust toolchain, so nothing there could be compiled or checked), the frozen sidecar binary, `GET/POST /api/viewing`, `POST /api/navigate` and its CLI verbs, the deep link, the MCP server.
+- Not built: `src-tauri/` (this machine has no Rust toolchain, so nothing there could be compiled or checked), the frozen sidecar binary, `POST /api/navigate` and its CLI verbs, the deep link, the MCP server.
 
 ## Where it lives
 

@@ -345,6 +345,35 @@
   mix-blend-mode: screen;
 }
 
+/* Words an invitation pointed at, lit as the browser lights a selection, then let go (PageLayer, glow). */
+.pb-glow {
+  position: absolute;
+  border-radius: 2px;
+  background: color-mix(in srgb, #2a6cf0 30%, transparent);
+  animation: pb-glow 4.4s var(--ease) forwards;
+}
+
+@keyframes pb-glow {
+  0% {
+    opacity: 0;
+  }
+  10%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pb-glow {
+    animation-duration: 0.01s;
+    animation-delay: 4s;
+    opacity: 1;
+  }
+}
+
 .pb-draw {
   position: absolute;
   inset: 0;

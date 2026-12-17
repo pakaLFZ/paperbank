@@ -76,6 +76,23 @@ export type NewNote = {
 
 export type Changes = Partial<Pick<Note, "body" | "color" | "tags" | "anchor" | "quote">>;
 
+/** Words the reader selected: their page, the text, and one rectangle per line as fractions of the page. */
+export type Selection = { page: number; quote: string; rects: number[][] };
+
+/** An agent's request that the reader look at a page, or at a sentence on it (`paperbank invite`). */
+export type Invitation = {
+  id: string;
+  paper: string;
+  page: number;
+  rects: number[][];
+  quote: string;
+  text: string;
+  author: string;
+  created: string;
+  status: "pending" | "followed" | "declined";
+  source?: Paper | null;
+};
+
 export type NoteQuery = {
   q?: string;
   paper?: string;
@@ -165,6 +182,9 @@ export const api = {
   reply: (id: string, body: string) => call<Note>("POST", `/api/notes/${id}/messages`, { body }),
   unreply: (id: string, message: string) => call<Note>("DELETE", `/api/notes/${id}/messages/${message}`),
   read: (paper: string, page: number) => call<{ ok: boolean }>("POST", "/api/reading", { paper, page }),
+  viewing: (seen: { paper: string | null; page: number | null; selection: Selection | null }) => call<unknown>("POST", "/api/viewing", seen),
+  invitations: () => call<{ invitations: Invitation[] }>("GET", "/api/invitations?pending=1"),
+  answer: (id: string, answer: "followed" | "declined") => call<Invitation>("POST", `/api/invitations/${id}`, { answer }),
   cite: (paper: string) => call<Citation>("GET", `/api/cite/${paper}`),
   settings: () => call<Settings>("GET", "/api/settings"),
   saveSettings: (changes: Partial<Pick<Settings, "cite_style">>) => call<Settings>("PATCH", "/api/settings", changes),

@@ -256,6 +256,9 @@ paperbank notes reply <note id> 'text' [--as A]  # a reply in the thread (A defa
 paperbank notes watch [--once] [--after SEQ]     # one JSON line per thing the reader did: note, edit, message, delete
 paperbank notes export <paper id>                # the paper's notes as Markdown, each quote with its reference
 paperbank notes highlight <paper id> 'sentence' ['sentence'...] [--page N] [--color #rrggbb] [--comment 'why'] [--tag T] [--as A]
+paperbank viewing                                   # the paper and page open in the reader, and the words selected there
+paperbank invite <paper id> ['sentence'] [--page N] [--text 'why'] [--as NAME] [--wait] [--timeout S]
+paperbank invitations [--pending]
                                                  # highlight each sentence, copied from paperbank read, where it stands in the PDF
 ```
 

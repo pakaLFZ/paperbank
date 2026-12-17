@@ -14,7 +14,7 @@ import sys
 
 from .. import citestyles
 from ..refusal import Refusal
-from . import connect, curate, find, ideas, library, literature, notes, requests, terminal, topics
+from . import attention, connect, curate, find, ideas, library, literature, notes, requests, terminal, topics
 from .envelope import emit, refuse
 
 EPILOG = """examples:
@@ -210,6 +210,7 @@ def parser() -> argparse.ArgumentParser:
     s.set_defaults(run=connect.cmd_connect)
 
     notes.add_parser(sub)
+    attention.add_parser(sub)
     topics.add_parser(sub)
 
     s = sub.add_parser("schema", help="print a JSON Schema: analysis | record | envelope | query | policy | idea | gap | relation")
