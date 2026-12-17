@@ -15,7 +15,7 @@ import { download, exportWithMarks } from "./exportPdf";
 import { printPdf } from "./printPdf";
 import { hitNote, hitPath, noteBounds, readSelection, shotOf, toPage, type Box, type Point } from "./geometry";
 import { PageLayer, type TextDraft } from "./PageLayer";
-import { FindBar, Outline, Pane, PaperNotes } from "./Panels";
+import { FindBar, Outline, Pane, PaperNotes, type FindCount } from "./Panels";
 import { onSpot, takeSpot } from "./attention";
 import { createPen } from "./pen";
 import { usePeek } from "./usePeek";
@@ -79,6 +79,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   const [left, setLeft] = useState(false);
   const [right, setRight] = useState(Boolean(route.note));
   const [finding, setFinding] = useState<string | null>(route.find);
+  const [findCount, setFindCount] = useState<FindCount>(null);
   const readout = useRef<HTMLSpanElement>(null);
   const readoutTimer = useRef<number | undefined>(undefined);
   const zoom = useRef<GestureZoom | null>(null);
@@ -240,6 +241,18 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     const timer = window.setTimeout(() => setGlow(null), 4600);
     return () => window.clearTimeout(timer);
   }, [glow]);
+
+  /* pdf.js counts the places found as it reads the pages, and says which one is shown after each step. */
+  useEffect(() => {
+    if (!view) return;
+    const onCount = ({ matchesCount }: { matchesCount: { current: number; total: number } }) => setFindCount({ current: matchesCount.current, total: matchesCount.total });
+    view.bus.on("updatefindmatchescount", onCount);
+    view.bus.on("updatefindcontrolstate", onCount);
+    return () => {
+      view.bus.off("updatefindmatchescount", onCount);
+      view.bus.off("updatefindcontrolstate", onCount);
+    };
+  }, [view]);
 
   /* The zoom readout is written straight to its element: a zoom gesture re-renders nothing. */
   const showScale = useCallback((scale: number) => {
@@ -481,6 +494,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   }, [view, showScale]);
 
   useEffect(() => {
+    setFindCount(null);
     if (!view || finding === null) return;
     view.bus.dispatch("find", { source: null, type: "", query: finding, caseSensitive: false, entireWord: false, highlightAll: true, findPrevious: false, matchDiacritics: false });
   }, [finding, view]);
@@ -690,6 +704,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       {finding !== null ? (
         <FindBar
           value={finding}
+          count={findCount}
           onChange={setFinding}
           onStep={(back) => view?.bus.dispatch("find", { source: null, type: "again", query: finding, caseSensitive: false, entireWord: false, highlightAll: true, findPrevious: back, matchDiacritics: false })}
           onClose={() => {

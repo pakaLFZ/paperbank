@@ -115,14 +115,19 @@ export function PaperNotes({ notes, selected, onSelect, onChange, onRemove }: {
   );
 }
 
-export function FindBar({ value, onChange, onStep, onClose }: {
+/** How many places the words were found and which one is shown, as pdf.js counts them; null until it has answered for these words. */
+export type FindCount = { current: number; total: number } | null;
+
+export function FindBar({ value, count, onChange, onStep, onClose }: {
   value: string;
+  count: FindCount;
   onChange: (value: string) => void;
   onStep: (back: boolean) => void;
   onClose: () => void;
 }) {
+  const shown = !value.trim() || !count ? "" : count.total === 0 ? "No matches" : `${count.current || 1} of ${count.total}`;
   return (
-    <div className="glass fixed right-2 top-12 z-30 flex h-11 w-[min(340px,calc(100vw-24px))] items-center gap-1 rounded-[var(--radius-menu)] pl-3 pr-1 animate-[rise_160ms_var(--ease)]">
+    <div className="glass fixed right-2 top-12 z-30 flex h-11 w-[min(400px,calc(100vw-24px))] items-center gap-1 rounded-[var(--radius-menu)] pl-3 pr-1 animate-[rise_160ms_var(--ease)]">
       <input
         autoFocus
         value={value}
@@ -135,6 +140,13 @@ export function FindBar({ value, onChange, onStep, onClose }: {
         aria-label="Find in this paper"
         className="min-w-0 flex-1 bg-transparent text-[14px] outline-none"
       />
+      <span
+        role="status"
+        aria-live="polite"
+        className={clsx("shrink-0 whitespace-nowrap pr-1 text-[12.5px] tabular-nums", count?.total === 0 ? "text-[var(--color-danger)]" : "text-[var(--color-ink-faint)]")}
+      >
+        {shown}
+      </span>
       <IconButton label="Previous" keys="Shift Enter" onClick={() => onStep(true)}>
         <ChevronUp size={16} strokeWidth={1.7} />
       </IconButton>
