@@ -2,11 +2,13 @@
 //! ssh host (its `paperbank serve` forwarded here over ssh), and Local, a library on this machine (a local
 //! `paperbank serve`). The window opens at once; each bank connects in the background on its own fixed loopback port,
 //! and the page shows how each stands (`bank_states`), asks for another try (`bank_retry`) and reads and saves the
-//! connection settings from its Settings page (`connection_get`, `connection_set`). The library is reached
+//! connection settings from its Settings page and its setup guide (`connection_get`, `connection_set`), and checks and
+//! trusts the Cloud host's key for the guide (`host_key_known`, `host_key_scan`, `host_key_trust`). The library is reached
 //! only through the servers' HTTP routes, as in a browser; commands are for the shell alone (spec/app/desktop.md).
 
 mod banks;
 mod connection;
+mod hostkey;
 mod links;
 mod local;
 mod process;
@@ -52,6 +54,24 @@ fn connection_set(app: AppHandle, settings: connection::Settings) -> Result<(), 
         start_local(&app);
     }
     Ok(())
+}
+
+/// Whether ~/.ssh/known_hosts knows the Cloud host (the setup guide's Host key step).
+#[tauri::command]
+fn host_key_known(app: AppHandle, host: String) -> Result<bool, String> {
+    hostkey::known(&app, &host)
+}
+
+/// The keys the host offers now, with fingerprints, for the user to check before trusting them.
+#[tauri::command]
+async fn host_key_scan(host: String) -> Result<Vec<hostkey::Offered>, String> {
+    tauri::async_runtime::spawn_blocking(move || hostkey::scan(&host)).await.map_err(|e| e.to_string())?
+}
+
+/// Add exactly the lines the user was shown to ~/.ssh/known_hosts.
+#[tauri::command]
+fn host_key_trust(app: AppHandle, host: String, lines: Vec<String>) -> Result<(), String> {
+    hostkey::trust(&app, &host, &lines)
 }
 
 #[tauri::command]
@@ -100,7 +120,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![bank_states, bank_retry, connection_get, connection_set])
+        .invoke_handler(tauri::generate_handler![bank_states, bank_retry, connection_get, connection_set, host_key_known, host_key_scan, host_key_trust])
         .setup(|app| {
             let shell = Shell {
                 cloud: Arc::new(Bank::new("cloud", "Cloud")?),

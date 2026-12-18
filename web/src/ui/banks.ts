@@ -36,11 +36,18 @@ export async function choosePath(folder: boolean, start: string): Promise<string
   const chosen = await open({ directory: folder, multiple: false, defaultPath: start && !start.startsWith("~") ? start : undefined });
   return typeof chosen === "string" ? chosen : null;
 }
+/** The Cloud host's key in ~/.ssh/known_hosts (src-tauri/src/hostkey.rs): known, offered now, trusted as shown. */
+export type HostKey = { line: string; kind: string; fingerprint: string };
+export const hostKeyKnown = (host: string) => shell<boolean>("host_key_known", { host });
+export const hostKeyScan = (host: string) => shell<HostKey[]>("host_key_scan", { host });
+export const hostKeyTrust = (host: string, lines: string[]) => shell<void>("host_key_trust", { host, lines });
 export const retryBank = (key: string) => shell<void>("bank_retry", { key });
 
-/** The host's short name: li.fuzhi@fornax.nus.edu.sg is fornax. */
+/** The host's short name: li.fuzhi@fornax.nus.edu.sg is fornax; an address such as 172.20.6.26 stays whole. */
 function hostName(place: string): string {
-  return (place.split("@").pop() ?? place).split(".")[0] || place;
+  const host = place.split("@").pop() ?? place;
+  if (/^[\d.]+$|:/.test(host)) return host;
+  return host.split(".")[0] || place;
 }
 
 /** How a bank is named on screen: "This device", or "Cloud (fornax)" after its ssh host. */

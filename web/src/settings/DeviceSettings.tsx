@@ -5,15 +5,15 @@ import { IconButton } from "../ui/controls";
 import { toast } from "../ui/toast";
 
 type Pick = "file" | "folder";
-type Field = { part: "cloud" | "local"; key: string; label: string; hint?: string; pick?: Pick; placeholder?: string };
+export type Field = { part: "cloud" | "local"; key: string; label: string; hint?: string; pick?: Pick; placeholder?: string };
 
-const CLOUD: Field[] = [
+export const CLOUD: Field[] = [
   { part: "cloud", key: "host", label: "Host", hint: "the ssh host holding the library", placeholder: "cluster.example.org" },
   { part: "cloud", key: "user", label: "User" },
   { part: "cloud", key: "key", label: "Key", hint: "private key file; ~ is your home", pick: "file", placeholder: "~/.ssh/id_ed25519" },
   { part: "cloud", key: "serve", label: "Start command", hint: "run on the host to start its reader" },
 ];
-const LOCAL: Field[] = [
+export const LOCAL: Field[] = [
   { part: "local", key: "root", label: "Library folder", pick: "folder" },
   { part: "local", key: "paperbank", label: "paperbank program", hint: 'pip install "paperbank[pymupdf,cite]"', pick: "file" },
 ];
@@ -22,7 +22,7 @@ const INPUT = "h-9 min-w-0 flex-1 rounded-[var(--radius-control)] bg-[var(--colo
 const BUTTON = "h-8 rounded-[var(--radius-control)] px-3 text-[13px] text-[var(--color-ink-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-ink)]";
 
 /** One value: read with a Copy button, or, while editing, typed, with Choose… for a file or folder from the system's picker. */
-function Value({ field, value, editing, onChange }: { field: Field; value: string; editing: boolean; onChange: (value: string) => void }) {
+export function Value({ field, value, editing, onChange }: { field: Field; value: string; editing: boolean; onChange: (value: string) => void }) {
   const [copied, setCopied] = useState(false);
   const copy = () => {
     void navigator.clipboard.writeText(value).then(() => {
@@ -52,7 +52,7 @@ function Value({ field, value, editing, onChange }: { field: Field; value: strin
         </span>
       ) : (
         <span className="flex min-w-0 items-center gap-1">
-          <span className="min-w-0 flex-1 select-text truncate font-[family-name:var(--font-mono)] text-[13px] text-[var(--color-ink-muted)]" title={value}>
+          <span className="min-w-0 flex-1 select-text truncate font-[family-name:var(--font-mono)] text-[13px] text-[var(--color-ink-muted)]">
             {value || <span className="text-[var(--color-ink-faint)]">not set</span>}
           </span>
           {value ? (
