@@ -24,6 +24,7 @@ import { resizedText, textSizeKey } from "./TextMark";
 import { SelectionBar } from "./SelectionBar";
 import { Toolbar, TOOLS, type Tool } from "./Toolbar";
 import { Cover } from "./Cover";
+import { PageNumbers, Scrollbars } from "./PageChrome";
 import { useViewer } from "./useViewer";
 import { pageDiv } from "./viewer";
 import { gestureZoom, type GestureZoom } from "./zoom";
@@ -565,10 +566,12 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       <div
         ref={container}
         onMouseUp={onMouseUp}
-        className="absolute inset-0 overflow-auto pb-24 pt-12"
+        className="pb-scroller absolute inset-0 overflow-auto pb-24 pt-12"
       >
         <div className="pdfViewer" />
+        <PageNumbers container={container} bus={view?.bus ?? null} leftOpen={left} />
       </div>
+      <Scrollbars container={container} bus={view?.bus ?? null} rightOpen={right} />
       <canvas ref={inkCanvas} aria-hidden className="pointer-events-none fixed inset-0 z-20 h-full w-full" />
       {error ? null : <Cover key={route.paper} paper={route.paper} page={route.pageNumber ?? 1} two={two} ready={ready} scroller={container} />}
       {error ? <p className="fixed inset-x-0 top-1/3 text-center text-[var(--color-danger)]">{error}</p> : null}
