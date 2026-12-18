@@ -10,8 +10,8 @@ export type Platform = "windows" | "macos" | "other";
 
 export const PLATFORM: Platform = !DESKTOP ? "other" : /Mac/.test(navigator.userAgent) ? "macos" : /Windows/.test(navigator.userAgent) ? "windows" : "other";
 
-/** Width of the minimise, maximise and close buttons on Windows (three 32 px icon buttons and the edge gap), and of the traffic lights on macOS. */
-export const CAPTION_RIGHT = PLATFORM === "windows" ? 108 : 0;
+/** Width of the minimise, maximise and close buttons on Windows (three 46 px buttons, flush with the edge, as Windows draws them), and of the traffic lights on macOS. */
+export const CAPTION_RIGHT = PLATFORM === "windows" ? 138 : 0;
 export const CAPTION_LEFT = PLATFORM === "macos" ? 76 : 0;
 
 if (DESKTOP) {

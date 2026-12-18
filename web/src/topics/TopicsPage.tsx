@@ -108,7 +108,7 @@ export function TopicsPage({ route }: { route: Extract<Route, { page: "topics" }
                   folders={folders}
                   papers={shelf.papers}
                   at={route.at}
-                  onOpen={(key) => travel(() => go(topicsHref("folders", key)))}
+                  onOpen={(key) => go(topicsHref("folders", key))}
                   onChanged={changed}
                   onRemoved={removed}
                 />

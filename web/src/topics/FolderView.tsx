@@ -5,7 +5,7 @@ import type { Folder, Paper } from "../api";
 import { PaperRow } from "../library/PaperRow";
 import { PINNED, trail, travelName } from "./model";
 
-/** Folder tiles; pressing one goes into it and its name rises into the path above. */
+/** Folder tiles; pressing one goes into it at once (no motion), and its name stands in the path above. */
 export function FolderView({ folders, papers, at, onOpen, onChanged, onRemoved }: {
   folders: Folder[];
   papers: Map<string, Paper>;
@@ -58,6 +58,7 @@ export function FolderView({ folders, papers, at, onOpen, onChanged, onRemoved }
             <PaperRow
               key={paper.id}
               paper={paper}
+              appear={false}
               onRenamed={(renamed) => onChanged({ ...paper, title: renamed.title })}
               onPinned={onChanged}
               onRemoved={() => onRemoved(paper.id)}

@@ -15,6 +15,7 @@ import { PageLayer, type TextDraft } from "./PageLayer";
 import { Contents } from "./Contents";
 import { FindBar, Pane, PaperNotes, type FindCount } from "./Panels";
 import { shotOf } from "./shot";
+import { keepTitles, titleOf } from "./paperTitles";
 import { textIn } from "./textIn";
 import { onSpot, takeSpot } from "./attention";
 import { createPen } from "./pen";
@@ -88,6 +89,8 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   const [two, setTwo] = useState(() => stored(TWO_PAGES, false));
   const { view, hosts, current, ready, error, zoomed, refit } = useViewer(container, route.paper, two);
   const [paper, setPaper] = useState<Paper | null>(null);
+  /* The title shown before the server answers: the one kept from the last time this paper was seen (paperTitles.ts). */
+  const shown = paper ?? titleOf(route.paper);
   const [notes, setNotes] = useState<Note[]>([]);
   const [tool, setTool] = useState<Tool>("cursor");
   const [selected, setSelected] = useState<string | null>(route.note);
@@ -189,8 +192,11 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   };
 
   useEffect(() => {
+    const kept = titleOf(route.paper);
+    if (kept) document.title = `${kept.label} · ${kept.title}`;
     api.paper(route.paper).then((found) => {
       setPaper(found);
+      keepTitles([found]);
       document.title = `${found.label} · ${found.title}`;
       if (found.record?.csl) prefetchCitation(route.paper);
     });
@@ -688,7 +694,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
         className="matte fixed inset-x-0 top-0 z-30 h-10"
         aria-hidden
       />
-      <div className="pointer-events-none fixed left-[calc(8px+var(--pb-caption-left,0px))] right-[calc(8px+var(--pb-caption-right,0px))] top-1 z-30 flex items-center gap-3">
+      <div className="pointer-events-none fixed left-[calc(8px+var(--pb-caption-left,0px))] right-[calc(8px+var(--pb-caption-right,0px))] top-0 z-30 flex h-10 items-center gap-3">
       <div data-tauri-drag-region className="pointer-events-auto flex min-w-0 flex-1 items-center gap-1">
         <a href="/" onClick={(event) => linkClick(event, "/")} aria-label="Library" className="inline-flex size-8 items-center justify-center rounded-[var(--radius-control)] text-[var(--color-ink-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-ink)]">
           <ArrowLeft size={16} strokeWidth={1.7} />
@@ -697,8 +703,8 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
           <PanelLeft size={16} strokeWidth={1.6} />
         </IconButton>
         <span data-tauri-drag-region className="ml-1 min-w-0 truncate text-[13px] text-[var(--color-ink-faint)]">
-          {paper ? <span className="text-[var(--color-ink-muted)]">{paper.label}</span> : null}
-          {paper ? `  ${paper.title}` : ""}
+          {shown ? <span className="text-[var(--color-ink-muted)]">{shown.label}</span> : null}
+          {shown ? `  ${shown.title}` : ""}
         </span>
       </div>
       <div className="pointer-events-auto flex min-w-0 shrink items-center gap-1">
@@ -729,7 +735,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
           key={route.paper}
           pdf={view?.pdf ?? null}
           open={left}
-          title={paper?.title ?? ""}
+          title={shown?.title ?? ""}
           onGo={(dest) => void view?.links.goToDestination(dest)}
           onPlace={(page, top) => {
             if (!view) return;

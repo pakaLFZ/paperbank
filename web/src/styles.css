@@ -936,3 +936,42 @@
   background: rgb(0 0 0 / 0.06);
   box-shadow: none;
 }
+
+/* Windows caption buttons, as Windows 11 draws them (web/src/ui/WindowControls.tsx). */
+.pb-caption button {
+  display: inline-flex;
+  width: 46px;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+  font-size: 10px;
+  color: var(--color-ink);
+  background: transparent;
+  transition: background-color 80ms linear, color 80ms linear;
+}
+.pb-caption button:hover {
+  background: rgb(0 0 0 / 6%);
+}
+.pb-caption button:active {
+  background: rgb(0 0 0 / 4%);
+  color: var(--color-ink-muted);
+}
+:root[data-theme="dark"] .pb-caption button:hover {
+  background: rgb(255 255 255 / 6%);
+}
+:root[data-theme="dark"] .pb-caption button:active {
+  background: rgb(255 255 255 / 4%);
+}
+.pb-caption button[data-close]:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+.pb-caption button[data-close]:active {
+  background: rgb(196 43 28 / 90%);
+  color: rgb(255 255 255 / 70%);
+}
+.pb-caption button:focus-visible {
+  outline: 2px solid var(--color-ink-muted);
+  outline-offset: -2px;
+}

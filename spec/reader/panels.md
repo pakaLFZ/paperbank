@@ -19,6 +19,7 @@
 - "add more tools when in the text box mode with animation of tool list expanding, so that I have larger or smaller font option" *(user, 2026-12-18)*
 - "right panel, each card's edge is a bit unclear" *(user, 2026-12-18)*
 - "the right panel card should be more compact (same compactnes as the top title) and remove close, replace by delete and delete dont show unless hover", "delete should also have confirmation" *(user, 2026-12-18)*
+- "I guess might be network lag but for things like paper title should always be cached as pdf is there paper title must also be stored temporally as well" *(user, 2026-12-19)*
 - "make delete confirmation as the check grows to the left with a button group border, with the original delete button been cross which bascially means cancel delete. also when I click elsewhere, I cancel the selection of a comment card." *(user, 2026-12-18)*
 
 ## Behaviour
@@ -36,6 +37,7 @@
 - **An open card closes with a press elsewhere**: anywhere outside it but on the page, which decides for itself (a press on a mark chooses that mark, a press on bare paper chooses nothing), and Escape closes it too. It has no Close button (the Notes page's side panel keeps its own).
 - **Delete asks in place.** The bin shows only while the pointer is over the open card (or it has keyboard focus). Pressed, it becomes a pair in a hairline border: a check, in the danger colour, grows out to its left (160 ms) and deletes; the bin turns into a cross that keeps the note. A press anywhere else, or Escape, keeps it too (`web/src/ui/ConfirmDelete.tsx`).
 - **The paper's name never runs under the buttons.** The top row is one line: the back and contents buttons and the paper's label and title on the left, the buttons on the right at their full width; a name too long for the space between ends in an ellipsis.
+- **The title shows at once.** Every paper's short name and title, once seen in a Library answer, a Topics row opened or the reader, are kept in this browser (localStorage `paperbank.titles`, the newest 600), so the top row, the contents pane's first row and the window's title show them the moment a paper opens, before the server answers; the server's answer replaces them when it comes (`web/src/reader/paperTitles.ts`). A reader address may carry a short id: the kept title is found by its prefix. Checked 2026-12-19 in headless Chromium with `/api/paper/` refused: the title stood in the top row and the window title.
 - **Find shows where it is.** The find bar (Ctrl+F) shows "3 of 17" beside the words (the place shown and how many places pdf.js found in the whole paper), counting up as pdf.js reads the pages; Enter and Shift+Enter step it on and back. Words found nowhere show "No matches" in the danger colour; an empty field shows nothing.
 
 - **Erasing.** The eraser's button keeps the eraser icon; over the page the pointer is an empty circle (20 px, dark ring on a white halo) whose centre is the pointer's tip.

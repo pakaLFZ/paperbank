@@ -4,6 +4,7 @@ import { Popover } from "radix-ui";
 import { useLayoutEffect, useRef, useState } from "react";
 import { api, type Paper } from "../api";
 import { linkClick, readHref } from "../nav";
+import { keepTitles } from "../reader/paperTitles";
 import { preload } from "../reader/viewer";
 import { CiteButton } from "../ui/CiteButton";
 import { IconButton } from "../ui/controls";
@@ -34,9 +35,11 @@ export function readSoon(paper: string, page: number | null) {
 }
 
 /** A paper in the library; pointed at, it offers delete, pin, rename, cite and (in the desktop app) copy to the other bank at its right end. */
-export function PaperRow({ paper, order = 0, onRenamed, onRemoved, onPinned }: {
+export function PaperRow({ paper, order = 0, appear = true, onRenamed, onRemoved, onPinned }: {
   paper: Paper;
   order?: number;
+  /** false: the row stands at once, without fading in (a Topics folder's papers). */
+  appear?: boolean;
   onRenamed: (paper: Paper) => void;
   onRemoved: () => void;
   onPinned: (paper: Paper) => void;
@@ -60,11 +63,14 @@ export function PaperRow({ paper, order = 0, onRenamed, onRemoved, onPinned }: {
   }
 
   return (
-    <li className="pb-row-in group relative" style={rowDelay(order)}>
+    <li className={clsx("group relative", appear && "pb-row-in")} style={appear ? rowDelay(order) : undefined}>
       <a
         href={href}
         {...readSoon(paper.id, paper.read?.page ?? null)}
-        onClick={(event) => linkClick(event, href)}
+        onClick={(event) => {
+          keepTitles([paper]);
+          linkClick(event, href);
+        }}
         className={clsx(
           "flex items-baseline gap-4 rounded-[var(--radius-control)] px-3 py-2.5 transition-colors group-hover:bg-[var(--color-hover)]",
           held && "bg-[var(--color-hover)]",

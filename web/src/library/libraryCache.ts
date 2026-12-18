@@ -1,4 +1,5 @@
 import type { PageHit, Paper } from "../api";
+import { keepTitles } from "../reader/paperTitles";
 
 export type Found = { papers: Paper[]; pages: PageHit[] };
 
@@ -16,6 +17,7 @@ export function cached(q: string): Found | null {
 export function remember(q: string, found: Found): void {
   cache.delete(q);
   cache.set(q, found);
+  keepTitles(found.papers);
   while (cache.size > KEPT) cache.delete(cache.keys().next().value as string);
 }
 
