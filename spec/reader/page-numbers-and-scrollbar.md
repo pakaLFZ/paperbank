@@ -28,7 +28,7 @@
 
 ## Status
 
-- Built 2026-12-18 on the branch `reader-page-chrome`; not installed: the reader the user runs is the one before this feature, on the user's word ("revert to previous gen so that I can use the working one").
+- Met in the code and installed 2026-12-18 on the user's word ("install"); not yet confirmed by the user in their own browser.
 - The first build (numbers and bars as React components measured after each layout) faded the numbers during a zoom and placed them a frame late; it is replaced.
 
 ## Where it lives

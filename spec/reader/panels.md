@@ -36,6 +36,5 @@
 ## Checks
 
 - `cd web && pnpm build` (type check and build).
-- Tools and menu, looked at in headless Chromium on 2026-12-18 at 1400 x 900 and 744 x 1133: the tools and the colour stand 288 px wide left of the three-dot button; with the notes panel open they lie inside its header slot (the first tool at 1032, the panel's edge at 1028); the menu lists the ten rows; Cite opens its menu to the left with the reference and the three copy rows; Two pages lays the pages out in pairs. The branch `reader-page-chrome` holds it; it is not installed.
-- Find, looked at in headless Chromium on 2026-12-17: "pore" showed 1 of 373, Enter 2 and 3 of 373, Shift+Enter 2 of 373; "zzqxv" showed No matches; an empty field showed nothing.
+- Tools and menu, looked at in headless Chromium on 2026-12-18 at 1400 x 900 and 744 x 1133: the tools and the colour stand 288 px wide left of the three-dot button; with the notes panel open they lie inside its header slot (the first tool at 1032, the panel's edge at 1028); the menu lists the ten rows; Cite opens its menu to the left with the reference and the three copy rows; Two pages lays the pages out in pairs.- Find, looked at in headless Chromium on 2026-12-17: "pore" showed 1 of 373, Enter 2 and 3 of 373, Shift+Enter 2 of 373; "zzqxv" showed No matches; an empty field showed nothing.
 - Looked at in headless Chromium on 2026-12-17 with a 150-character title at widths 1440, 1000 and 744: the name ends in an ellipsis before the first button.
