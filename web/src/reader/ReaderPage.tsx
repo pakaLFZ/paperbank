@@ -1,5 +1,4 @@
-import { ArrowLeft, BookOpen, Download, Eye, EyeOff, PanelLeft, PanelRight, Printer, Search } from "lucide-react";
-import { Popover } from "radix-ui";
+import { ArrowLeft, PanelLeft, PanelRight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, onNoteEvent, server, type Anchor, type NewNote, type Note, type Paper } from "../api";
@@ -8,11 +7,9 @@ import { useColors } from "../notes/colors";
 import { isComment } from "../notes/NoteCard";
 import { outbox } from "../notes/outbox";
 import { citationText } from "../notes/NoteDetail";
-import { CiteButton } from "../ui/CiteButton";
 import { prefetchCitation } from "../ui/citations";
-import { IconButton, SettingsButton, ThemeButton } from "../ui/controls";
+import { IconButton } from "../ui/controls";
 import { download, exportWithMarks } from "./exportPdf";
-import { printPdf } from "./printPdf";
 import { hitNote, hitPath, noteBounds, readSelection, shotOf, toPage, type Box, type Point } from "./geometry";
 import { PageLayer, type TextDraft } from "./PageLayer";
 import { FindBar, Outline, Pane, PaperNotes, type FindCount } from "./Panels";
@@ -24,7 +21,8 @@ import { resizedText, textSizeKey } from "./TextMark";
 import { SelectionBar } from "./SelectionBar";
 import { Toolbar, TOOLS, type Tool } from "./Toolbar";
 import { Cover } from "./Cover";
-import { PageNumbers, Scrollbars } from "./PageChrome";
+import { MoreMenu } from "./MoreMenu";
+import { pageChrome, type PageChrome } from "./pageChrome";
 import { useViewer } from "./useViewer";
 import { pageDiv } from "./viewer";
 import { gestureZoom, type GestureZoom } from "./zoom";
@@ -68,6 +66,9 @@ function typing(target: EventTarget | null): boolean {
 
 export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> }) {
   const container = useRef<HTMLDivElement>(null);
+  const numbers = useRef<HTMLDivElement>(null);
+  const bars = useRef<HTMLDivElement>(null);
+  const chrome = useRef<PageChrome | null>(null);
   const [two, setTwo] = useState(() => stored(TWO_PAGES, false));
   const { view, hosts, current, ready, error, zoomed, refit } = useViewer(container, route.paper, two);
   const [paper, setPaper] = useState<Paper | null>(null);
@@ -79,6 +80,18 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   const [textDraft, setTextDraft] = useState<TextDraft | null>(null);
   const [left, setLeft] = useState(false);
   const [right, setRight] = useState(Boolean(route.note));
+
+  /* The page numbers and scrollbars are drawn outside React (pageChrome.ts); they hear which panes lie over the page. */
+  useEffect(() => {
+    if (!view || !container.current || !numbers.current || !bars.current) return;
+    const made = pageChrome(container.current, numbers.current, bars.current, view.bus);
+    chrome.current = made;
+    return () => {
+      made.destroy();
+      chrome.current = null;
+    };
+  }, [view]);
+  useEffect(() => chrome.current?.panes(left, right), [view, left, right]);
   const [finding, setFinding] = useState<string | null>(route.find);
   const [findCount, setFindCount] = useState<FindCount>(null);
   const readout = useRef<HTMLSpanElement>(null);
@@ -478,7 +491,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   useEffect(() => {
     const element = container.current;
     if (!element || !view) return;
-    const gesture = gestureZoom(view.viewer, showScale);
+    const gesture = gestureZoom(view.viewer, showScale, (picture) => chrome.current?.gesture(picture));
     zoom.current = gesture;
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return gesture.settle();
@@ -566,12 +579,12 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       <div
         ref={container}
         onMouseUp={onMouseUp}
-        className="pb-scroller absolute inset-0 overflow-auto pb-24 pt-12"
+        className="pb-scroller absolute inset-0 overflow-auto pt-12"
       >
-        <div className="pdfViewer" />
-        <PageNumbers container={container} bus={view?.bus ?? null} leftOpen={left} />
+        <div className="pdfViewer pb-6" />
+        <div ref={numbers} className="pb-numbers" aria-hidden />
       </div>
-      <Scrollbars container={container} bus={view?.bus ?? null} rightOpen={right} />
+      <div ref={bars} aria-hidden />
       <canvas ref={inkCanvas} aria-hidden className="pointer-events-none fixed inset-0 z-20 h-full w-full" />
       {error ? null : <Cover key={route.paper} paper={route.paper} page={route.pageNumber ?? 1} two={two} ready={ready} scroller={container} />}
       {error ? <p className="fixed inset-x-0 top-1/3 text-center text-[var(--color-danger)]">{error}</p> : null}
@@ -633,47 +646,17 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
           className="mr-1 font-[family-name:var(--font-mono)] text-[12px] tabular-nums text-[var(--color-ink-faint)] opacity-0 transition-opacity duration-500"
           aria-hidden
         />
-        <IconButton label={marksShown ? "Hide marks" : "Show marks"} active={!marksShown} onClick={() => setMarksShown(!marksShown)}>
-          {marksShown ? <Eye size={16} strokeWidth={1.6} /> : <EyeOff size={16} strokeWidth={1.6} />}
-        </IconButton>
-        <IconButton label={two ? "One page" : "Two pages"} active={two} onClick={() => setTwo(!two)}>
-          <BookOpen size={16} strokeWidth={1.6} />
-        </IconButton>
-        <IconButton label="Find in this paper" keys="Ctrl F" onClick={() => setFinding((was) => (was === null ? "" : null))}>
-          <Search size={16} strokeWidth={1.6} />
-        </IconButton>
-        <CiteButton paper={route.paper} />
-        <Popover.Root>
-          <Popover.Trigger asChild>
-            <IconButton label="Download">
-              <Download size={16} strokeWidth={1.6} />
-            </IconButton>
-          </Popover.Trigger>
-          <Popover.Portal>
-            <Popover.Content align="end" sideOffset={6} className="glass z-50 flex min-w-[200px] flex-col rounded-[var(--radius-menu)] p-1">
-              <Popover.Close asChild>
-                <button type="button" onClick={() => void exportPdf()} className="h-8 rounded-[var(--radius-control)] px-2.5 text-left text-[13px] hover:bg-[var(--color-hover)]">
-                  PDF with my marks
-                </button>
-              </Popover.Close>
-              <Popover.Close asChild>
-                <button type="button" onClick={() => void exportMarkdown()} className="h-8 rounded-[var(--radius-control)] px-2.5 text-left text-[13px] hover:bg-[var(--color-hover)]">
-                  Notes as Markdown
-                </button>
-              </Popover.Close>
-              <Popover.Close asChild>
-                <a href={server(`/pdf/${route.paper}`)} download className="flex h-8 items-center rounded-[var(--radius-control)] px-2.5 text-[13px] hover:bg-[var(--color-hover)]">
-                  Original PDF
-                </a>
-              </Popover.Close>
-            </Popover.Content>
-          </Popover.Portal>
-        </Popover.Root>
-        <IconButton label="Print" onClick={() => void printPdf(route.paper)}>
-          <Printer size={16} strokeWidth={1.6} />
-        </IconButton>
-        <SettingsButton />
-        <ThemeButton />
+        <Toolbar tool={tool} onTool={chooseTool} />
+        <MoreMenu
+          paper={route.paper}
+          marksShown={marksShown}
+          onMarks={() => setMarksShown(!marksShown)}
+          two={two}
+          onTwo={() => setTwo(!two)}
+          onFind={() => setFinding((was) => (was === null ? "" : null))}
+          onExportPdf={() => void exportPdf()}
+          onExportMarkdown={() => void exportMarkdown()}
+        />
         <IconButton label={right ? "Hide notes" : "Notes"} onClick={() => setRight(!right)}>
           <PanelRight size={16} strokeWidth={1.6} />
         </IconButton>
@@ -726,7 +709,6 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       ) : null}
       {peek}
       {linkMenu}
-      <Toolbar tool={tool} onTool={chooseTool} />
     </div>
   );
 }

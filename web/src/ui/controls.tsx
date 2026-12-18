@@ -39,6 +39,9 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
   );
 });
 
+/** One row of a menu: its icon and its words on one line. */
+export const MENU_ROW = "flex h-8 w-full items-center gap-2.5 rounded-[var(--radius-control)] px-2.5 text-left text-[13px] text-[var(--color-ink)] hover:bg-[var(--color-hover)] [&>svg]:shrink-0 [&>svg]:text-[var(--color-ink-muted)]";
+
 export function useTheme(): [boolean, () => void] {
   const [dark, setDark] = useState(() => document.documentElement.dataset.theme === "dark");
   useEffect(() => {

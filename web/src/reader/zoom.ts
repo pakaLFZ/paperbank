@@ -13,7 +13,8 @@ export type GestureZoom = {
   stop: () => void;
 };
 
-export function gestureZoom(viewer: PDFViewer, onScale: (scale: number) => void): GestureZoom {
+/** `onPicture` hears where the picture stands at every painted step (a point p of the scroller's content is drawn at scale * p + (x, y)), and null when the pages stand unscaled again, so what floats beside the pages can follow in the same frame. */
+export function gestureZoom(viewer: PDFViewer, onScale: (scale: number) => void, onPicture?: (picture: { scale: number; x: number; y: number } | null) => void): GestureZoom {
   const container = viewer.container;
   const column = viewer.viewer as HTMLElement;
   let scale = 1;
@@ -28,7 +29,9 @@ export function gestureZoom(viewer: PDFViewer, onScale: (scale: number) => void)
 
   const paint = () => {
     frame = 0;
-    column.style.transform = scale === 1 && tx === 0 && ty === 0 ? "" : `translate(${tx}px, ${ty}px) scale(${scale})`;
+    const still = scale === 1 && tx === 0 && ty === 0;
+    column.style.transform = still ? "" : `translate(${tx}px, ${ty}px) scale(${scale})`;
+    onPicture?.(still ? null : { scale, x: origin[0] + tx - scale * origin[0], y: origin[1] + ty - scale * origin[1] });
   };
 
   const settle = () => {
@@ -47,6 +50,7 @@ export function gestureZoom(viewer: PDFViewer, onScale: (scale: number) => void)
     pages = null;
     column.style.transform = "";
     column.style.willChange = "";
+    onPicture?.(null);
     if (!changed) return;
     viewer.currentScale = target;
     if (!held || !shown) return;
@@ -92,6 +96,7 @@ export function gestureZoom(viewer: PDFViewer, onScale: (scale: number) => void)
       cancelAnimationFrame(frame);
       column.style.transform = "";
       column.style.willChange = "";
+      onPicture?.(null);
     },
   };
 }

@@ -3,7 +3,7 @@ import { Popover } from "radix-ui";
 import { useState } from "react";
 import type { Citation } from "../api";
 import { citation as cited, citationNow, prefetchCitation } from "./citations";
-import { IconButton } from "./controls";
+import { IconButton, MENU_ROW } from "./controls";
 
 type Format = { key: keyof Pick<Citation, "text" | "bibtex" | "ris">; label: string };
 
@@ -13,11 +13,12 @@ const FORMATS: Format[] = [
   { key: "ris", label: "Copy RIS" },
 ];
 
-/** The paper's citation, from its stored record: the formatted reference in the style chosen in Settings, each format copied with one click. Pointing at the button fetches it, so the menu opens filled. */
-export function CiteButton({ paper, onOpenChange, tipSide }: {
+/** The paper's citation, from its stored record: the formatted reference in the style chosen in Settings, each format copied with one click. Pointing at the button fetches it, so the menu opens filled. As a `row` it is a line of a menu, and its own menu opens beside that one. */
+export function CiteButton({ paper, onOpenChange, tipSide, row }: {
   paper: string;
   onOpenChange?: (open: boolean) => void;
   tipSide?: "top" | "bottom" | "left" | "right";
+  row?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [citation, setCitation] = useState<Citation | null>(() => citationNow(paper));
@@ -42,14 +43,22 @@ export function CiteButton({ paper, onOpenChange, tipSide }: {
   return (
     <Popover.Root open={open} onOpenChange={toggle}>
       <Popover.Trigger asChild>
-        <IconButton label="Cite" tipSide={tipSide} onPointerEnter={() => prefetchCitation(paper)} onFocus={() => prefetchCitation(paper)}>
-          <Quote size={15} strokeWidth={1.6} />
-        </IconButton>
+        {row ? (
+          <button type="button" className={MENU_ROW} onPointerEnter={() => prefetchCitation(paper)} onFocus={() => prefetchCitation(paper)}>
+            <Quote size={15} strokeWidth={1.6} />
+            Cite
+          </button>
+        ) : (
+          <IconButton label="Cite" tipSide={tipSide} onPointerEnter={() => prefetchCitation(paper)} onFocus={() => prefetchCitation(paper)}>
+            <Quote size={15} strokeWidth={1.6} />
+          </IconButton>
+        )}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
-          align="end"
-          sideOffset={6}
+          side={row ? "left" : "bottom"}
+          align={row ? "start" : "end"}
+          sideOffset={row ? 10 : 6}
           className="glass z-50 flex w-[min(420px,calc(100vw-32px))] flex-col gap-1 rounded-[var(--radius-menu)] p-1"
         >
           {error ? <p className="px-2.5 py-2 text-[13px] text-[var(--color-danger)]">{error}</p> : null}

@@ -285,13 +285,84 @@
   content-visibility: auto;
 }
 
-/* The reader's scroller draws its own scrollbars (reader/PageChrome.tsx), so its native one, which would run under the top row and the notes pane, is hidden. */
+/* The reader's scroller draws its own scrollbars (reader/pageChrome.ts), so its native one, which would run under the top row and the notes pane, is hidden. */
 .pb-scroller {
   scrollbar-width: none;
 }
 
 .pb-scroller::-webkit-scrollbar {
   display: none;
+}
+
+/* Page numbers (reader/pageChrome.ts): one cell per page, as tall as the page, against its left edge; --t, --l and --h are the page's box, and --z, --zx and --zy the scale and shift of a zoom gesture's picture, so the cells follow it. The digits stick just above the view's bottom edge while the page's own bottom is below it. */
+.pb-numbers {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  --z: 1;
+  --zx: 0px;
+  --zy: 0px;
+}
+
+.pb-number {
+  position: absolute;
+  top: calc(var(--zy) + var(--z) * var(--t));
+  left: calc(var(--zx) + var(--z) * var(--l) - 16px);
+  width: 0;
+  height: calc(var(--z) * var(--h));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-end;
+}
+
+.pb-number > span {
+  position: sticky;
+  bottom: 12px;
+  font-family: var(--font-mono);
+  font-size: 36px;
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-ink-faint);
+  user-select: none;
+  opacity: 0;
+  transition: opacity 200ms;
+}
+
+.pb-number[data-shown] > span {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pb-number > span {
+    transition: none;
+  }
+}
+
+/* The drawn scrollbars: a capsule thumb on a colourless track. */
+.pb-bar {
+  position: fixed;
+  z-index: 25;
+  touch-action: none;
+}
+
+.pb-bar > div {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 9999px;
+  background: var(--color-ink);
+  opacity: 0.25;
+  transition: opacity 120ms;
+}
+
+.pb-bar:hover > div {
+  opacity: 0.4;
 }
 
 .pdfViewer .canvasWrapper {
