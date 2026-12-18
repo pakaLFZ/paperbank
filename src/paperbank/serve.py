@@ -2,7 +2,8 @@
 the PDFs. The library folders are only read; the reader writes nothing but <root>/notes/ and the page pictures in
 <root>/cache/pages/ (pagepics.py).
 
-  GET /api/ping                       {"service": "paperbank", "reader", "loads"}: loads = browser page loads on this port so far
+  GET /api/ping                       {"service": "paperbank", "reader", "loads", "apps"}: loads = browser page loads on this port
+                                      so far; apps = desktop apps following its event stream now
   GET /api/filter?q=<filter json>     papers
   GET /api/search?q=<words>&exact=1   page hits
   GET /api/show/<id>                  record + analysis
@@ -36,10 +37,11 @@ from .identity import resolve_prefix
 from .notes import dropin
 from .notes import routes as reader
 from .pagepics import PagePictures
+from .portable import detached
 from .refusal import Refusal
 from .store import Store, read_json
 
-READER_VERSION = 3
+READER_VERSION = 4
 # A desktop shell (Tauri v2) serves the web app from its own origin and talks to this server: those origins, and
 # only those, may read its answers. A browser on the server's own address needs no header.
 APP_ORIGINS = ("tauri://localhost", "http://tauri.localhost", "https://tauri.localhost")
@@ -95,8 +97,9 @@ def make_handler(store: Store, loads: Loads | None = None):
             held.append(keeper)
         return index_mod.connect(store.index_path, readonly=True)
 
-    if store.index_path.exists():
-        open_index().close()
+    if not store.index_path.exists():
+        index_mod.connect(store.index_path).close()  # a new library: an empty index, so the reader answers before the first ingest
+    open_index().close()
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -109,6 +112,7 @@ def make_handler(store: Store, loads: Loads | None = None):
             origin = self.headers.get("Origin")
             if origin in APP_ORIGINS:
                 self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Access-Control-Expose-Headers", "Content-Range, Accept-Ranges, Content-Length")
                 self.send_header("Vary", "Origin")
 
         def do_OPTIONS(self) -> None:
@@ -194,10 +198,12 @@ def make_handler(store: Store, loads: Loads | None = None):
 
         def do_POST(self) -> None:
             url = urlparse(self.path)
-            if url.path in ("/api/files", "/api/inbox"):
+            if url.path in ("/api/files", "/api/inbox", "/api/bundle"):
                 try:
                     if url.path == "/api/inbox":
                         return dropin.receive(self, store)
+                    if url.path == "/api/bundle":
+                        return reader.receive_bundle(self, store)
                     return reader.upload(self, store)
                 except Refusal as refusal:
                     self.close_connection = True
@@ -223,7 +229,7 @@ def make_handler(store: Store, loads: Loads | None = None):
             args = {k: v[0] for k, v in parse_qs(url.query).items()}
             if url.path == "/api/events":
                 after = args.get("after") or self.headers.get("Last-Event-ID")
-                return reader.events(self, store, int(after) if after else None)
+                return reader.events(self, store, int(after) if after else None, args.get("client"))
             if url.path == "/go" and args.get("to", "").startswith("https://"):
                 self.send_response(302)
                 self.send_header("Location", args["to"])
@@ -242,7 +248,8 @@ def make_handler(store: Store, loads: Loads | None = None):
             if reader.handle(self, "GET", path, args, {}, store, conn):
                 return None
             if path == "/api/ping":
-                return self.json({"service": "paperbank", "reader": READER_VERSION, "loads": loads.counts.get(self.server.server_address[1], 0)})
+                return self.json({"service": "paperbank", "reader": READER_VERSION, "loads": loads.counts.get(self.server.server_address[1], 0),
+                                  "apps": reader.apps(self.server.server_address[1])})
             if path == "/api/filter":
                 return self.json(search_mod.filter_papers(conn, json.loads(args.get("q", "{}")), 200))
             if path == "/api/search":
@@ -286,5 +293,5 @@ def ensure(store: Store, port: int) -> dict:
                       "set \"port\" in the paperbank config to a free port, e.g. 8891")
     log = (store.root / "log" / "serve.log").open("a")
     proc = subprocess.Popen([sys.executable, "-m", "paperbank.cli.main", "serve", "--port", str(port)],
-                            stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+                            stdin=subprocess.DEVNULL, stdout=log, stderr=log, **detached())
     return {"port": port, "state": "started", "pid": proc.pid}

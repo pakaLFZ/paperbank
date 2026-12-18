@@ -141,5 +141,5 @@ def test_source_files_stay_under_500_lines():
     src = Path(__file__).resolve().parents[1]
     banned = {"utils.py", "helpers.py", "misc.py", "common.py", "core.py"}
     for path in list(src.glob("src/**/*.py")) + list(src.glob("tests/*.py")):
-        assert len(path.read_text().splitlines()) < 500, path
+        assert len(path.read_text(encoding="utf-8").splitlines()) < 500, path
         assert path.name not in banned, path

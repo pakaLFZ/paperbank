@@ -7,6 +7,7 @@ import { linkClick, readHref } from "../nav";
 import { preload } from "../reader/viewer";
 import { CiteButton } from "../ui/CiteButton";
 import { IconButton } from "../ui/controls";
+import { CopyButton } from "./CopyButton";
 
 /* Pointing at a paper for a moment starts reading it, so the click finds it loaded. */
 const POINTED_MS = 90;
@@ -23,7 +24,7 @@ export function readSoon(paper: string, page: number | null) {
   };
 }
 
-/** A paper in the library; pointed at, it offers delete, rename and cite at its right end. */
+/** A paper in the library; pointed at, it offers delete, pin, rename, cite and (in the desktop app) copy to the other bank at its right end. */
 export function PaperRow({ paper, onRenamed, onRemoved, onPinned }: {
   paper: Paper;
   onRenamed: (paper: Paper) => void;
@@ -64,8 +65,8 @@ export function PaperRow({ paper, onRenamed, onRemoved, onPinned }: {
           className={clsx(
             "shrink-0 text-[13px] text-[var(--color-ink-faint)]",
             held
-              ? "invisible min-w-[140px]"
-              : "group-focus-within:invisible group-focus-within:min-w-[140px] group-hover:invisible group-hover:min-w-[140px]",
+              ? "invisible min-w-[172px]"
+              : "group-focus-within:invisible group-focus-within:min-w-[172px] group-hover:invisible group-hover:min-w-[172px]",
           )}
         >
           {paper.label}
@@ -83,6 +84,7 @@ export function PaperRow({ paper, onRenamed, onRemoved, onPinned }: {
           <Pencil size={15} strokeWidth={1.6} />
         </IconButton>
         <CiteButton paper={paper.id} onOpenChange={setHeld} />
+        <CopyButton paper={paper} />
       </div>
     </li>
   );

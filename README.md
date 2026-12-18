@@ -1,13 +1,106 @@
 # paperbank
 
-A paper library that an AI agent can operate. Every PDF is stored under the sha256 of its
-bytes, with:
-- a citation record taken from the DOI registry (CSL-JSON);
-- page-tagged text;
-- a full-text index;
-- optionally, a per-paper analysis whose every quote is located on its page by code.
+paperbank is a paper library that an AI agent can operate as fully as a person. Every PDF is kept under the sha256 of its bytes, with a citation record from the DOI registry (CSL-JSON), page-tagged text, a full-text index, and optionally a per-paper analysis whose every quote is located on its page by code. You read and annotate the papers in a reader; an agent reads, searches, cites, answers your notes and shows you places through the same library.
 
-Every command prints one JSON object. Nothing prompts.
+The same library comes in three forms, built from one source:
+
+| Form | For | Start with |
+|---|---|---|
+| **A desktop app** (Windows, macOS) | Reading a library that lives on a server (over ssh, with your key) and one on your own computer, in one window, and copying papers between them | [The desktop app](#the-desktop-app) |
+| **A Python package and command line** | Running a library on a server or a laptop: ingest, search, read, cite, analyse; and the reader in a browser | [The Python package](#the-python-package) |
+| **Tools for AI agents** | Every action as a CLI verb with one JSON answer, and as MCP tools | [For AI agents](#for-ai-agents) |
+
+What a paper, a note or a citation is, is the same in all three, because the app and the browser show the same web app and talk to the same server.
+
+## The desktop app
+
+The app is the reader in its own window. Its title row is the page's own top row, with the minimise, maximise and close buttons in it. A device picker in that row chooses between two libraries:
+
+| Device | What it is |
+|---|---|
+| **Cloud (host)** | A library on an ssh host. The app starts or finds `paperbank serve` there and forwards it here with your own `ssh` and key |
+| **This device** | A library on this computer (`~/Documents/paperbank` by default), served by a pip-installed paperbank |
+
+A paper copies from one to the other whole, with its notes, from its row in the Library; nothing is ingested or analysed again. Agents on the host move the window with `paperbank open <id> --page N`, and `paperbank://read/<id>?page=N` links open it at a place.
+
+Build it from a checkout, with Node, pnpm, stable Rust and the platform's [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/):
+
+```sh
+cd web
+pnpm install --frozen-lockfile
+pnpm desktop:build        # a portable binary: src-tauri/target/release/paperbank(.exe)
+pnpm desktop:bundle       # or an installer for this platform
+```
+
+On first start it writes `connection.json` in its config folder (`%APPDATA%/org.paperbank.desktop/` on Windows, `~/Library/Application Support/org.paperbank.desktop/` on macOS):
+
+```json
+{
+  "cloud": {"host": "cluster.example.org", "user": "me", "key": "~/.ssh/id_ed25519"},
+  "local": {"root": "~/Documents/paperbank", "paperbank": "paperbank"}
+}
+```
+
+The host needs paperbank on the login shell's `PATH` and its host key in `~/.ssh/known_hosts`; this device needs `pip install "paperbank[pymupdf,cite]"` for its own library.
+
+- What it must do: [spec/app/desktop.md](spec/app/desktop.md).
+
+## The Python package
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -e '.[docling,pymupdf,cite]'
+.venv/bin/paperbank init --root /path/to/data --mailto you@example.org
+```
+
+paperbank is not on PyPI yet; install it from a checkout. Python 3.10 or later, on Linux, macOS or Windows.
+
+```bash
+paperbank ingest                                  # file every PDF dropped in <root>/inbox/
+paperbank search 'linker rotation barrier'        # ranked pages
+paperbank read 3fa9c1 --pages 1-4                 # page-tagged text
+paperbank cite 3fa9c1 --as bibtex
+paperbank                                         # the reader, in your browser
+```
+
+Every command prints one JSON object and nothing prompts. The full reference follows below: [Install](#install), [The data root](#the-data-root), [What ingest does](#what-ingest-does), [Commands](#commands), [The reader](#the-reader).
+
+## For AI agents
+
+An agent in a shell uses the same commands. It reads what you have open, shows you a place, answers your notes and moves the desktop app:
+
+```bash
+paperbank viewing                         # the paper, page and words you have open
+paperbank invite 3fa9c1 'a sentence'      # a notification; Show me scrolls there
+paperbank notes reply <note id> 'text'    # an answer in the note's thread, shown at once
+paperbank open 3fa9c1 --page 4            # the desktop app goes there, else your browser opens
+paperbank mcp                             # the same as MCP tools on stdin/stdout; from elsewhere: ssh <host> paperbank mcp
+```
+
+An agent starts at [AGENTS.md](AGENTS.md) and the skill [skills/paperbank/SKILL.md](skills/paperbank/SKILL.md).
+
+## How it is built
+
+| Component | What it owns |
+|---|---|
+| **core** (`src/paperbank`: `doi`, `match`, `csl`, `query`, `policy`, `analyse/verify` ...) | Values in, values out: no paths, network or printing |
+| **library** (`store`, `ingest`, `index`, `resolver`, `transfer`, `portable`) | The data root: filing, the index, bundles between libraries, what differs on Windows |
+| **server** (`serve`, `notes/`) | The reader's HTTP routes, notes, the event stream, agents' attention |
+| **CLI and MCP** (`cli/`) | One JSON envelope per command; `paperbank mcp` |
+| **reader** (`web/`) | The web app (React, pdf.js), built into `src/paperbank/web` |
+| **desktop shell** (`src-tauri/`) | Tauri v2: the window, the ssh forward, the local server, deep links |
+
+## Specifications
+
+Every behaviour is written down as the user asked for it, one topic a file, in [spec/](spec/README.md): the demand in the user's words, what a person sees, the designs that were rejected, and the tests that hold it. Code follows the spec.
+
+| Folder | Covers |
+|---|---|
+| [spec/reader/](spec/README.md) | The panels, marks and comments, rendering and zoom, page numbers, links, agent highlights and attention |
+| [spec/library/](spec/README.md) | The Library's layout, paper actions, topics and pins, search, drop to add |
+| [spec/comments/](spec/README.md) | Mentions and attachments in comments |
+| [spec/app/](spec/README.md) | The desktop app, opening pages from a remote machine, Settings |
+
 
 ## Install
 
@@ -215,7 +308,7 @@ Marks, each kept in `<root>/notes/notes.db` (never in the PDF, whose bytes are i
 
 | tool | key | makes |
 |---|---|---|
-| Select | V | select words: a bar offers a colour (highlight), underline, comment (C), copy with reference; click a mark to select it |
+| (the plain cursor) | V, Esc | select words: a bar offers a colour (highlight), underline, comment (C), copy with reference; click a mark to select it |
 | Highlight, Underline | H, U | every selection becomes that mark at once |
 | Draw | P | pen strokes; strokes within 1.4 s are one note, with a picture of the area |
 | Erase | E | press or drag over a mark to remove it; on a drawing, only the stroke under it |
@@ -242,8 +335,7 @@ zoom scales what is on screen in the same frame and sharpens it once the gesture
 
 PDFs dropped on the Library page, files or whole folders, are uploaded (one row each under the dropped file name, a
 grey fill showing the upload), written into `inbox/` and filed by `paperbank ingest`; the papers added are then analysed.
-A dropped PDF whose DOI is not found is filed without one, titled by its PDF title or its file name. The gear beside the
-theme button opens Settings, where the citation format of the Cite menu is chosen among 19 styles (Harvard, APA,
+A dropped PDF whose DOI is not found is filed without one, titled by its PDF title or its file name. The gear at the top row's right end opens Settings (with a switch for centring pages after a zoom out), where the citation format of the Cite menu is chosen among 19 styles (Harvard, APA,
 Chicago, MLA, IEEE, Vancouver, AMA, Nature, Science, Cell, ACS, RSC, Angewandte, APS, AIP, Elsevier, Springer), each
 shown on one built-in paper ("Attention is all you need", Vaswani et al. 2017); `paperbank cite --as text --style <key>` takes the same keys (`src/paperbank/citestyles.py`).
 

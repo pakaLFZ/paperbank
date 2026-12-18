@@ -9,6 +9,9 @@ import type { Pen } from "./pen";
 import { TEXT_SIZE, textSizeKey, textSizeStep } from "./TextMark";
 import type { Tool } from "./Toolbar";
 
+/* The eraser's cursor: an empty circle whose centre is the pointer's tip, drawn dark over a white halo so it shows on light and dark pages. */
+const ERASER_CURSOR = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='8' fill='none' stroke='white' stroke-width='3'/%3E%3Ccircle cx='10' cy='10' r='8' fill='none' stroke='%23222' stroke-width='1.2'/%3E%3C/svg%3E") 10 10, cell`;
+
 export type Host = { under: HTMLElement; over: HTMLElement };
 export type TextDraft = { page: number; point: Point; text: string; size: number };
 
@@ -108,7 +111,7 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
             <div
               ref={surface}
               className="pb-surface absolute inset-0 touch-none select-none"
-              style={{ pointerEvents: "auto", cursor: tool === "text" ? "text" : tool === "eraser" ? "cell" : "crosshair" }}
+              style={{ pointerEvents: "auto", cursor: tool === "text" ? "text" : tool === "eraser" ? ERASER_CURSOR : "crosshair" }}
               onPointerDown={down}
               onPointerMove={move}
               onPointerUp={up}

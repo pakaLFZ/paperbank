@@ -8,12 +8,12 @@ through their VS Code window or, from a plain ssh terminal, through the session'
 
 from __future__ import annotations
 
-import fcntl
 import re
 from contextlib import contextmanager
 
 from .. import sessionopen, vscode, works
 from ..openalex import Client
+from ..portable import lock as lock_file
 from ..refusal import Refusal
 from ..store import now, read_json, write_json
 from .library import open_store, ready_serve
@@ -35,7 +35,7 @@ def requests_lock(store):
     folder = store.root / "requests"
     folder.mkdir(exist_ok=True)
     with open(folder / ".lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        lock_file(lock)
         yield
 
 

@@ -64,6 +64,7 @@ def run_analyse(paper):
     return runner.analyse(store, cfg, [paper], 1)[0], store
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the fake program is a shell script")
 def test_analysis_written_and_verified(one_paper, monkeypatch):
     monkeypatch.setenv("FAKE_PI_MODE", "ok")
     result, store = run_analyse(one_paper)
@@ -74,6 +75,7 @@ def test_analysis_written_and_verified(one_paper, monkeypatch):
     assert runner.select(store, "pending") == [] and runner.select(store, "stale") == []
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the fake program is a shell script")
 def test_incomplete_coverage_is_parked(one_paper, monkeypatch):
     monkeypatch.setenv("FAKE_PI_MODE", "skip_page")
     result, store = run_analyse(one_paper)
@@ -82,6 +84,7 @@ def test_incomplete_coverage_is_parked(one_paper, monkeypatch):
     assert runner.select(store, "parked") == [one_paper]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the fake program is a shell script")
 def test_non_json_answer_is_parked(one_paper, monkeypatch):
     monkeypatch.setenv("FAKE_PI_MODE", "bad_json")
     result, _ = run_analyse(one_paper)

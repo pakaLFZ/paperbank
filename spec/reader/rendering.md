@@ -8,6 +8,7 @@
 - "now fast enough. its still not smooth. make it 10 times faster" *(user, 2026-11-28)*
 - "paper opening is too slow. also, zoom still feels laggy instead of real time smooth. use optimistic. e.g. when zoom use images instead of real time compute to improve performance. u can have more background work but the pdf laoding must be smooth" *(user, 2026-11-29)*
 
+- "right now when I zoom out, it will auto center the page. no, no auto center so that user eye can focus on the same spot without such sudden jump" *(user, 2026-12-18)*; then "in the setting, add if turn on auto centering when zoomed out, and make it default on" *(user, 2026-12-18)*
 ## Behaviour
 
 - **Loading.** `GET /pdf/<id>` answers byte ranges (`Accept-Ranges: bytes`, 206 with `Content-Range`), so pdf.js draws the first page before the whole file has arrived, and is cached for good (`private, max-age=31536000, immutable`): the bytes of a paper never change, its id is their sha256. Only the asked range is read from disk.
@@ -21,6 +22,8 @@
 - **Off-screen pages.** Pages carry `content-visibility: auto`: those off screen are skipped in layout, painting and hit-testing. Search still scrolls to a match on any page, and text still selects.
 - **Scroll.** Turning the page, or the zoom readout changing, does not re-render the marks of every page: each page's layer is memoised, its notes are grouped by page once per change of the notes, and its handlers keep one identity.
 - **Two pages.** A book button in the top-right row lays pages out two side by side (1 and 2, then 3 and 4) and back to one. Fit-to-width then fits the pair. The choice is remembered in this browser.
+
+- **Centring after a zoom out** follows Settings, "Centre pages when zoomed out" (on by default). On: a page narrower than the view is centred during the gesture and after it, as pdf.js lays it out. Off: it is never centred; after the settle the point under the pointer stays where the picture showed it, by scrolling where scrolling can and by shifting the page column (`left`) where it cannot. Fitting the page again (Ctrl+0, a resize while fitted) takes the shift off.
 
 ## Never
 

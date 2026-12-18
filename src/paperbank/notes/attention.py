@@ -1,11 +1,15 @@
 """Where the reader is looking, and an agent's invitation to look somewhere else. Kept in notes.db beside the notes.
 
+An agent can also take a desktop app somewhere (`paperbank open` with an app connected): a "navigate" event whose message is the reader's address, which every desktop app following the event stream goes to.
+
 The reader posts the paper and page in view and the words selected there as they change; an agent reads them with `paperbank viewing`. An agent's invitation names a paper, a page and, when it points at a sentence, the rectangles that sentence covers (fractions of the page, as a highlight's). The reader shows it as a notification; Show me answers `followed` and takes the reader there, Not now answers `declined`.
 """
 
 from __future__ import annotations
 
 import json
+import re
+from urllib.parse import urlencode
 
 from ..refusal import Refusal
 from ..store import now
@@ -13,6 +17,7 @@ from . import shape
 from .db import Notes, new_id
 
 ANSWERS = ("followed", "declined")
+NOTE_ID = re.compile(r"[0-9a-f]{12}")
 FIX = "POST /api/viewing with {paper, page, selection: null | {page, quote, rects}}"
 
 
@@ -87,3 +92,22 @@ def answer(notes: Notes, invitation_id: str, choice: str, author: str) -> dict:
         notes.conn.execute("UPDATE invitations SET status = ?, answered = ? WHERE id = ?", (choice, now(), invitation_id))
         notes._event("answer", invitation_id, author)
     return invitation(notes, invitation_id)
+
+
+def app_path(paper: str | None, page, note) -> str:
+    """The reader's own address for a place: the Library, or a paper at a page and a note."""
+    if not paper:
+        return "/"
+    if page is not None and not (isinstance(page, int) and page >= 1):
+        raise Refusal("bad_navigate", "page as a page number from 1", "POST /api/navigate with {paper, page?, note?}", given=page)
+    if note is not None and not (isinstance(note, str) and NOTE_ID.fullmatch(note)):
+        raise Refusal("bad_navigate", "note as a note id (12 hex digits)", "paperbank notes search --paper <id>", given=note)
+    query = urlencode({k: v for k, v in (("page", page), ("note", note)) if v is not None})
+    return f"/read/{paper}" + (f"?{query}" if query else "")
+
+
+def navigate(notes: Notes, path: str, author: str) -> dict:
+    """Ask every desktop app following the event stream to go to `path`; the event's message is the path."""
+    with notes.conn:
+        notes._event("navigate", "", author, path)
+    return {"path": path, "seq": notes.last_seq()}

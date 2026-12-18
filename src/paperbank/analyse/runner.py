@@ -22,6 +22,7 @@ from pathlib import Path
 
 from .. import pages as pages_mod
 from .. import policy as policy_mod
+from ..portable import detached, kill_group
 from ..store import Store, now, read_json, write_json
 from .verify import schema_errors, verify
 
@@ -133,14 +134,14 @@ def call_pi(cfg: dict, prompt: str, run: str, log_path: Path) -> tuple[list[dict
     """Run pi in its own process group; keep only the events needed for coverage and the answer."""
     pi = cfg["pi"]
     env = {**os.environ, "PAPERBANK_RUN": run, "PAPERBANK_CONFIG": cfg["_path"],
-           "PATH": f"{Path(sys.executable).parent}:{os.environ.get('PATH', '')}"}
+           "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ.get('PATH', '')}"}
     cmd = [pi["bin"], "-p", "--no-session", "--mode", "json", "--model", pi["model"], "--thinking", pi["thinking"],
            prompt]
     events: list[dict] = []
     deadline = time.monotonic() + pi["timeout_s"]
     with tempfile.TemporaryDirectory() as work, tempfile.TemporaryFile("w+") as err, log_path.open("w") as log:
         proc = subprocess.Popen(cmd, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=err, text=True, start_new_session=True)
+                                stderr=err, text=True, **detached())
         LIVE.add(proc.pid)
         try:
             for line in proc.stdout:
@@ -163,7 +164,7 @@ def call_pi(cfg: dict, prompt: str, run: str, log_path: Path) -> tuple[list[dict
             code = -1
         finally:
             if proc.poll() is None:
-                os.killpg(proc.pid, signal.SIGKILL)
+                kill_group(proc.pid)
                 proc.wait()
             LIVE.discard(proc.pid)
         err.seek(0)
@@ -275,10 +276,7 @@ def select(store: Store, mode: str) -> list[str]:
 
 def stop_children(signum, frame) -> None:
     for pid in list(LIVE):
-        try:
-            os.killpg(pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+        kill_group(pid)
     os._exit(128 + signum)
 
 

@@ -1,5 +1,5 @@
 import { Tooltip } from "radix-ui";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 export function Tips({ children }: { children: ReactNode }) {
   return (
@@ -9,16 +9,24 @@ export function Tips({ children }: { children: ReactNode }) {
   );
 }
 
-/** The drawn tooltip: never the browser's own `title` box. */
+/**
+ * The drawn tooltip: never the browser's own `title` box. It opens on hover (or keyboard focus) and closes as soon as
+ * the pointer presses or leaves the button, even though the pressed button keeps focus.
+ */
 export function Tip({ label, keys, side = "bottom", children }: {
   label: string;
   keys?: string;
   side?: "top" | "bottom" | "left" | "right";
   children: ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
   return (
-    <Tooltip.Root>
-      <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
+    <Tooltip.Root open={open} onOpenChange={(next) => setOpen(next && document.documentElement.dataset.input !== "pointer" ? true : next)}>
+      <Tooltip.Trigger asChild onPointerDown={() => setOpen(false)} onPointerLeave={() => setOpen(false)} onFocus={(event) => {
+        if (document.documentElement.dataset.input === "pointer") event.preventDefault();
+      }}>
+        {children}
+      </Tooltip.Trigger>
       <Tooltip.Portal>
         <Tooltip.Content
           side={side}

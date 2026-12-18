@@ -1,6 +1,7 @@
 import type { PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs";
+import { centreZoomOut } from "./zoomPrefs";
 
-/* A zoom gesture scales the pages already drawn as one picture: a CSS transform of the page column, done on the GPU, so each step shows in the next frame and nothing is laid out or drawn meanwhile. Once the gesture has paused this long, pdf.js takes the new scale once and draws the pages sharp, and the view is scrolled so the point of the page under the pointer stays where the picture showed it. */
+/* A zoom gesture scales the pages already drawn as one picture: a CSS transform of the page column, done on the GPU, so each step shows in the next frame and nothing is laid out or drawn meanwhile. Once the gesture has paused this long, pdf.js takes the new scale once and draws the pages sharp, and the view is scrolled so the point of the page under the pointer stays where the picture showed it. With "Centre pages when zoomed out" on (Settings, the default) a page narrower than the view is centred, as pdf.js lays it out. With it off, it is not centred: it stays where the gesture left it (the column is shifted by `left`, as far as scrolling cannot do it), so the spot the eye is on never jumps. Fitting the page again takes the shift off (useViewer's `fit`). */
 const SETTLE_MS = 180;
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 10;
@@ -26,6 +27,7 @@ export function gestureZoom(viewer: PDFViewer, onScale: (scale: number) => void,
   let target = 0;
   let timer: number | undefined;
   let frame = 0;
+  let centre = true;
 
   const paint = () => {
     frame = 0;
@@ -54,8 +56,18 @@ export function gestureZoom(viewer: PDFViewer, onScale: (scale: number) => void,
     if (!changed) return;
     viewer.currentScale = target;
     if (!held || !shown) return;
+    shiftColumn(column, 0);
     const now = held.getBoundingClientRect();
-    container.scrollLeft += now.left + ((x - shown.left) / shown.width) * now.width - x;
+    if (centre) {
+      container.scrollLeft += now.left + ((x - shown.left) / shown.width) * now.width - x;
+      container.scrollTop += now.top + ((y - shown.top) / shown.height) * now.height - y;
+      return;
+    }
+    const wanted = x - ((x - shown.left) / shown.width) * now.width;
+    const before = container.scrollLeft;
+    const room = Math.max(container.scrollWidth - container.clientWidth, 0);
+    container.scrollLeft = Math.min(Math.max(before + now.left - wanted, 0), room);
+    shiftColumn(column, Math.round(wanted - now.left + (container.scrollLeft - before)));
     container.scrollTop += now.top + ((y - shown.top) / shown.height) * now.height - y;
   };
 
@@ -81,7 +93,8 @@ export function gestureZoom(viewer: PDFViewer, onScale: (scale: number) => void,
     ty = Math.min(container.scrollTop, y - top + f * (ty - (y - top)));
     scale = next;
     pointer = [x, y];
-    if (scale * pages.width <= container.clientWidth) tx = box.left + container.clientWidth / 2 - left - scale * (pages.left + pages.width / 2);
+    centre = centreZoomOut();
+    if (centre && scale * pages.width <= container.clientWidth) tx = box.left + container.clientWidth / 2 - left - scale * (pages.left + pages.width / 2);
     if (!frame) frame = requestAnimationFrame(paint);
     onScale(target);
     window.clearTimeout(timer);
@@ -99,6 +112,12 @@ export function gestureZoom(viewer: PDFViewer, onScale: (scale: number) => void,
       onPicture?.(null);
     },
   };
+}
+
+/** Stand the page column `by` pixels right of where pdf.js lays it out (0: where it lays it out). */
+export function shiftColumn(column: HTMLElement, by: number): void {
+  column.style.position = by ? "relative" : "";
+  column.style.left = by ? `${by}px` : "";
 }
 
 /** The page drawn nearest to the point (x, y) on screen. */

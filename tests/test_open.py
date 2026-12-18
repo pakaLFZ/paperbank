@@ -14,6 +14,8 @@ import time
 import urllib.request
 from http.server import ThreadingHTTPServer
 
+import pytest
+
 from paperbank import index, serve, vscode
 
 
@@ -57,6 +59,7 @@ def test_request_and_answer_follow_vscode():
     assert vscode.accepted(b"HTTP/1.1 200 OK\r\n\r\n") and not vscode.accepted(b"HTTP/1.1 403 Forbidden\r\n")
 
 
+@pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="VS Code's sockets are Unix sockets")
 def test_inherited_socket_first_then_newest(tmp_path):
     for name in ("vscode-ipc-a.sock", "vscode-ipc-b.sock"):
         dead(tmp_path / name)
@@ -65,6 +68,7 @@ def test_inherited_socket_first_then_newest(tmp_path):
     assert order == [str(tmp_path / "vscode-ipc-a.sock"), str(tmp_path / "vscode-ipc-b.sock")]
 
 
+@pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="VS Code's sockets are Unix sockets")
 def test_dead_inherited_socket_falls_through_to_a_live_one(tmp_path):
     dead(tmp_path / "vscode-ipc-old.sock")
     live, got = fake_vscode(tmp_path / "vscode-ipc-live.sock")
@@ -76,6 +80,7 @@ def test_dead_inherited_socket_falls_through_to_a_live_one(tmp_path):
     assert got == [{"type": "openExternal", "uris": ["http://127.0.0.1:9/pdf/ab"]}]
 
 
+@pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="VS Code's sockets are Unix sockets")
 def test_a_refusal_stops_the_walk(tmp_path):
     other, other_got = fake_vscode(tmp_path / "vscode-ipc-older.sock")
     time.sleep(0.02)

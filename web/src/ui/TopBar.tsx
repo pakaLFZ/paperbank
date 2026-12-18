@@ -1,10 +1,11 @@
 import clsx from "clsx";
-import { Search, X } from "lucide-react";
+import { ArrowLeft, Search, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
-import { linkClick } from "../nav";
-import { Kbd, SettingsButton, ThemeButton } from "./controls";
+import { go, linkClick } from "../nav";
+import { DevicePicker } from "./DevicePicker";
+import { IconButton, Kbd, SettingsButton, ThemeButton } from "./controls";
 
-/** Library, Topics and Notes: the three places, one switch; settings and the theme at the right end. */
+/** Library, Topics and Notes: the three places, one switch. At the right edge, together: the library's device, the theme and Settings, then (in the desktop app) the window buttons. In the desktop app it is also the window's title row: empty parts drag the window. Settings shows a way back first. */
 export function TopBar({ place, children }: { place: "library" | "topics" | "notes" | "settings"; children?: ReactNode }) {
   const tabs = [
     { key: "library", label: "Library", href: "/" },
@@ -12,32 +13,55 @@ export function TopBar({ place, children }: { place: "library" | "topics" | "not
     { key: "notes", label: "Notes", href: "/notes" },
   ] as const;
   return (
-    <header className="sticky top-0 z-20 bg-[color-mix(in_srgb,var(--color-canvas)_86%,transparent)] backdrop-blur-xl">
-      <div className="mx-auto flex h-14 max-w-[1180px] items-center gap-3 px-4 sm:px-6">
-        <nav className="flex items-center gap-1" aria-label="Places">
-          {tabs.map((tab) => (
-            <a
-              key={tab.key}
-              href={tab.href}
-              onClick={(event) => linkClick(event, tab.href)}
-              aria-current={place === tab.key ? "page" : undefined}
-              className={clsx(
-                "rounded-[var(--radius-control)] px-3 py-1.5 text-[14px] font-medium transition-colors",
-                place === tab.key
-                  ? "text-[var(--color-ink)]"
-                  : "text-[var(--color-ink-faint)] hover:bg-[var(--color-hover)] hover:text-[var(--color-ink)]",
-              )}
-            >
-              {tab.label}
-            </a>
-          ))}
-        </nav>
-        <div className="flex-1" />
-        {children}
-        <SettingsButton />
+    <header data-tauri-drag-region className="sticky top-0 z-20 flex h-14 items-center bg-[color-mix(in_srgb,var(--color-canvas)_86%,transparent)] pl-[var(--pb-caption-left,0px)] backdrop-blur-xl">
+      <div data-tauri-drag-region className="h-full min-w-0 flex-1">
+        <div data-tauri-drag-region className="mx-auto flex h-full max-w-[1180px] items-center gap-1.5 px-3 sm:gap-3 sm:px-6">
+          {place === "settings" ? <BackButton /> : null}
+          <nav data-tauri-drag-region className="flex items-center gap-1" aria-label="Places">
+            {tabs.map((tab) => (
+              <a
+                key={tab.key}
+                href={tab.href}
+                onClick={(event) => linkClick(event, tab.href)}
+                aria-current={place === tab.key ? "page" : undefined}
+                className={clsx(
+                  "rounded-[var(--radius-control)] px-2 py-1.5 text-[14px] font-medium transition-colors sm:px-3",
+                  place === tab.key
+                    ? "text-[var(--color-ink)]"
+                    : "text-[var(--color-ink-faint)] hover:bg-[var(--color-hover)] hover:text-[var(--color-ink)]",
+                )}
+              >
+                {tab.label}
+              </a>
+            ))}
+          </nav>
+          <div data-tauri-drag-region className="flex-1 self-stretch" />
+          {children}
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-0.5 pr-[calc(var(--pb-caption-right,0px)+8px)]">
+        <DevicePicker />
         <ThemeButton />
+        <SettingsButton />
       </div>
     </header>
+  );
+}
+
+/** Settings' way out: back to the page it was opened from (the Library when there is none); Escape does the same. */
+function BackButton() {
+  const leave = () => (window.history.length > 1 ? window.history.back() : go("/"));
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !(event.target as HTMLElement).closest("input, textarea, [contenteditable=true]")) leave();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  return (
+    <IconButton label="Back" keys="Esc" onClick={leave}>
+      <ArrowLeft size={16} strokeWidth={1.7} />
+    </IconButton>
   );
 }
 

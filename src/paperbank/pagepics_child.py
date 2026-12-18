@@ -11,13 +11,15 @@ import json
 import os
 import sys
 
+from paperbank.portable import lower_priority
+
 SCALE = 2.0
 MAX_WIDTH = 2000
 QUALITY = 72
 
 
 def main() -> None:
-    os.nice(10)
+    lower_priority()
     import pymupdf
 
     opened: dict[str, pymupdf.Document] = {}

@@ -14,6 +14,7 @@ from .. import config as config_mod
 from ..csl import stated
 from ..identity import paper_id
 from ..ingest import file_without_doi
+from ..portable import detached
 from ..refusal import Refusal
 from ..store import now
 
@@ -147,7 +148,7 @@ class Dropin:
         log.parent.mkdir(exist_ok=True)
         with log.open("w") as out:
             subprocess.Popen([*CLI, "analyse", *papers], stdin=subprocess.DEVNULL, stdout=out,
-                             stderr=subprocess.STDOUT, start_new_session=True)
+                             stderr=subprocess.STDOUT, **detached())
 
 
 DROPINS: dict[str, Dropin] = {}

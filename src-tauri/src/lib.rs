@@ -1,0 +1,145 @@
+//! paperbank desktop: the reader of a paperbank library in its own window, for two banks at once: Cloud, a library on an
+//! ssh host (its `paperbank serve` forwarded here over ssh), and Local, a library on this machine (a local
+//! `paperbank serve`). The window opens at once; each bank connects in the background on its own fixed loopback port,
+//! and the page shows how each stands (`bank_states`), asks for another try (`bank_retry`) and reads and saves the
+//! connection settings from its Settings page (`connection_get`, `connection_set`). The library is reached
+//! only through the servers' HTTP routes, as in a browser; commands are for the shell alone (spec/app/desktop.md).
+
+mod banks;
+mod connection;
+mod links;
+mod local;
+mod process;
+mod ssh;
+mod tunnel;
+mod window;
+
+use banks::{Bank, State};
+use local::LocalServer;
+use std::sync::{Arc, Mutex};
+use tauri::{AppHandle, Manager, RunEvent};
+use tauri_plugin_deep_link::DeepLinkExt;
+use tunnel::Tunnel;
+
+/// What the app holds while it runs.
+struct Shell {
+    cloud: Arc<Bank>,
+    local: Arc<Bank>,
+    tunnel: Mutex<Option<Arc<Tunnel>>>,
+    server: Mutex<Option<Arc<LocalServer>>>,
+}
+
+#[tauri::command]
+fn bank_states(shell: tauri::State<'_, Shell>) -> Vec<banks::View> {
+    vec![shell.cloud.view(), shell.local.view()]
+}
+
+/// The settings file as it stands, for the Settings page's Device section.
+#[tauri::command]
+fn connection_get(app: AppHandle) -> Result<connection::Settings, String> {
+    connection::load_raw(&app)
+}
+
+/// Save the Settings page's Device section and reconnect each bank whose settings changed.
+#[tauri::command]
+fn connection_set(app: AppHandle, settings: connection::Settings) -> Result<(), String> {
+    let before = connection::load_raw(&app).unwrap_or_default();
+    connection::save(&app, &settings)?;
+    if before.cloud != settings.cloud {
+        start_cloud(&app);
+    }
+    if before.local != settings.local {
+        start_local(&app);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn bank_retry(app: AppHandle, key: String) {
+    match key.as_str() {
+        "cloud" => start_cloud(&app),
+        "local" => start_local(&app),
+        _ => {}
+    }
+}
+
+fn start_cloud(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    let old = shell.tunnel.lock().unwrap().take();
+    if let Some(old) = old {
+        old.close();
+    }
+    shell.cloud.set(State::Connecting);
+    match connection::load(app).and_then(|s| connection::cloud(app, &s)) {
+        Ok(cloud) => *shell.tunnel.lock().unwrap() = Some(Tunnel::start(Arc::clone(&shell.cloud), cloud)),
+        Err(error) => shell.cloud.set(State::Failed { error }),
+    }
+}
+
+fn start_local(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    let old = shell.server.lock().unwrap().take();
+    if let Some(old) = old {
+        old.close();
+    }
+    shell.local.set(State::Connecting);
+    match connection::load(app).and_then(|s| Ok((s, connection::folder(app)?))) {
+        Ok((settings, folder)) => *shell.server.lock().unwrap() = Some(LocalServer::start(Arc::clone(&shell.local), settings.local, folder)),
+        Err(error) => shell.local.set(State::Failed { error }),
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let mut builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| links::front(app)));
+    }
+    let app = builder
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![bank_states, bank_retry, connection_get, connection_set])
+        .setup(|app| {
+            let shell = Shell {
+                cloud: Arc::new(Bank::new("cloud", "Cloud")?),
+                local: Arc::new(Bank::new("local", "Local")?),
+                tunnel: Mutex::new(None),
+                server: Mutex::new(None),
+            };
+            app.manage(shell);
+            let handle = app.handle().clone();
+            start_cloud(&handle);
+            start_local(&handle);
+            #[cfg(any(windows, target_os = "linux"))]
+            let _ = app.deep_link().register("paperbank");
+            let start = app.deep_link().get_current().ok().flatten().and_then(|urls| urls.iter().find_map(links::deep_path));
+            let deep = handle.clone();
+            app.deep_link().on_open_url(move |event| {
+                if let Some(path) = event.urls().iter().find_map(links::deep_path) {
+                    links::go(&deep, &path);
+                }
+            });
+            let (cloud, local) = {
+                let shell = handle.state::<Shell>();
+                (Arc::clone(&shell.cloud), Arc::clone(&shell.local))
+            };
+            window::open(&handle, &[&*cloud, &*local], start.as_deref())?;
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("paperbank could not start its window system");
+    app.run(|app, event| {
+        if let RunEvent::Exit = event {
+            let shell = app.state::<Shell>();
+            let tunnel = shell.tunnel.lock().unwrap().take();
+            let server = shell.server.lock().unwrap().take();
+            if let Some(tunnel) = tunnel {
+                tunnel.close();
+            }
+            if let Some(server) = server {
+                server.close();
+            }
+        }
+    });
+}

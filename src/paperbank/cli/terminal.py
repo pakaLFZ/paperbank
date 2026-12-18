@@ -19,6 +19,8 @@ def say_done(data: dict) -> int:
         else:
             through = data.get("through", "VS Code")
             lines.append(f"  opened {data['opened']} publisher pages in your browser through {through}; save each PDF to {data['upload_to']}, then run `{data['then']}`")
+    elif data.get("opened") == "in the desktop app":
+        lines = [f"  opened {data['path']} in the paperbank desktop app"]
     else:
         through = data.get("opened", "through VS Code")
         lines = [data["url"], f"  opened the reader in your own browser {through}"]

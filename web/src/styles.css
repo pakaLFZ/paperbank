@@ -101,6 +101,11 @@
     border-radius: var(--radius-chip);
   }
 
+  /* After a mouse press no focus ring is drawn, only while the keyboard moves focus (ui/inputMode.ts). */
+  [data-input="pointer"] :focus-visible:not(input, textarea, [contenteditable="true"]) {
+    outline: none;
+  }
+
   ::-webkit-scrollbar {
     width: 10px;
     height: 10px;

@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 from argparse import Namespace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
 
 from paperbank.cli import connect
 
@@ -22,6 +25,7 @@ def test_the_host_is_asked_through_a_login_shell_and_the_forward_stays_on_loopba
     assert connect.forward_args("me@host", 8890, 18890)[-3:] == ["-L", "18890:127.0.0.1:8890", "me@host"]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the fake program is a shell script")
 def test_a_forward_whose_reader_answers_is_opened_and_its_end_reported(monkeypatch, capsys, tmp_path):
     class Ping(BaseHTTPRequestHandler):
         def do_GET(self):

@@ -6,17 +6,24 @@ import { DropSheet, Uploads } from "./Uploads";
 import { go, linkClick, readHref } from "../nav";
 import { SearchField, TopBar } from "../ui/TopBar";
 import { Snippet } from "../ui/Snippet";
+import { Spinner } from "../ui/Spinner";
+import { useAutoPage } from "../ui/useAutoPage";
 
 export function LibraryPage({ initial }: { initial: string }) {
   const [q, setQ] = useState(initial);
   const [found, setFound] = useState<{ papers: Paper[]; pages: PageHit[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     document.title = "Library";
     const timer = window.setTimeout(() => {
       go(q ? `/?q=${encodeURIComponent(q)}` : "/", true);
-      api.library(q).then(setFound, (reason: Error) => setError(reason.message));
+      setLoading(true);
+      api
+        .library(q)
+        .then(setFound, (reason: Error) => setError(reason.message))
+        .finally(() => setLoading(false));
     }, q ? 140 : 0);
     return () => window.clearTimeout(timer);
   }, [q]);
@@ -40,6 +47,7 @@ export function LibraryPage({ initial }: { initial: string }) {
     setFound((was) => was && { ...was, papers: was.papers.map((each) => (each.id === changed.id ? { ...each, ...changed } : each)) });
   const pinned = q ? [] : (found?.papers ?? []).filter((paper) => paper.pinned).sort((a, b) => (b.pinned ?? "").localeCompare(a.pinned ?? ""));
   const rest = (found?.papers ?? []).filter((paper) => q || !paper.pinned);
+  const paging = useAutoPage(rest.length, found);
   const row = (paper: Paper) => (
     <PaperRow
       key={paper.id}
@@ -58,7 +66,8 @@ export function LibraryPage({ initial }: { initial: string }) {
         <SearchField value={q} onChange={setQ} placeholder="Search titles, authors and the full text" />
         <Uploads />
         {error ? <p className="mt-8 text-[var(--color-danger)]">{error}</p> : null}
-        {found && found.papers.length === 0 && pages.length === 0 ? (
+        {loading && !error ? <Spinner label={found ? "Searching" : "Loading the library"} className="mt-6" /> : null}
+        {!loading && found && found.papers.length === 0 && pages.length === 0 ? (
           <p className="mt-10 text-center text-[var(--color-ink-faint)]">Nothing matches.</p>
         ) : null}
         {pinned.length > 0 ? (
@@ -70,7 +79,8 @@ export function LibraryPage({ initial }: { initial: string }) {
         {rest.length > 0 ? (
           <section className={pinned.length > 0 ? "mt-8" : "mt-6"}>
             {q || pinned.length > 0 ? <h2 className="mb-1 px-3 text-[12px] font-medium text-[var(--color-ink-faint)]">Papers</h2> : null}
-            <ul>{rest.map(row)}</ul>
+            <ul>{rest.slice(0, paging.shown).map(row)}</ul>
+            {paging.shown < rest.length ? <div ref={paging.marker}><Spinner label="More papers" className="mt-4" /></div> : null}
           </section>
         ) : null}
         {pages.length > 0 ? (

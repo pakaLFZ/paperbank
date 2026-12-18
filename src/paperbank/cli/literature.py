@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import fcntl
 import re
 import time
 
 from .. import index as index_mod
 from .. import works
 from ..openalex import Client
+from ..portable import lock as lock_file
 from ..refusal import Refusal
 from ..store import read_json, write_json
 from .library import open_store
@@ -29,7 +29,7 @@ def log_run(store, argv: dict, rows: list[dict], keyed: bool) -> str:
     run = f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}-{argv['action']}"
     write_json(folder / "runs" / f"{run}.json", {"run": run, "argv": argv, "keyed": keyed, "works": rows})
     with open(folder / ".lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        lock_file(lock)
         seen = read_json(folder / "works.json", {}) or {}
         write_json(folder / "works.json", works.accumulate(seen, rows, run))
     return run

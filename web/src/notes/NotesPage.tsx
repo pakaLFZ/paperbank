@@ -8,6 +8,7 @@ import { SearchField, TopBar } from "../ui/TopBar";
 import { colorName } from "./ColorDots";
 import { isComment, NoteCard } from "./NoteCard";
 import { NoteDetail } from "./NoteDetail";
+import { Spinner } from "../ui/Spinner";
 
 type Filters = { color: string | null; tag: string | null; commented: boolean; deleted: boolean };
 
@@ -73,6 +74,7 @@ export function NotesPage({ initial }: { initial: string }) {
             <Pill on={filters.deleted} onClick={() => set({ deleted: !filters.deleted })}>Deleted</Pill>
           </div>
         </div>
+        {notes === null ? <Spinner label="Loading notes" className="mt-10" /> : null}
         {notes && notes.length === 0 ? (
           <p className="mt-16 text-center text-[var(--color-ink-faint)]">
             {q || filters.color || filters.tag || filters.commented ? "Nothing matches." : filters.deleted ? "Nothing deleted." : "Comments you make while reading gather here."}

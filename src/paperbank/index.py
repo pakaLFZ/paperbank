@@ -40,7 +40,7 @@ WATCHED = ("record.json", "pages.txt", "analysis.json", "tags.json", "crossref.j
 
 def connect(path: Path, readonly: bool = False) -> sqlite3.Connection:
     if readonly:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=30)
+        conn = sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True, timeout=30)
     else:
         conn = sqlite3.connect(path, timeout=60)
         conn.execute("PRAGMA journal_mode=WAL")

@@ -19,7 +19,7 @@ export const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof Mouse
   { tool: "note", label: "Pin a comment", key: "N", Icon: MessageSquarePlus },
 ];
 
-/** The tools, in the reader's top-right row, and the marker colour they draw with. */
+/** The tools, in the reader's top-right row, and the marker colour they draw with. Select has no button: it is the plain cursor, which a second click on the chosen tool, Escape or V brings back. */
 export function Toolbar({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => void }) {
   const { color, swatches, choose } = useColors();
   const [open, setOpen] = useState(false);
@@ -27,9 +27,9 @@ export function Toolbar({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => 
     <div
       role="toolbar"
       aria-label="Tools"
-      className="flex shrink-0 items-center"
+      className="flex min-w-0 items-center overflow-x-auto [scrollbar-width:none]"
     >
-      {TOOLS.map(({ tool: each, label, key, Icon }) => (
+      {TOOLS.filter(({ tool: each }) => each !== "cursor").map(({ tool: each, label, key, Icon }) => (
         <IconButton key={each} label={label} keys={key} active={tool === each} onClick={() => onTool(each)}>
           <Icon size={16} strokeWidth={1.7} />
         </IconButton>

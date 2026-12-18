@@ -22,6 +22,7 @@ from .. import sessionopen, vscode
 from ..backup import backup
 from ..identity import resolve_prefix
 from ..ingest import Ingest
+from ..notes import attention
 from ..refusal import Refusal
 from ..store import Store, append_jsonl, now, read_json
 
@@ -167,7 +168,14 @@ def cmd_open(args) -> dict:
         paper = resolve_prefix(args.id, store.library_ids())
     port = args.port or cfg["port"]
     served = ready_serve(store, port)
-    path = "/" if paper is None else f"/read/{paper}" + (f"?page={args.page}" if args.page else "")
+    note = getattr(args, "note", None)
+    path = attention.app_path(paper, args.page, note)
+    apps = (ask_get(port, "/api/ping") or {}).get("apps", 0)
+    if apps:
+        moved = ask_server(port, "/api/navigate", {"paper": paper, "page": args.page, "note": note, "author": "agent"})
+        if moved and moved.get("path"):
+            return {"id": paper, "serve": served["state"], "url": f"paperbank desktop app: {moved['path']}",
+                    "opened": "in the desktop app", "path": moved["path"], "apps": apps}
     held = f"http://127.0.0.1:{port}{path}"
     tried = []
     for wait_ms in () if sessionopen.plain_ssh() else LOAD_WAITS_MS:

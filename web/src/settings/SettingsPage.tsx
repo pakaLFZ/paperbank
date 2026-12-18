@@ -1,14 +1,18 @@
 import clsx from "clsx";
 import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, type Settings } from "../api";
+import { DESKTOP, api, type Settings } from "../api";
+import { DeviceSettings } from "./DeviceSettings";
+import { SyncSettings } from "./SyncSettings";
 import { forgetCitations } from "../ui/citations";
 import { toast } from "../ui/toast";
 import { TopBar } from "../ui/TopBar";
+import { centreZoomOut, setCentreZoomOut } from "../reader/zoomPrefs";
 
-/** The reader's choices. The citation format is the style of the reference the Cite menu shows and copies; each style is shown on one built-in paper. */
+/** The reader's choices. Reading: whether a zoom out centres the pages (kept on this screen).  The citation format is the style of the reference the Cite menu shows and copies; each style is shown on one built-in paper. */
 export function SettingsPage() {
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [centre, setCentre] = useState(centreZoomOut);
 
   useEffect(() => {
     document.title = "Settings";
@@ -34,6 +38,29 @@ export function SettingsPage() {
       <TopBar place="settings" />
       <main className="mx-auto box-content max-w-[860px] px-4 pb-24 pt-6 sm:px-6">
         <h1 className="px-3 text-[22px] font-semibold tracking-[-0.01em] text-[var(--color-ink)]">Settings</h1>
+        <section className="mt-8">
+          <h2 className="mb-2 px-3 text-[12px] font-medium text-[var(--color-ink-faint)]">Reading</h2>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={centre}
+            onClick={() => {
+              setCentreZoomOut(!centre);
+              setCentre(!centre);
+            }}
+            className="flex w-full items-center gap-4 rounded-[var(--radius-control)] px-3 py-3 text-left transition-colors hover:bg-[var(--color-whisper)]"
+          >
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-[14px] font-medium text-[var(--color-ink)]">Centre pages when zoomed out</span>
+              <span className="text-[13px] text-[var(--color-ink-muted)]">Off: a zoom out leaves the page where it was, so the spot you are reading does not jump.</span>
+            </span>
+            <span aria-hidden className={clsx("relative h-5 w-9 shrink-0 rounded-full transition-colors", centre ? "bg-[var(--color-ink)]" : "bg-[var(--color-line)]")}>
+              <span className={clsx("absolute top-0.5 size-4 rounded-full bg-[var(--color-canvas)] shadow transition-[left]", centre ? "left-[18px]" : "left-0.5")} />
+            </span>
+          </button>
+        </section>
+        {DESKTOP ? <DeviceSettings /> : null}
+        {DESKTOP ? <SyncSettings /> : null}
         <section className="mt-8">
           <h2 className="mb-2 px-3 text-[12px] font-medium text-[var(--color-ink-faint)]">Citation format</h2>
           <div role="radiogroup" aria-label="Citation format" className="flex flex-col">

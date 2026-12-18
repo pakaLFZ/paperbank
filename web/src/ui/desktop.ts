@@ -1,0 +1,52 @@
+/*
+ * The desktop shell (Tauri v2, src-tauri/): its window and its platform. In a browser none of this runs.
+ * The page draws its own title row: on Windows the window has no frame and the minimise, maximise and close buttons
+ * stand at the right end of the top row; on macOS the traffic lights stand at its left end. The space they take is
+ * two CSS variables, --pb-caption-left and --pb-caption-right, which the top rows keep clear.
+ */
+import { DESKTOP } from "../api";
+
+export type Platform = "windows" | "macos" | "other";
+
+export const PLATFORM: Platform = !DESKTOP ? "other" : /Mac/.test(navigator.userAgent) ? "macos" : /Windows/.test(navigator.userAgent) ? "windows" : "other";
+
+/** Width of the minimise, maximise and close buttons on Windows (three 32 px icon buttons and the edge gap), and of the traffic lights on macOS. */
+export const CAPTION_RIGHT = PLATFORM === "windows" ? 108 : 0;
+export const CAPTION_LEFT = PLATFORM === "macos" ? 76 : 0;
+
+if (DESKTOP) {
+  const root = document.documentElement.style;
+  root.setProperty("--pb-caption-right", `${CAPTION_RIGHT}px`);
+  root.setProperty("--pb-caption-left", `${CAPTION_LEFT}px`);
+  document.documentElement.dataset.desktop = PLATFORM;
+}
+
+type AppWindow = Awaited<ReturnType<typeof appWindow>>;
+
+/** The app's window; loaded only in the desktop app, so the browser build never calls Tauri. */
+async function appWindow() {
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  return getCurrentWindow();
+}
+
+/** Run one action on the window; nothing in a browser. */
+export function withWindow(action: (window: AppWindow) => Promise<unknown>): void {
+  if (DESKTOP) void appWindow().then(action).catch(() => undefined);
+}
+
+/** Hear whether the window is maximised, now and on every resize; returns the unsubscribe. */
+export function watchMaximised(onChange: (maximised: boolean) => void): () => void {
+  if (!DESKTOP) return () => undefined;
+  let stop: (() => void) | null = null;
+  let gone = false;
+  void appWindow().then(async (window) => {
+    onChange(await window.isMaximized());
+    const unlisten = await window.onResized(async () => onChange(await window.isMaximized()));
+    if (gone) unlisten();
+    else stop = unlisten;
+  });
+  return () => {
+    gone = true;
+    stop?.();
+  };
+}

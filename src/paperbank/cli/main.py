@@ -14,7 +14,7 @@ import sys
 
 from .. import citestyles
 from ..refusal import Refusal
-from . import attention, connect, curate, find, ideas, library, literature, notes, requests, terminal, topics
+from . import attention, bundles, connect, curate, find, ideas, library, literature, mcp, notes, requests, terminal, topics
 from .envelope import emit, refuse
 
 EPILOG = """examples:
@@ -30,7 +30,8 @@ EPILOG = """examples:
   paperbank search 'linker rotation barrier' --limit 10
   paperbank search 'Al(HCOO)3' --exact
   paperbank read 3fa9c1 --pages 1-4
-  paperbank open 3fa9c1 --page 4
+  paperbank open 3fa9c1 --page 4            # in the desktop app when one is connected, else your browser
+  ssh fornax paperbank mcp                  # the CLI as MCP tools for an agent on another machine
   paperbank cite 3fa9c1 --as bibtex
   paperbank analyse --pending --jobs 16
   paperbank ideas list --query '{"gap": "G3"}'
@@ -199,8 +200,12 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("open", help="open the reader, or one paper in it, in your browser through VS Code or your ssh session (starts serve if needed)")
     s.add_argument("id", nargs="?")
     s.add_argument("--page", type=int, help="open at this page")
+    s.add_argument("--note", help="open at this note (its id) and show it")
     s.add_argument("--port", type=int)
     s.set_defaults(run=library.cmd_open)
+
+    s = sub.add_parser("mcp", help="an MCP server on stdin/stdout: the CLI verbs as tools (over ssh: ssh <host> paperbank mcp)")
+    s.set_defaults(run=mcp.cmd_mcp)
 
     s = sub.add_parser("connect", help="on your own machine: start or find the reader on an ssh host, forward its port here and open it in this machine's browser (no VS Code)")
     s.add_argument("host", help="the ssh host, as you would give it to ssh (user@host or a ~/.ssh/config name)")
@@ -211,6 +216,7 @@ def parser() -> argparse.ArgumentParser:
 
     notes.add_parser(sub)
     attention.add_parser(sub)
+    bundles.add_parser(sub)
     topics.add_parser(sub)
 
     s = sub.add_parser("schema", help="print a JSON Schema: analysis | record | envelope | query | policy | idea | gap | relation")
@@ -224,7 +230,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         args = parser().parse_args(["open", *(sys.argv[1:] if argv is None else argv)])
     fields = [f.strip() for f in args.fields.split(",")] if args.fields else None
-    if args.command == "connect":
+    if args.command in ("connect", "mcp"):
         try:
             return args.run(args)
         except Refusal as refusal:

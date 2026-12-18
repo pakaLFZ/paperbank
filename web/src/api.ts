@@ -111,6 +111,9 @@ export type NoteQuery = {
  */
 const SERVER = ((window as { __PAPERBANK_SERVER__?: string }).__PAPERBANK_SERVER__ ?? "").replace(/\/$/, "");
 
+/** True in the desktop app (its shell sets the server address); false in a browser. */
+export const DESKTOP = SERVER !== "";
+
 export function server(path: string): string {
   return path.startsWith("/") ? SERVER + path : path;
 }
@@ -196,7 +199,8 @@ export const api = {
     call<{ removed: boolean; notes_deleted: number }>("DELETE", `/api/paper/${paper}${query({ notes })}`),
 };
 
-export type NoteEvent = { seq: number; kind: string; note: string; author: string };
+/** One write; a "navigate" event carries the reader's address in `message` (`paperbank open` with a desktop app connected). */
+export type NoteEvent = { seq: number; kind: string; note: string; author: string; message?: string | null };
 
 /** One shared stream of note writes, from the browser or an agent's CLI. */
 const listeners = new Set<(event: NoteEvent) => void>();
@@ -205,7 +209,7 @@ let source: EventSource | null = null;
 export function onNoteEvent(listener: (event: NoteEvent) => void): () => void {
   listeners.add(listener);
   if (!source) {
-    source = new EventSource(server("/api/events"));
+    source = new EventSource(server(DESKTOP ? "/api/events?client=desktop" : "/api/events"));
     source.onmessage = (message) => {
       const event = JSON.parse(message.data) as NoteEvent;
       for (const each of listeners) each(event);

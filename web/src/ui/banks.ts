@@ -1,0 +1,67 @@
+/*
+ * The desktop app's two banks (src-tauri/src/banks.rs): Cloud, a library on an ssh host, and Local, a library on this
+ * computer. The shell names them and their servers before the page loads; the page talks to one at a time and asks
+ * the shell only how each stands and for another try. Switching reloads the page on the other bank's server.
+ */
+import { DESKTOP } from "../api";
+
+export type Bank = { key: string; label: string; server: string; place: string };
+export type BankState = Bank & { state: "connecting" | "ready" | "failed"; reader?: number; error?: string };
+
+const given = window as { __PAPERBANK_BANKS__?: Bank[]; __PAPERBANK_BANK__?: string };
+
+export const BANKS: Bank[] = DESKTOP ? given.__PAPERBANK_BANKS__ ?? [] : [];
+export const BANK: Bank | null = BANKS.find((bank) => bank.key === given.__PAPERBANK_BANK__) ?? null;
+/** The bank this page is not showing: where Copy sends papers. */
+export const OTHER: Bank | null = BANKS.find((bank) => bank.key !== BANK?.key) ?? null;
+
+async function shell<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<T>(command, args);
+}
+
+export const bankStates = () => shell<BankState[]>("bank_states");
+
+/** connection.json, as the Settings page's Device section edits it (src-tauri/src/connection.rs). */
+export type Connection = {
+  cloud: { host: string; user: string; key: string; serve: string; ssh?: string | null };
+  local: { root: string; paperbank: string };
+};
+export const connectionGet = () => shell<Connection>("connection_get");
+export const connectionSet = (settings: Connection) => shell<void>("connection_set", { settings });
+export const retryBank = (key: string) => shell<void>("bank_retry", { key });
+
+/** The host's short name: li.fuzhi@fornax.nus.edu.sg is fornax. */
+function hostName(place: string): string {
+  return (place.split("@").pop() ?? place).split(".")[0] || place;
+}
+
+/** How a bank is named on screen: "This device", or "Cloud (fornax)" after its ssh host. */
+export function deviceName(bank: Bank): string {
+  return bank.key === "local" ? "This device" : `Cloud (${hostName(bank.place)})`;
+}
+
+/** The same name inside a sentence: "Copy to this device", "Copy to Cloud (fornax)". */
+export function deviceInSentence(bank: Bank): string {
+  return bank.key === "local" ? "this device" : deviceName(bank);
+}
+
+/** Show the other bank: remembered for the next start, and the page reloads on its server at the Library. */
+export function switchBank(key: string): void {
+  try {
+    localStorage.setItem("paperbank.bank", key);
+  } catch {
+    /* a page that keeps nothing still switches until the next start */
+  }
+  window.location.assign("/");
+}
+
+/** Whether a bank's server answers now. */
+export async function answers(bank: Bank): Promise<boolean> {
+  try {
+    const reply = await fetch(`${bank.server}/api/ping`);
+    return reply.ok;
+  } catch {
+    return false;
+  }
+}

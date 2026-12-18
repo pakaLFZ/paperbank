@@ -5,9 +5,16 @@
 - "add a setting button in paperbank which is shown in home and read mode next to the light mode button, which opens to a new page of setting, and which allows u to choose ur format of citation. list a variety of choices. then, make citation display faster." *(user, 2026-11-29)*
 - "I dont know why in setting page, for citation style, its so slow. try use a built in example. take the attention is all u need paper as example so that there is no delay" *(user, 2026-11-29)*
 
+- "setting should be right next to the minimize button" *(user, 2026-12-18)*
+- "in the setting, add if turn on auto centering when zoomed out, and make it default on" *(user, 2026-12-18)*
+- "put sync and device (cloud) setting to setting panel as well" *(user, 2026-12-18)*
+
 ## Behaviour
 
-- A gear button stands just left of the theme button in the top bar of the Library, Notes and Settings pages and in the reader's top row. It opens `/settings`.
+- A gear button stands at the right end of the top bar of the Library, Topics, Notes and Settings pages, at the window's right edge: in the desktop app right beside the minimise button, in a browser 8 px from the edge. In the reader it is a row of the three-dot menu. It opens `/settings` (*superseded*: just left of the theme button).
+- **Devices** (desktop app only, `web/src/settings/DeviceSettings.tsx`): the Cloud's host, user, key file and start command, and this device's library folder and paperbank program, as `connection.json` holds them. Save writes the file and reconnects each library whose settings changed (`connection_set`).
+- **Sync** (desktop app only, `web/src/settings/SyncSettings.tsx`): "Cloud (host) to this device", "This device to Cloud (host)" and "Both ways". Each compares the two libraries' paper ids and copies the papers one side lacks, whole and with their notes (`spec/app/desktop.md`, bundles); papers both hold stay as they are. A grey fill shows how far it has gone; a toast says what was added.
+- **Reading.** The first section holds one switch, "Centre pages when zoomed out", on by default. On: a page narrower than the view is centred after a zoom out (pdf.js's layout). Off: a zoom out leaves the page where the gesture put it, so the spot under the pointer does not move (`reader/rendering.md`). Kept in this browser or app (`localStorage["paperbank.centreZoomOut"]`), like the theme: it is how this screen reads, not library data.
 - The Settings page has one section, "Citation format": one row per style, its name on the left and one built-in paper, Vaswani et al. 2017, "Attention is all you need" (NeurIPS 30), formatted in that style on the right. The examples are formatted once per server and reused, so the page fills with no wait. The chosen row is filled and ticked. A click chooses at once and is saved; a failed save puts the old choice back and says why in a toast.
 - The styles, 19 of them: Harvard (Cite Them Right, the default), APA 7th edition, Chicago author-date, Chicago notes and bibliography, MLA 9th edition, IEEE, Vancouver, AMA 11th edition, Nature, Science, Cell, ACS, RSC, Angewandte Chemie, APS (Physical Review), AIP, Elsevier author-date, Elsevier numbered, Springer author-date.
 - The Cite menu (reader and library rows, `paper-actions.md`) shows and copies the reference in the chosen style. A numbered style's label ("[1]", "1.") is left off, since a copied reference stands alone.

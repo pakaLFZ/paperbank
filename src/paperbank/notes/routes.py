@@ -29,7 +29,12 @@
   GET    /api/notes-meta                 tags and colours in use
   POST   /api/reading                    {paper, page}
   GET    /api/export/<paper id>.md       the paper's notes as Markdown
-  GET    /api/events?after=<seq>         server-sent events, one per write, from any writer (an agent's CLI too)
+  GET    /api/events?after=<seq>&client=desktop   server-sent events, one per write, from any writer (an agent's CLI too);
+                                         client=desktop counts the stream as a desktop app (`apps` in /api/ping)
+  GET    /api/bundle?ids=<id>,<id>       the papers whole, with their notes, as a tar (transfer.py)
+  POST   /api/bundle                     a tar from GET /api/bundle: papers this library lacks are filed, notes merged
+  POST   /api/navigate                   {paper?, page?, note?, author?}: every desktop app goes there (a "navigate"
+                                         event whose message is the address); {path, seq, apps}
   GET    /api/viewing                    the paper and page open in the reader and the words selected there
   POST   /api/viewing                    {paper, page, selection: null | {page, quote, rects}}: the reader's own report
   GET    /api/invitations?pending=1      agents' invitations to look at a page or sentence (attention.py)
@@ -49,11 +54,12 @@ import hashlib
 import json
 import mimetypes
 import re
+import threading
 import time
 from pathlib import Path
 from urllib.parse import quote, unquote
 
-from .. import citeformat, citestyles
+from .. import citeformat, citestyles, transfer
 from .. import index as index_mod
 from .. import search as search_mod
 from ..identity import resolve_prefix
@@ -196,7 +202,33 @@ def attached(handler, store, path: str) -> bool:
     return True
 
 
-def events(handler, store, after: int | None) -> None:
+APPS: dict[int, int] = {}
+APPS_LOCK = threading.Lock()
+
+
+def apps(port: int) -> int:
+    """Desktop apps following the event stream on this port now."""
+    with APPS_LOCK:
+        return APPS.get(port, 0)
+
+
+def count_app(port: int, step: int) -> None:
+    with APPS_LOCK:
+        APPS[port] = APPS.get(port, 0) + step
+
+
+def events(handler, store, after: int | None, client: str | None = None) -> None:
+    port = handler.server.server_address[1]
+    if client == "desktop":
+        count_app(port, 1)
+    try:
+        stream(handler, store, after)
+    finally:
+        if client == "desktop":
+            count_app(port, -1)
+
+
+def stream(handler, store, after: int | None) -> None:
     handler.send_response(200)
     handler.cors()
     handler.send_header("Content-Type", "text/event-stream")
@@ -302,6 +334,16 @@ def remove_paper(store, notes: Notes, paper: str, with_notes: bool) -> dict:
 
 def route(handler, method: str, path: str, args: dict, body: dict, conn, notes: Notes, store) -> bool:
     ids = [r[0] for r in conn.execute("SELECT id FROM papers")]
+    if method == "GET" and path == "/api/bundle":
+        papers = [resolve_prefix(each, ids) for each in args.get("ids", "").split(",") if each]
+        data = transfer.export_bundle(store, notes, papers, files_root(store))
+        handler.send(200, data, "application/x-tar")
+        return True
+    if method == "POST" and path == "/api/navigate":
+        paper = resolve_prefix(str(body["paper"]), ids) if body.get("paper") else None
+        moved = attention.navigate(notes, attention.app_path(paper, body.get("page"), body.get("note")), str(body.get("author") or "agent"))
+        handler.json({**moved, "apps": apps(handler.server.server_address[1])})
+        return True
     if method == "GET" and path == "/api/library":
         handler.json(library(conn, notes, args.get("q", "")))
         return True
@@ -409,3 +451,19 @@ def with_papers(conn, found: list[dict], titles: dict[str, str] | None = None) -
             cache[note["paper"]] = rows[0] if rows else None
         note["source"] = cache[note["paper"]]
     return found
+
+
+MAX_BUNDLE_BYTES = 4 * 2**30
+
+
+def receive_bundle(handler, store) -> None:
+    """POST /api/bundle: the request body is a bundle; its papers and notes join this library."""
+    size = int(handler.headers.get("Content-Length") or 0)
+    if size <= 0 or size > MAX_BUNDLE_BYTES:
+        raise Refusal("bad_bundle", f"a bundle of 1 byte to {MAX_BUNDLE_BYTES // 2**30} GB in the request body", "GET /api/bundle?ids=<id> from the other library")
+    data = handler.rfile.read(size)
+    notes = notes_for(store)
+    try:
+        handler.json(transfer.import_bundle(store, notes, files_root(store), data, READER))
+    finally:
+        notes.close()

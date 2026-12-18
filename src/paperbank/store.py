@@ -13,7 +13,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import shutil
@@ -23,6 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import policy as policy_mod
+from .portable import link_file, lock, unlock
 from .refusal import Refusal
 
 SUBDIRS = ("inbox", "library", "review", "by-name", "policy", "log", "log/reads", "vectors")
@@ -117,7 +117,7 @@ class Store:
             deadline = time.monotonic() + wait_s
             while True:
                 try:
-                    fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    lock(fh, blocking=False)
                     break
                 except BlockingIOError:
                     if time.monotonic() > deadline:
@@ -127,7 +127,7 @@ class Store:
             try:
                 yield
             finally:
-                fcntl.flock(fh, fcntl.LOCK_UN)
+                unlock(fh)
 
     def commit_folder(self, staging: Path, final: Path) -> None:
         final.parent.mkdir(parents=True, exist_ok=True)
@@ -150,9 +150,9 @@ class Store:
         target = os.path.relpath(self.paper_dir(paper) / "paper.pdf", link.parent)
         if link.is_symlink() or link.exists():
             link.unlink()
-        link.symlink_to(target)
+        link_file(Path(target), link)
 
     def unlink_by_name(self, paper: str) -> None:
         for link in (self.root / "by-name").glob(f"*_{paper[:8]}.pdf"):
-            if link.is_symlink():
+            if link.is_symlink() or link.is_file():
                 link.unlink()
