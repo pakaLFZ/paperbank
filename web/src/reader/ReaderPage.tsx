@@ -26,6 +26,8 @@ import { Toolbar, TOOLS, type Tool } from "./Toolbar";
 import { Cover } from "./Cover";
 import { MoreMenu } from "./MoreMenu";
 import { pageChrome, type PageChrome } from "./pageChrome";
+import { rightDragPans } from "./pan";
+import { middleDragCopies } from "./clipShot";
 import { useViewer } from "./useViewer";
 import { pageDiv } from "./viewer";
 import { gestureZoom, type GestureZoom } from "./zoom";
@@ -107,6 +109,8 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     };
   }, [view]);
   useEffect(() => chrome.current?.panes(left, right), [view, left, right]);
+  useEffect(() => (container.current ? rightDragPans(container.current) : undefined), []);
+  useEffect(() => (container.current ? middleDragCopies(container.current, () => viewNow.current?.pdf ?? null) : undefined), []);
   const [finding, setFinding] = useState<string | null>(route.find);
   const [findCount, setFindCount] = useState<FindCount>(null);
   const readout = useRef<HTMLSpanElement>(null);

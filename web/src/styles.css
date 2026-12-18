@@ -844,6 +844,16 @@
   }
 }
 
+/* The frame a middle-button drag draws before its picture is copied (reader/clipShot.ts). */
+.pb-clip-frame {
+  position: absolute;
+  z-index: 7;
+  pointer-events: none;
+  outline: 1.5px dashed var(--color-ink-muted);
+  background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+  border-radius: 2px;
+}
+
 /* The check of an in-place delete (ui/ConfirmDelete.tsx) grows out to the left of the cross. */
 .pb-grow-left {
   animation: pb-grow-left 160ms var(--ease) both;
