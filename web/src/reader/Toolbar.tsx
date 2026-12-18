@@ -19,7 +19,7 @@ export const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof Mouse
   { tool: "note", label: "Pin a comment", key: "N", Icon: MessageSquarePlus },
 ];
 
-/** The tools, floating at the foot of the page, and the marker colour they draw with. */
+/** The tools, in the reader's top-right row, and the marker colour they draw with. */
 export function Toolbar({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => void }) {
   const { color, swatches, choose } = useColors();
   const [open, setOpen] = useState(false);
@@ -27,16 +27,15 @@ export function Toolbar({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => 
     <div
       role="toolbar"
       aria-label="Tools"
-      className="glass fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-[var(--radius-menu)] p-1"
+      className="flex shrink-0 items-center"
     >
       {TOOLS.map(({ tool: each, label, key, Icon }) => (
-        <IconButton key={each} label={label} keys={key} tipSide="top" active={tool === each} onClick={() => onTool(each)}>
+        <IconButton key={each} label={label} keys={key} active={tool === each} onClick={() => onTool(each)}>
           <Icon size={16} strokeWidth={1.7} />
         </IconButton>
       ))}
-      <span className="mx-1 h-5 w-px bg-[var(--color-line)]" aria-hidden />
       <Popover.Root open={open} onOpenChange={setOpen}>
-        <Tip label={`Colour: ${colorName(color)}`} side="top">
+        <Tip label={`Colour: ${colorName(color)}`}>
           <Popover.Trigger asChild>
             <button
               type="button"
@@ -48,7 +47,7 @@ export function Toolbar({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => 
           </Popover.Trigger>
         </Tip>
         <Popover.Portal>
-          <Popover.Content side="top" sideOffset={10} className="glass z-50 rounded-[var(--radius-menu)] p-2">
+          <Popover.Content side="bottom" align="end" sideOffset={6} className="glass z-50 rounded-[var(--radius-menu)] p-2">
             <ColorDots
               swatches={swatches}
               value={color}
