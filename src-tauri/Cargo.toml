@@ -1,6 +1,6 @@
 [package]
 name = "paperbank-desktop"
-version = "0.1.0"
+version = "0.1.1"
 description = "paperbank desktop: the reader of a paperbank library on an ssh host, in its own window"
 edition = "2021"
 
