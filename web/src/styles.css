@@ -285,15 +285,6 @@
   content-visibility: auto;
 }
 
-/* The reader's scroller draws its own scrollbars (reader/PageChrome.tsx), so its native one, which would run under the top row and the notes pane, is hidden. */
-.pb-scroller {
-  scrollbar-width: none;
-}
-
-.pb-scroller::-webkit-scrollbar {
-  display: none;
-}
-
 .pdfViewer .canvasWrapper {
   border-radius: 2px;
 }
