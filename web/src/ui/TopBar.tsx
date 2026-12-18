@@ -5,7 +5,7 @@ import { go, linkClick } from "../nav";
 import { DevicePicker } from "./DevicePicker";
 import { IconButton, Kbd, SettingsButton, ThemeButton } from "./controls";
 
-/** Library, Topics and Notes: the three places, one switch. At the right edge, together: the library's device, the theme and Settings, then (in the desktop app) the window buttons. In the desktop app it is also the window's title row: empty parts drag the window. Settings shows a way back first. */
+/** The top row of the Library, Topics, Notes and Settings, laid out as the reader's: 40 px of matte glass the page scrolls under, its 32 px buttons 8 px from the window's edges. The places on the left; at the right end, together: the library's device, the theme and Settings, then (in the desktop app) the window buttons. In the desktop app it is the window's title row: empty parts drag the window. Settings shows a way back first. */
 export function TopBar({ place, children }: { place: "library" | "topics" | "notes" | "settings"; children?: ReactNode }) {
   const tabs = [
     { key: "library", label: "Library", href: "/" },
@@ -13,37 +13,34 @@ export function TopBar({ place, children }: { place: "library" | "topics" | "not
     { key: "notes", label: "Notes", href: "/notes" },
   ] as const;
   return (
-    <header data-tauri-drag-region className="sticky top-0 z-20 flex h-14 items-center bg-[color-mix(in_srgb,var(--color-canvas)_86%,transparent)] pl-[var(--pb-caption-left,0px)] backdrop-blur-xl">
-      <div data-tauri-drag-region className="h-full min-w-0 flex-1">
-        <div data-tauri-drag-region className="mx-auto flex h-full max-w-[1180px] items-center gap-1.5 px-3 sm:gap-3 sm:px-6">
-          {place === "settings" ? <BackButton /> : null}
-          <nav data-tauri-drag-region className="flex items-center gap-1" aria-label="Places">
-            {tabs.map((tab) => (
-              <a
-                key={tab.key}
-                href={tab.href}
-                onClick={(event) => linkClick(event, tab.href)}
-                aria-current={place === tab.key ? "page" : undefined}
-                className={clsx(
-                  "rounded-[var(--radius-control)] px-2 py-1.5 text-[14px] font-medium transition-colors sm:px-3",
-                  place === tab.key
-                    ? "text-[var(--color-ink)]"
-                    : "text-[var(--color-ink-faint)] hover:bg-[var(--color-hover)] hover:text-[var(--color-ink)]",
-                )}
-              >
-                {tab.label}
-              </a>
-            ))}
-          </nav>
-          <div data-tauri-drag-region className="flex-1 self-stretch" />
-          {children}
-        </div>
-      </div>
-      <div className="flex shrink-0 items-center gap-0.5 pr-[calc(var(--pb-caption-right,0px)+8px)]">
-        <DevicePicker />
-        <ThemeButton />
-        <SettingsButton />
-      </div>
+    <header
+      data-tauri-drag-region
+      className="matte sticky top-0 z-20 flex h-10 items-center gap-1 pl-[calc(8px+var(--pb-caption-left,0px))] pr-[calc(8px+var(--pb-caption-right,0px))]"
+    >
+      {place === "settings" ? <BackButton /> : null}
+      <nav data-tauri-drag-region className="flex items-center gap-0.5" aria-label="Places">
+        {tabs.map((tab) => (
+          <a
+            key={tab.key}
+            href={tab.href}
+            onClick={(event) => linkClick(event, tab.href)}
+            aria-current={place === tab.key ? "page" : undefined}
+            className={clsx(
+              "inline-flex h-8 items-center rounded-[var(--radius-control)] px-2.5 text-[13px] font-medium transition-colors",
+              place === tab.key
+                ? "text-[var(--color-ink)]"
+                : "text-[var(--color-ink-faint)] hover:bg-[var(--color-hover)] hover:text-[var(--color-ink)]",
+            )}
+          >
+            {tab.label}
+          </a>
+        ))}
+      </nav>
+      <div data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />
+      {children}
+      <DevicePicker />
+      <ThemeButton />
+      <SettingsButton />
     </header>
   );
 }

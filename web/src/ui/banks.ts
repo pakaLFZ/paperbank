@@ -29,6 +29,13 @@ export type Connection = {
 };
 export const connectionGet = () => shell<Connection>("connection_get");
 export const connectionSet = (settings: Connection) => shell<void>("connection_set", { settings });
+
+/** The system's own file or folder picker (Windows' Open dialog, macOS's panel); null when it is cancelled. */
+export async function choosePath(folder: boolean, start: string): Promise<string | null> {
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const chosen = await open({ directory: folder, multiple: false, defaultPath: start && !start.startsWith("~") ? start : undefined });
+  return typeof chosen === "string" ? chosen : null;
+}
 export const retryBank = (key: string) => shell<void>("bank_retry", { key });
 
 /** The host's short name: li.fuzhi@fornax.nus.edu.sg is fornax. */

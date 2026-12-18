@@ -9,6 +9,7 @@ import { colorName } from "./ColorDots";
 import { isComment, NoteCard } from "./NoteCard";
 import { NoteDetail } from "./NoteDetail";
 import { Spinner } from "../ui/Spinner";
+import { Scroller } from "../ui/Scroller";
 
 type Filters = { color: string | null; tag: string | null; commented: boolean; deleted: boolean };
 
@@ -57,7 +58,7 @@ export function NotesPage({ initial }: { initial: string }) {
   const set = (changes: Partial<Filters>) => setFilters((was) => ({ ...was, ...changes }));
 
   return (
-    <div className="h-full overflow-y-auto">
+    <Scroller className="h-full">
       <TopBar place="notes" />
       <main className={clsx("mx-auto max-w-[1180px] px-4 pb-24 pt-6 transition-[padding] duration-300 sm:px-6", open && "lg:pr-[calc(var(--panel-w)+36px)]")}>
         <div className="mx-auto max-w-[860px]">
@@ -89,13 +90,13 @@ export function NotesPage({ initial }: { initial: string }) {
       <aside
         aria-label="Note"
         className={clsx(
-          "glass fixed bottom-3 right-3 top-[68px] z-30 w-[min(var(--panel-w),calc(100vw-24px))] overflow-y-auto rounded-[var(--radius-pane)] p-4 transition-[transform,opacity] duration-300 [transition-timing-function:var(--ease)]",
+          "glass fixed bottom-3 right-3 top-[52px] z-30 w-[min(var(--panel-w),calc(100vw-24px))] overflow-y-auto rounded-[var(--radius-pane)] p-4 transition-[transform,opacity] duration-300 [transition-timing-function:var(--ease)]",
           open ? "translate-x-0 opacity-100" : "pointer-events-none translate-x-6 opacity-0",
         )}
       >
         {open ? <NoteDetail key={open.id} note={open} onChange={changed} onClose={() => setOpen(null)} /> : null}
       </aside>
-    </div>
+    </Scroller>
   );
 }
 

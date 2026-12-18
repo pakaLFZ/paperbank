@@ -6,8 +6,7 @@ import { PLATFORM, watchMaximised, withWindow } from "./desktop";
 /**
  * Windows: the minimise, maximise (restore) and close buttons, in the top-right corner of every page, in the same row
  * as the page's own top row and on its matte glass, drawn as every other icon button (same ink, stroke and hover). They
- * stand on the row's centre line: the row is 56 px over the Library, Topics, Notes and Settings and 40 px over the
- * reader. The window has no frame of its own (src-tauri/src/window.rs). Nothing on macOS, where the traffic lights are
+ * stand on the row's centre line: the row is 40 px on every page. The window has no frame of its own (src-tauri/src/window.rs). Nothing on macOS, where the traffic lights are
  * the system's, or in a browser.
  */
 export function WindowControls({ height }: { height: number }) {

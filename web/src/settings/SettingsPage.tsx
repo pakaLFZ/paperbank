@@ -8,6 +8,7 @@ import { forgetCitations } from "../ui/citations";
 import { toast } from "../ui/toast";
 import { TopBar } from "../ui/TopBar";
 import { centreZoomOut, setCentreZoomOut } from "../reader/zoomPrefs";
+import { Scroller } from "../ui/Scroller";
 
 /** The reader's choices. Reading: whether a zoom out centres the pages (kept on this screen).  The citation format is the style of the reference the Cite menu shows and copies; each style is shown on one built-in paper. */
 export function SettingsPage() {
@@ -34,7 +35,7 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="h-full overflow-y-auto">
+    <Scroller className="h-full">
       <TopBar place="settings" />
       <main className="mx-auto box-content max-w-[860px] px-4 pb-24 pt-6 sm:px-6">
         <h1 className="px-3 text-[22px] font-semibold tracking-[-0.01em] text-[var(--color-ink)]">Settings</h1>
@@ -91,6 +92,6 @@ export function SettingsPage() {
           </div>
         </section>
       </main>
-    </div>
+    </Scroller>
   );
 }

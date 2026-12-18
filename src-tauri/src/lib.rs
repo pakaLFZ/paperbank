@@ -99,6 +99,7 @@ pub fn run() {
     let app = builder
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![bank_states, bank_retry, connection_get, connection_set])
         .setup(|app| {
             let shell = Shell {

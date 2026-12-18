@@ -9,6 +9,7 @@ import { MapView } from "./MapView";
 import { withPinned, travel } from "./model";
 import { OutlineView } from "./OutlineView";
 import { Spinner } from "../ui/Spinner";
+import { Scroller } from "../ui/Scroller";
 
 const OPEN_KEY = "paperbank.topics.open";
 const VIEWS: { value: TopicView; label: string }[] = [
@@ -98,7 +99,7 @@ export function TopicsPage({ route }: { route: Extract<Route, { page: "topics" }
             />
           </div>
         ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <Scroller className="min-h-0 flex-1" barTop={8}>
             <main className="mx-auto box-content max-w-[860px] px-4 pb-24 pt-6 sm:px-6">
               {route.view === "outline" ? (
                 <OutlineView folders={folders} papers={shelf.papers} open={open} onOpenChange={setOpen} />
@@ -113,7 +114,7 @@ export function TopicsPage({ route }: { route: Extract<Route, { page: "topics" }
                 />
               )}
             </main>
-          </div>
+          </Scroller>
         )
       ) : null}
     </div>

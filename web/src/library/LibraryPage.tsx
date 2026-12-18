@@ -8,6 +8,7 @@ import { SearchField, TopBar } from "../ui/TopBar";
 import { Snippet } from "../ui/Snippet";
 import { Spinner } from "../ui/Spinner";
 import { useAutoPage } from "../ui/useAutoPage";
+import { Scroller } from "../ui/Scroller";
 
 export function LibraryPage({ initial }: { initial: string }) {
   const [q, setQ] = useState(initial);
@@ -59,7 +60,7 @@ export function LibraryPage({ initial }: { initial: string }) {
   );
 
   return (
-    <div className="h-full overflow-y-auto">
+    <Scroller className="h-full">
       <TopBar place="library" />
       <DropSheet />
       <main className="mx-auto box-content max-w-[860px] px-4 pb-24 pt-6 sm:px-6">
@@ -94,7 +95,7 @@ export function LibraryPage({ initial }: { initial: string }) {
           </section>
         ) : null}
       </main>
-    </div>
+    </Scroller>
   );
 }
 

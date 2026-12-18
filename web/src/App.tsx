@@ -30,7 +30,7 @@ export function App() {
         <Invitations />
         <Navigator />
       </BankGate>
-      <WindowControls height={route.page === "read" ? 40 : 56} />
+      <WindowControls height={40} />
       <Toaster />
     </Tips>
   );

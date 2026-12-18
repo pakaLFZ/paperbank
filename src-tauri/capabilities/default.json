@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The reader's window: only the window itself (buttons, dragging, coming to the front). The library is reached through the server, never through invoke.",
+  "description": "The reader's window: the window itself (buttons, dragging, coming to the front) and the system's file picker for Settings. The library is reached through the server, never through invoke.",
   "windows": [
     "main"
   ],
@@ -13,6 +13,7 @@
     "core:window:allow-close",
     "core:window:allow-start-dragging",
     "core:window:allow-unminimize",
-    "core:window:allow-set-focus"
+    "core:window:allow-set-focus",
+    "dialog:allow-open"
   ]
 }
