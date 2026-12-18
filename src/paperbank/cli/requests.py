@@ -34,7 +34,7 @@ def batch_path(store, batch: str):
 def requests_lock(store):
     folder = store.root / "requests"
     folder.mkdir(exist_ok=True)
-    with open(folder / ".lock", "w") as lock:
+    with open(folder / ".lock", "w", encoding="utf-8") as lock:
         lock_file(lock)
         yield
 

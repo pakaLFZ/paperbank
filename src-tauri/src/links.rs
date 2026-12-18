@@ -1,8 +1,9 @@
 //! Where an address goes: the reader's own pages stay in the window, everything else opens in the system browser,
 //! and a deep link (paperbank://read/<id>?page=N&note=ID) becomes the reader's address.
 
+use std::sync::Mutex;
 use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Manager, WebviewWindow, Wry};
 use tauri_plugin_opener::OpenerExt;
 use url::Url;
 
@@ -37,18 +38,31 @@ pub fn deep_path(url: &Url) -> Option<String> {
     Some(path)
 }
 
-/// Show a reader address in the open window and bring it to the front.
+/// The window the reader used last: a deep link goes there.
+static LEAD: Mutex<String> = Mutex::new(String::new());
+
+pub fn set_lead(label: &str) {
+    *LEAD.lock().unwrap() = label.to_string();
+}
+
+/// The window used last, or any open one when it has closed.
+fn lead(app: &AppHandle) -> Option<WebviewWindow> {
+    let label = LEAD.lock().unwrap().clone();
+    app.get_webview_window(&label).or_else(|| app.webview_windows().into_values().next())
+}
+
+/// Show a reader address in the window used last and bring it to the front.
 pub fn go(app: &AppHandle, path: &str) {
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = lead(app) {
         let target = serde_json::to_string(path).unwrap_or_else(|_| "\"/\"".into());
         let _ = window.eval(format!("window.__PAPERBANK_GO__ && window.__PAPERBANK_GO__({target})"));
         front(app);
     }
 }
 
-/// Unminimise and focus the window (a second launch, a deep link, an agent's open).
+/// Unminimise and focus the window used last (a deep link, an agent's open).
 pub fn front(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = lead(app) {
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
@@ -61,14 +75,14 @@ pub fn outside(app: &AppHandle, url: &Url) {
     }
 }
 
-/// window.open and target=_blank: a print preview (blob:) opens its own window, a reader page opens in place, and any
-/// other address goes to the browser.
+/// window.open, target=_blank and a middle click: a print preview (blob:) opens its own window, a reader page opens in a
+/// new reader window, and any other address goes to the browser.
 pub fn new_window(app: &AppHandle, url: Url) -> NewWindowResponse<Wry> {
     if url.scheme() == "blob" {
         return NewWindowResponse::Allow;
     }
     if in_app(&url) {
-        go(app, &app_path(&url));
+        crate::open_window(app, Some(app_path(&url)));
     } else {
         outside(app, &url);
     }

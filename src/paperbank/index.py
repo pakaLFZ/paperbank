@@ -82,7 +82,7 @@ def upsert(conn: sqlite3.Connection, folder: Path) -> None:
     delete(conn, paper)
     item = record["csl"]
     analysis = read_json(folder / "analysis.json") or {}
-    pages = pages_mod.untag((folder / "pages.txt").read_text()) if (folder / "pages.txt").is_file() else []
+    pages = pages_mod.untag((folder / "pages.txt").read_text(encoding="utf-8")) if (folder / "pages.txt").is_file() else []
     conn.execute(
         "INSERT INTO papers VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (paper, record["kind"], record.get("parent"), item.get("title"), _authors(item), year(item),

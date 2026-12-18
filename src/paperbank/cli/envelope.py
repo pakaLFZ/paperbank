@@ -38,7 +38,7 @@ def read_query(text: str | None) -> object:
     if text == "-":
         text = sys.stdin.read()
     elif text.startswith("@"):
-        with open(text[1:]) as fh:
+        with open(text[1:], encoding="utf-8") as fh:
             text = fh.read()
     try:
         return json.loads(text)

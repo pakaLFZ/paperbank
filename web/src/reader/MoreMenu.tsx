@@ -1,4 +1,6 @@
-import { BookOpen, Download, Ellipsis, Eye, EyeOff, FileDown, FileText, Moon, Printer, Search, Settings, Sun } from "lucide-react";
+import { AppWindow, BookOpen, Download, Ellipsis, Eye, EyeOff, FileDown, FileText, Moon, Printer, Search, Settings, Sun } from "lucide-react";
+import { DESKTOP } from "../api";
+import { newWindow } from "../ui/desktop";
 import { Popover } from "radix-ui";
 import { server } from "../api";
 import { linkClick } from "../nav";
@@ -46,6 +48,14 @@ export function MoreMenu({ paper, marksShown, onMarks, two, onTwo, onFind, onExp
               <Kbd>Ctrl F</Kbd>
             </button>
           </Popover.Close>
+          {DESKTOP ? (
+            <Popover.Close asChild>
+              <button type="button" className={MENU_ROW} onClick={() => newWindow(window.location.pathname + window.location.search)}>
+                <AppWindow size={15} strokeWidth={1.6} />
+                Open in new window
+              </button>
+            </Popover.Close>
+          ) : null}
           <CiteButton paper={paper} row />
           <Popover.Close asChild>
             <button type="button" className={MENU_ROW} onClick={onExportPdf}>

@@ -5,7 +5,11 @@
 
 use crate::banks::Bank;
 use crate::links;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tauri::{AppHandle, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+/// Windows opened so far: the first is "main", the others "reader-1", "reader-2", ... (capabilities/default.json).
+static OPENED: AtomicUsize = AtomicUsize::new(0);
 
 /// The script run before the page: the banks, the chosen bank's server, and on the first load only, the start address.
 fn init_script(banks: &[&Bank], start: Option<&str>) -> String {
@@ -28,15 +32,17 @@ fn init_script(banks: &[&Bank], start: Option<&str>) -> String {
     script
 }
 
-/// Make the main window, opening at `start` (a deep link's address) when given.
+/// Make a reader window, opening at `start` (a deep link's or a link's address) when given. Any number can be open; they
+/// share the app's banks. The first stands in the middle of the screen, the others where the system puts a new window.
 pub fn open(app: &AppHandle, banks: &[&Bank], start: Option<&str>) -> tauri::Result<WebviewWindow> {
+    let n = OPENED.fetch_add(1, Ordering::SeqCst);
+    let label = if n == 0 { "main".to_string() } else { format!("reader-{n}") };
     let on_nav = app.clone();
     let on_new = app.clone();
-    let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
         .title("paperbank")
         .inner_size(920.0, 620.0)
         .min_inner_size(400.0, 320.0)
-        .center()
         .initialization_script(init_script(banks, start))
         .disable_drag_drop_handler()
         .on_navigation(move |url| {
@@ -47,6 +53,7 @@ pub fn open(app: &AppHandle, banks: &[&Bank], start: Option<&str>) -> tauri::Res
             false
         })
         .on_new_window(move |url, _features| links::new_window(&on_new, url));
+    let builder = if n == 0 { builder.center() } else { builder };
     #[cfg(windows)]
     let builder = builder.decorations(false);
     #[cfg(target_os = "macos")]

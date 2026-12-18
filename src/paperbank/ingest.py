@@ -296,7 +296,7 @@ class Ingest:
         if raw:
             (stage / "crossref.json").write_bytes(raw)
             record["resolution"]["raw_sha256"] = paper_id(raw)
-        (stage / "pages.txt").write_text(tag(pages))
+        (stage / "pages.txt").write_text(tag(pages), encoding="utf-8")
         write_json(stage / "record.json", record)
         write_json(stage / "tags.json", [])
         for path in carried:
@@ -343,7 +343,7 @@ class Ingest:
         folder.mkdir(parents=True, exist_ok=True)
         shutil.copy2(pdf, folder / "paper.pdf")
         if pages:
-            (folder / "pages.txt").write_text(tag(pages))
+            (folder / "pages.txt").write_text(tag(pages), encoding="utf-8")
         if found and found.get("raw"):
             (folder / "crossref.json").write_bytes(found["raw"])
         write_json(folder / "reason.json", {**reason, "at": now()})
@@ -367,7 +367,7 @@ def file_without_doi(store: Store, cfg: dict, paper: str, item: dict) -> dict:
     engine = (old.get("text") or {}).get("engine") or ""
     problems: list[str] = []
     if (folder / "pages.txt").is_file():
-        pages = untag((folder / "pages.txt").read_text())
+        pages = untag((folder / "pages.txt").read_text(encoding="utf-8"))
     else:
         pages, _, engine, problems = extract_pages(cfg, pdf)
     if not pages:

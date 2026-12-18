@@ -6,6 +6,8 @@
   kill_group(pid)    end a detached child and everything it started
   link_file(t, l)    a by-name link to a paper's PDF: a symlink, else (Windows without the symlink right) a hard link
   lower_priority()   run this process at low priority (os.nice; nothing where there is none)
+  utf8_env(env)      the environment for a Python child that talks to its parent through pipes: UTF-8 both ways
+                     (Windows would use its ANSI code page, cp1252, and fail on the first letter outside it)
 """
 
 from __future__ import annotations
@@ -75,6 +77,10 @@ def link_file(target: Path, link: Path) -> None:
         if not WINDOWS:
             raise
         os.link(link.parent / target, link)
+
+
+def utf8_env(env: dict | None = None) -> dict:
+    return {**(os.environ if env is None else env), "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
 
 
 def lower_priority() -> None:

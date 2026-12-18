@@ -33,7 +33,7 @@ def candidates() -> list[Path]:
 def load() -> dict:
     for path in candidates():
         if path.is_file():
-            data = json.loads(path.read_text())
+            data = json.loads(path.read_text(encoding="utf-8"))
             if "root" not in data:
                 raise Refusal("config_incomplete", f"'root' in {path}", "paperbank init --root <data dir>")
             merged = {**DEFAULTS, **data, "pi": {**DEFAULTS["pi"], **data.get("pi", {})}}
@@ -46,10 +46,10 @@ def load() -> dict:
 def write(root: Path, mailto: str | None, path: Path | None = None) -> Path:
     target = path or (Path(os.environ["PAPERBANK_CONFIG"]).expanduser() if os.environ.get("PAPERBANK_CONFIG")
                       else Path.home() / ".config" / "paperbank" / "config.json")
-    data = json.loads(target.read_text()) if target.is_file() else {}
+    data = json.loads(target.read_text(encoding="utf-8")) if target.is_file() else {}
     data["root"] = str(root)
     if mailto:
         data["mailto"] = mailto
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
+    target.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return target

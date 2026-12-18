@@ -37,11 +37,11 @@ def backup(store: Store, target: Path) -> dict:
         body = text(entry(store.paper_dir(paper)))
         path = target / "meta" / paper[:2] / f"{paper}.json"
         manifest["papers"][paper] = hashlib.sha256(body.encode()).hexdigest()
-        if path.is_file() and path.read_text() == body:
+        if path.is_file() and path.read_text(encoding="utf-8") == body:
             unchanged += 1
             continue
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(body)
+        path.write_text(body, encoding="utf-8")
         written += 1
     removed = 0
     for path in (target / "meta").glob("??/*.json"):
@@ -70,7 +70,7 @@ def backup(store: Store, target: Path) -> dict:
             if not out.is_file():
                 out.write_bytes(path.read_bytes())
                 copied += 1
-    (target / "policy.json").write_text(text(store.policy()))
-    (target / "MANIFEST.json").write_text(text(manifest))
+    (target / "policy.json").write_text(text(store.policy()), encoding="utf-8")
+    (target / "MANIFEST.json").write_text(text(manifest), encoding="utf-8")
     return {"target": str(target), "papers": len(papers), "written": written, "unchanged": unchanged,
             "removed": removed, "ideas_files_written": copied}

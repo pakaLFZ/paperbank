@@ -26,7 +26,7 @@ def opener_file() -> Path:
 def read_opener(path: Path | None = None) -> dict | None:
     """{"port", "token"} from the opener settings, or None when the file is missing, unreadable or incomplete."""
     try:
-        parsed = json.loads((path or opener_file()).read_text())
+        parsed = json.loads((path or opener_file()).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     if isinstance(parsed, dict) and isinstance(parsed.get("port"), int) and isinstance(parsed.get("token"), str) and parsed["token"]:

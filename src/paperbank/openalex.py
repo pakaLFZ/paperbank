@@ -37,7 +37,7 @@ class Client:
         if os.environ.get("OPENALEX_API_KEY"):
             return os.environ["OPENALEX_API_KEY"]
         if self.key_file and Path(self.key_file).expanduser().is_file():
-            return Path(self.key_file).expanduser().read_text().strip()
+            return Path(self.key_file).expanduser().read_text(encoding="utf-8").strip()
         raise Refusal("openalex_budget_used", "an OpenAlex API key (the free shared budget is used up)",
                       "put the key in a file and set \"openalex_key_file\" in the paperbank config, "
                       "or export OPENALEX_API_KEY")

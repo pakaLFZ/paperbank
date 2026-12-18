@@ -34,6 +34,48 @@ export function withWindow(action: (window: AppWindow) => Promise<unknown>): voi
   if (DESKTOP) void appWindow().then(action).catch(() => undefined);
 }
 
+/** One more reader window, at `path` (the Library when none); nothing in a browser. */
+export function newWindow(path?: string): void {
+  if (!DESKTOP) return;
+  void import("@tauri-apps/api/core").then(({ invoke }) => invoke("new_window", { path: path ?? null })).catch(() => undefined);
+}
+
+/* The window the reader used last leads: it alone follows an agent's "open this paper". Each window writes its label when it gets focus. */
+const LEAD = "paperbank.leadWindow";
+let label: string | null = null;
+if (DESKTOP) {
+  void appWindow().then((window) => {
+    label = window.label;
+    if (document.hasFocus()) lead();
+  });
+  window.addEventListener("focus", () => lead());
+  window.addEventListener("pagehide", () => {
+    try {
+      if (label && localStorage.getItem(LEAD) === label) localStorage.removeItem(LEAD);
+    } catch {
+      /* nothing kept */
+    }
+  });
+}
+
+function lead(): void {
+  try {
+    if (label) localStorage.setItem(LEAD, label);
+  } catch {
+    /* a window that cannot store leads anyway */
+  }
+}
+
+/** Whether this window is the one used last; with none recorded (it closed), the main window is. */
+export function leads(): boolean {
+  try {
+    const now = localStorage.getItem(LEAD);
+    return now ? now === label : label === "main" || document.hasFocus();
+  } catch {
+    return true;
+  }
+}
+
 /** Hear whether the window is maximised, now and on every resize; returns the unsubscribe. */
 export function watchMaximised(onChange: (maximised: boolean) => void): () => void {
   if (!DESKTOP) return () => undefined;

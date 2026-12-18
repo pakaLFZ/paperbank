@@ -14,7 +14,7 @@ from .. import config as config_mod
 from ..csl import stated
 from ..identity import paper_id
 from ..ingest import file_without_doi
-from ..portable import detached
+from ..portable import detached, utf8_env
 from ..refusal import Refusal
 from ..store import now
 
@@ -68,7 +68,7 @@ class Dropin:
             "source_name": name,
             "downloaded_at": now(),
         }
-        target.with_suffix(".json").write_text(json.dumps(sidecar, ensure_ascii=False))
+        target.with_suffix(".json").write_text(json.dumps(sidecar, ensure_ascii=False), encoding="utf-8")
         entry = {
             "id": paper,
             "name": name,
@@ -118,7 +118,8 @@ class Dropin:
                 self.analyse(added)
 
     def ingest(self, batch: list[str]) -> list[dict]:
-        done = subprocess.run([*CLI, "ingest"], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        done = subprocess.run([*CLI, "ingest"], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
+                              env=utf8_env())
         try:
             envelope = json.loads(done.stdout)
         except ValueError:
@@ -146,7 +147,7 @@ class Dropin:
     def analyse(self, papers: list[str]) -> None:
         log = self.store.root / "log" / f"dropped-analyse-{now().replace(':', '')}.json"
         log.parent.mkdir(exist_ok=True)
-        with log.open("w") as out:
+        with log.open("w", encoding="utf-8") as out:
             subprocess.Popen([*CLI, "analyse", *papers], stdin=subprocess.DEVNULL, stdout=out,
                              stderr=subprocess.STDOUT, **detached())
 

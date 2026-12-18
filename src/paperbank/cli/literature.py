@@ -28,7 +28,7 @@ def log_run(store, argv: dict, rows: list[dict], keyed: bool) -> str:
     (folder / "runs").mkdir(parents=True, exist_ok=True)
     run = f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}-{argv['action']}"
     write_json(folder / "runs" / f"{run}.json", {"run": run, "argv": argv, "keyed": keyed, "works": rows})
-    with open(folder / ".lock", "w") as lock:
+    with open(folder / ".lock", "w", encoding="utf-8") as lock:
         lock_file(lock)
         seen = read_json(folder / "works.json", {}) or {}
         write_json(folder / "works.json", works.accumulate(seen, rows, run))

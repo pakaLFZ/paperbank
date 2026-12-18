@@ -34,16 +34,16 @@ def now() -> str:
 
 def write_json(path: Path, data: object) -> None:
     tmp = path.with_name(f".{path.name}.tmp")
-    tmp.write_text(json.dumps(data, indent=1, sort_keys=True, ensure_ascii=False) + "\n")
+    tmp.write_text(json.dumps(data, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
     os.replace(tmp, path)
 
 
 def read_json(path: Path, default=None):
-    return json.loads(path.read_text()) if path.is_file() else default
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else default
 
 
 def append_jsonl(path: Path, record: dict) -> None:
-    with path.open("a") as fh:
+    with path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(record, sort_keys=True, ensure_ascii=False) + "\n")
 
 
@@ -113,7 +113,7 @@ class Store:
     @contextmanager
     def lock(self, wait_s: float = 600):
         path = self.root / ".lock"
-        with path.open("w") as fh:
+        with path.open("w", encoding="utf-8") as fh:
             deadline = time.monotonic() + wait_s
             while True:
                 try:

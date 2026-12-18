@@ -78,7 +78,7 @@ def cmd_read(args) -> dict:
     cfg, store = open_store()
     paper = resolve_any(store, args.id)
     folder = store.locate(paper)
-    pages = pages_mod.untag((folder / "pages.txt").read_text())
+    pages = pages_mod.untag((folder / "pages.txt").read_text(encoding="utf-8"))
     budget = args.max_bytes or store.policy()["read_max_bytes"]
     out = pages_mod.read(pages, args.pages, budget)
     if os.environ.get("PAPERBANK_RUN"):

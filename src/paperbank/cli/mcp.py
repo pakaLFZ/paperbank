@@ -12,6 +12,7 @@ import subprocess
 import sys
 
 from .. import __version__
+from ..portable import utf8_env
 
 PROTOCOL = "2025-06-18"
 TIMEOUT_S = 1800
@@ -115,7 +116,7 @@ def call(name: str, arguments: dict) -> dict:
     except KeyError as missing:
         return {"content": [{"type": "text", "text": f"missing argument or unknown tool: {missing}"}], "isError": True}
     done = subprocess.run([sys.executable, "-m", "paperbank.cli.main", *argv], stdin=subprocess.DEVNULL,
-                          capture_output=True, text=True, timeout=TIMEOUT_S)
+                          capture_output=True, text=True, encoding="utf-8", env=utf8_env(), timeout=TIMEOUT_S)
     text = done.stdout.strip() or done.stderr.strip() or f"exit {done.returncode}"
     return {"content": [{"type": "text", "text": text}], "isError": done.returncode != 0}
 

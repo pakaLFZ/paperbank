@@ -14,6 +14,7 @@ import sys
 from importlib.metadata import version
 
 from .refusal import Refusal
+from .portable import utf8_env
 
 MODULES = {"docling": "docling", "pymupdf": "pymupdf"}
 
@@ -43,7 +44,8 @@ def extract(pdf_path: str, engine: str, timeout_s: float, threads: int) -> tuple
            "TORCH_NUM_THREADS": str(threads), "TOKENIZERS_PARALLELISM": "false"}
     try:
         done = subprocess.run([sys.executable, "-m", "paperbank.pdftext_child", engine, pdf_path, str(threads)],
-                              capture_output=True, text=True, timeout=timeout_s, env=env, stdin=subprocess.DEVNULL)
+                              capture_output=True, text=True, encoding="utf-8", timeout=timeout_s, env=utf8_env(env),
+                              stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"{engine} timed out after {timeout_s:.0f} s") from None
     if done.returncode != 0:

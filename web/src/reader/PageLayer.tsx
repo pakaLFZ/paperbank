@@ -6,7 +6,7 @@ import { frameStyle } from "./AreaMark";
 import { areaBox, boxOf, clampPoint, noteBounds, toPage, type Box, type Point } from "./geometry";
 import { OverMarks, UnderMarks } from "./Marks";
 import type { Pen } from "./pen";
-import { TEXT_SIZE, textSizeKey, textSizeStep } from "./TextMark";
+import { textSizeKey, textSizeStep } from "./TextMark";
 import type { Tool } from "./Toolbar";
 
 /* The eraser's cursor: an empty circle whose centre is the pointer's tip, drawn dark over a white halo so it shows on light and dark pages. */
@@ -18,7 +18,7 @@ export type TextDraft = { page: number; point: Point; text: string; size: number
 const pct = (v: number) => `${v * 100}%`;
 
 /** Everything paperbank draws on one page: the marks, the stroke or box being drawn, and any open comment box. */
-export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown, selected, dark, tool, color, aspect, pen, glow, composer, textDraft, onStroke, onErase, onRegion, onPin, onText, onTextDone, onComposed, onReshape }: {
+export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown, selected, dark, tool, color, aspect, pen, glow, composer, textDraft, textSize, onStroke, onErase, onRegion, onPin, onText, onTextDone, onComposed, onReshape }: {
   page: number;
   host: Host;
   notes: Note[];
@@ -33,6 +33,8 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
   glow: { rects: number[][]; at: number } | null;
   composer: Note | null;
   textDraft: TextDraft | null;
+  /** The size a new box of words starts at (a fraction of the page's height). */
+  textSize: number;
   onStroke: (page: number, path: number[][] | null) => void;
   onErase: (page: number, point: Point, aspect: number) => void;
   onRegion: (page: number, box: Box) => void;
@@ -83,7 +85,7 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
     } else if (tool === "note") {
       onPin(page, point);
     } else if (tool === "text") {
-      onText({ page, point, text: "", size: TEXT_SIZE });
+      onText({ page, point, text: "", size: textSize });
     }
   };
 

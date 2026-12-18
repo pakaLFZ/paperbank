@@ -70,10 +70,10 @@ class Ideas:
         key = hashlib.sha256(json.dumps(relation, sort_keys=True).encode()).hexdigest()[:16]
         existing = {r["key"] for r in self.relations()}
         if key not in existing:
-            with (self.root / "relations.jsonl").open("a") as fh:
+            with (self.root / "relations.jsonl").open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps({"key": key, **relation}, sort_keys=True) + "\n")
         return {"key": key, **relation, "new": key not in existing}
 
     def relations(self) -> list[dict]:
         path = self.root / "relations.jsonl"
-        return [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.is_file() else []
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()] if path.is_file() else []

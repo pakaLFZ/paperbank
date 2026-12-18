@@ -20,7 +20,7 @@ import { onSpot, takeSpot } from "./attention";
 import { createPen } from "./pen";
 import { usePeek } from "./usePeek";
 import { useLinkMenu } from "./LinkMenu";
-import { resizedText, textSizeKey } from "./TextMark";
+import { resizedText, TEXT_SIZE, textSizeKey, textSizeStep } from "./TextMark";
 import { SelectionBar } from "./SelectionBar";
 import { Toolbar, TOOLS, type Tool } from "./Toolbar";
 import { Cover } from "./Cover";
@@ -45,6 +45,17 @@ function useDark(): boolean {
 const MARKS_SHOWN = "paperbank.marksShown";
 const TWO_PAGES = "paperbank.twoPages";
 const NO_NOTES: Note[] = [];
+const TEXT_SIZE_KEY = "paperbank.textSize";
+
+/** The size a new box of words starts at: the last one chosen with the size buttons. */
+function storedSize(): number {
+  try {
+    const value = Number(localStorage.getItem(TEXT_SIZE_KEY));
+    return value > 0 ? value : TEXT_SIZE;
+  } catch {
+    return TEXT_SIZE;
+  }
+}
 
 function stored(key: string, fallback: boolean): boolean {
   try {
@@ -82,6 +93,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   const [composer, setComposer] = useState<Note | null>(null);
   const [textDraft, setTextDraft] = useState<TextDraft | null>(null);
   const [left, setLeft] = useState(false);
+  const [textSize, setTextSize] = useState(() => storedSize());
   const [right, setRight] = useState(Boolean(route.note));
 
   /* The page numbers and scrollbars are drawn outside React (pageChrome.ts); they hear which panes lie over the page. */
@@ -421,6 +433,20 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     if (shot) picture(note.id, shot);
   };
 
+  /* The size buttons beside "Write on the page": the box being written, else the selected words, change at once; the next box takes the new size. */
+  const stepText = (step: number) => {
+    const words = selected ? notes.find((n) => n.id === selected && n.kind === "text" && n.anchor.box) : null;
+    if (textDraft) setTextDraft({ ...textDraft, size: textSizeStep(textDraft.size, step) });
+    else if (words) reanchor(words.id, resizedText(words.anchor, step));
+    const next = textSizeStep(textDraft?.size ?? words?.anchor.size ?? textSize, step);
+    setTextSize(next);
+    try {
+      localStorage.setItem(TEXT_SIZE_KEY, String(next));
+    } catch {
+      /* kept for this visit only */
+    }
+  };
+
   const onTextDone = (written: TextDraft) => {
     setTextDraft(null);
     const text = written.text.trim();
@@ -639,6 +665,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
                 glow={glow && glow.page === page ? glow : null}
                 composer={composer && composer.page === page ? composer : null}
                 textDraft={textDraft && textDraft.page === page ? textDraft : null}
+                textSize={textSize}
                 onStroke={handlers.onStroke}
                 onErase={handlers.onErase}
                 onRegion={handlers.onRegion}
@@ -676,7 +703,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
           className="mr-1 font-[family-name:var(--font-mono)] text-[12px] tabular-nums text-[var(--color-ink-faint)] opacity-0 transition-opacity duration-500"
           aria-hidden
         />
-        <Toolbar tool={tool} onTool={chooseTool} />
+        <Toolbar tool={tool} onTool={chooseTool} onTextSize={stepText} />
         <MoreMenu
           paper={route.paper}
           marksShown={marksShown}

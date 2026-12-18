@@ -19,7 +19,7 @@ mod window;
 use banks::{Bank, State};
 use local::LocalServer;
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Manager, RunEvent};
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tunnel::Tunnel;
 
@@ -83,6 +83,27 @@ fn bank_retry(app: AppHandle, key: String) {
     }
 }
 
+/// A new reader window (Ctrl+N, the reader's menu), at `path` or the Library.
+#[tauri::command]
+fn new_window(app: AppHandle, path: Option<String>) {
+    open_window(&app, path);
+}
+
+/// Open one more reader window on the app's banks. It is built on the async runtime: building a window inside a
+/// synchronous command or an event callback can hold up the event loop on Windows.
+pub(crate) fn open_window(app: &AppHandle, start: Option<String>) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let (cloud, local) = {
+            let shell = app.state::<Shell>();
+            (Arc::clone(&shell.cloud), Arc::clone(&shell.local))
+        };
+        if let Ok(window) = window::open(&app, &[&*cloud, &*local], start.as_deref()) {
+            let _ = window.set_focus();
+        }
+    });
+}
+
 fn start_cloud(app: &AppHandle) {
     let shell = app.state::<Shell>();
     let old = shell.tunnel.lock().unwrap().take();
@@ -114,13 +135,25 @@ pub fn run() {
     let mut builder = tauri::Builder::default();
     #[cfg(desktop)]
     {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| links::front(app)));
+        /* Starting paperbank again opens another window in this one app (they share its banks); a deep link instead goes to the window used last (the deep-link plugin). */
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if argv.iter().any(|arg| arg.starts_with("paperbank:")) {
+                links::front(app);
+            } else {
+                open_window(app, None);
+            }
+        }));
     }
     let app = builder
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![bank_states, bank_retry, connection_get, connection_set, host_key_known, host_key_scan, host_key_trust])
+        .invoke_handler(tauri::generate_handler![bank_states, bank_retry, connection_get, connection_set, host_key_known, host_key_scan, host_key_trust, new_window])
+        .on_window_event(|window, event| {
+            if let WindowEvent::Focused(true) = event {
+                links::set_lead(window.label());
+            }
+        })
         .setup(|app| {
             let shell = Shell {
                 cloud: Arc::new(Bank::new("cloud", "Cloud")?),
@@ -145,7 +178,7 @@ pub fn run() {
                 let shell = handle.state::<Shell>();
                 (Arc::clone(&shell.cloud), Arc::clone(&shell.local))
             };
-            window::open(&handle, &[&*cloud, &*local], start.as_deref())?;
+            links::set_lead(window::open(&handle, &[&*cloud, &*local], start.as_deref())?.label());
             Ok(())
         })
         .build(tauri::generate_context!())

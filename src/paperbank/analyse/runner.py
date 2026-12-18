@@ -42,7 +42,7 @@ KEPT_EVENTS = {"tool_execution_start", "tool_execution_end", "agent_end", "auto_
 
 
 def prompt_template() -> str:
-    return files("paperbank.analyse").joinpath("prompt.md").read_text()
+    return files("paperbank.analyse").joinpath("prompt.md").read_text(encoding="utf-8")
 
 
 def prompt_version() -> str:
@@ -111,7 +111,7 @@ def pages_served(store: Store, run: str, paper: str) -> set[int]:
     path = store.root / "log" / "reads" / f"{run}.jsonl"
     served: set[int] = set()
     if path.is_file():
-        for line in path.read_text().splitlines():
+        for line in path.read_text(encoding="utf-8").splitlines():
             entry = json.loads(line)
             if entry.get("id") == paper:
                 served.update(entry.get("pages", []))
@@ -139,9 +139,9 @@ def call_pi(cfg: dict, prompt: str, run: str, log_path: Path) -> tuple[list[dict
            prompt]
     events: list[dict] = []
     deadline = time.monotonic() + pi["timeout_s"]
-    with tempfile.TemporaryDirectory() as work, tempfile.TemporaryFile("w+") as err, log_path.open("w") as log:
+    with tempfile.TemporaryDirectory() as work, tempfile.TemporaryFile("w+", encoding="utf-8") as err, log_path.open("w", encoding="utf-8") as log:
         proc = subprocess.Popen(cmd, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=err, text=True, **detached())
+                                stderr=err, text=True, encoding="utf-8", errors="replace", **detached())
         LIVE.add(proc.pid)
         try:
             for line in proc.stdout:
@@ -206,7 +206,7 @@ def run_group(store: Store, cfg: dict, policy: dict, paper: str, group: str, pro
 def analyse_one(store: Store, cfg: dict, policy: dict, paper: str) -> dict:
     folder = store.paper_dir(paper)
     record = read_json(folder / "record.json")
-    pages = pages_mod.untag((folder / "pages.txt").read_text())
+    pages = pages_mod.untag((folder / "pages.txt").read_text(encoding="utf-8"))
     references, dois = reference_list(folder)
     started = time.monotonic()
     merged: dict = {"not_found": [], "verification": []}
@@ -264,7 +264,7 @@ def select(store: Store, mode: str) -> list[str]:
         if record.get("kind") != "paper":
             continue
         analysis = read_json(folder / "analysis.json")
-        parked = any('"analysis-parked"' in line for line in (folder / "events.jsonl").read_text().splitlines()[-1:])
+        parked = any('"analysis-parked"' in line for line in (folder / "events.jsonl").read_text(encoding="utf-8").splitlines()[-1:])
         if mode == "pending" and analysis is None and not parked:
             out.append(paper)
         elif mode == "stale" and analysis is not None and is_stale(analysis, policy):

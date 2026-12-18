@@ -37,12 +37,12 @@ def read_wiki(folder: Path) -> tuple[list[dict], list[dict]]:
         raise Refusal("not_a_wiki", f"a research-wiki folder with ideas/ and gap_map.md (got {folder})",
                       "paperbank ideas import-wiki <path to research-wiki>")
     gaps = [{"id": m.group(1), "text": m.group(2).strip()}
-            for m in re.finditer(r"^- \*\*(G\d+)\*\* (.+)$", (folder / "gap_map.md").read_text(), re.M)]
+            for m in re.finditer(r"^- \*\*(G\d+)\*\* (.+)$", (folder / "gap_map.md").read_text(encoding="utf-8"), re.M)]
     refs = {}
     for page in (folder / "papers").glob("*.md"):
-        meta, body = frontmatter(page.read_text())
+        meta, body = frontmatter(page.read_text(encoding="utf-8"))
         library = next((t[3:] for t in meta.get("tags", []) if t.startswith("pb:")), None)
-        doi_match = re.search(r"doi:\s*\"?([^\"\n]+)", page.read_text())
+        doi_match = re.search(r"doi:\s*\"?([^\"\n]+)", page.read_text(encoding="utf-8"))
         thesis = section(body, "One-line thesis")
         ref = {"paper": library} if library else {"doi": doi_match.group(1).strip() if doi_match else ""}
         if thesis:
@@ -50,7 +50,7 @@ def read_wiki(folder: Path) -> tuple[list[dict], list[dict]]:
         refs[meta.get("node_id", f"paper:{page.stem}")] = ref
     ideas = []
     for page in sorted((folder / "ideas").glob("*.md")):
-        meta, body = frontmatter(page.read_text())
+        meta, body = frontmatter(page.read_text(encoding="utf-8"))
         lead = body.split("## Thesis")[0].strip().splitlines()
         description = next((line for line in reversed(lead) if line and not line.startswith(("#", "**stage"))), "")
         ideas.append({

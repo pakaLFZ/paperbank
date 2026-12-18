@@ -1,4 +1,6 @@
-import { Eraser, Highlighter, MessageSquarePlus, MousePointer2, PenLine, SquareDashed, Type, Underline } from "lucide-react";
+import clsx from "clsx";
+import { AArrowDown, AArrowUp, Eraser, Highlighter, MessageSquarePlus, MousePointer2, PenLine, SquareDashed, Type, Underline } from "lucide-react";
+import { Fragment } from "react";
 import { Popover } from "radix-ui";
 import { useState } from "react";
 import { ColorDots, colorName } from "../notes/ColorDots";
@@ -19,8 +21,8 @@ export const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof Mouse
   { tool: "note", label: "Pin a comment", key: "N", Icon: MessageSquarePlus },
 ];
 
-/** The tools, in the reader's top-right row, and the marker colour they draw with. Select has no button: it is the plain cursor, which a second click on the chosen tool, Escape or V brings back. */
-export function Toolbar({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => void }) {
+/** The tools, in the reader's top-right row, and the marker colour they draw with. Select has no button: it is the plain cursor, which a second click on the chosen tool, Escape or V brings back. With "Write on the page" chosen, two more buttons slide out beside it: smaller and larger words. */
+export function Toolbar({ tool, onTool, onTextSize }: { tool: Tool; onTool: (tool: Tool) => void; onTextSize: (step: number) => void }) {
   const { color, swatches, choose } = useColors();
   const [open, setOpen] = useState(false);
   return (
@@ -30,9 +32,12 @@ export function Toolbar({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => 
       className="flex min-w-0 items-center overflow-x-auto [scrollbar-width:none]"
     >
       {TOOLS.filter(({ tool: each }) => each !== "cursor").map(({ tool: each, label, key, Icon }) => (
-        <IconButton key={each} label={label} keys={key} active={tool === each} onClick={() => onTool(each)}>
-          <Icon size={16} strokeWidth={1.7} />
-        </IconButton>
+        <Fragment key={each}>
+          <IconButton label={label} keys={key} active={tool === each} onClick={() => onTool(each)}>
+            <Icon size={16} strokeWidth={1.7} />
+          </IconButton>
+          {each === "text" ? <TextSizes open={tool === "text"} onStep={onTextSize} /> : null}
+        </Fragment>
       ))}
       <Popover.Root open={open} onOpenChange={setOpen}>
         <Tip label={`Colour: ${colorName(color)}`}>
@@ -60,5 +65,28 @@ export function Toolbar({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => 
         </Popover.Portal>
       </Popover.Root>
     </div>
+  );
+}
+
+/* Smaller and larger words, beside "Write on the page" while it is chosen; they slide out and back in. A press keeps the
+   focus where it is, so the box being written stays open. They act on the box being written, or on the selected words,
+   and set the size of the next box. */
+function TextSizes({ open, onStep }: { open: boolean; onStep: (step: number) => void }) {
+  const keep = (event: React.MouseEvent) => event.preventDefault();
+  return (
+    <span
+      aria-hidden={!open}
+      className={clsx(
+        "inline-flex shrink-0 items-center overflow-hidden transition-[max-width,opacity] duration-200 [transition-timing-function:var(--ease)]",
+        open ? "max-w-[72px] opacity-100" : "pointer-events-none max-w-0 opacity-0",
+      )}
+    >
+      <IconButton label="Smaller words" keys="Ctrl [" tabIndex={open ? 0 : -1} onMouseDown={keep} onClick={() => onStep(-1)}>
+        <AArrowDown size={16} strokeWidth={1.7} />
+      </IconButton>
+      <IconButton label="Larger words" keys="Ctrl ]" tabIndex={open ? 0 : -1} onMouseDown={keep} onClick={() => onStep(1)}>
+        <AArrowUp size={16} strokeWidth={1.7} />
+      </IconButton>
+    </span>
   );
 }

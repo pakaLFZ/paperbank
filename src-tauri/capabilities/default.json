@@ -1,9 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The reader's window: the window itself (buttons, dragging, coming to the front) and the system's file picker for Settings. The library is reached through the server, never through invoke.",
+  "description": "Every reader window (main, reader-1, reader-2, ...): the window itself (buttons, dragging, coming to the front) and the system's file picker for Settings. The library is reached through the server, never through invoke.",
   "windows": [
-    "main"
+    "main",
+    "reader-*"
   ],
   "permissions": [
     "core:default",

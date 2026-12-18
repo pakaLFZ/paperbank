@@ -20,6 +20,7 @@ from pathlib import Path
 from queue import PriorityQueue
 
 from .refusal import Refusal
+from .portable import utf8_env
 
 NOW, PAPER, LIBRARY = 0, 1, 2
 WAIT_S = 30.0
@@ -94,8 +95,8 @@ class PagePictures:
         """The child imports this same copy of paperbank, wherever it was imported from."""
         package_parent = str(Path(__file__).resolve().parent.parent)
         env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [package_parent, os.environ.get("PYTHONPATH")]))}
-        return subprocess.Popen([sys.executable, "-m", "paperbank.pagepics_child"], stdin=subprocess.PIPE, env=env,
-                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        return subprocess.Popen([sys.executable, "-m", "paperbank.pagepics_child"], stdin=subprocess.PIPE, env=utf8_env(env),
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", bufsize=1)
 
     def run(self) -> None:
         child = self.spawn()

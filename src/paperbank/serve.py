@@ -291,7 +291,7 @@ def ensure(store: Store, port: int) -> dict:
     if state == "other":
         raise Refusal("port_taken", f"a free port (another service answers on {port})",
                       "set \"port\" in the paperbank config to a free port, e.g. 8891")
-    log = (store.root / "log" / "serve.log").open("a")
+    log = (store.root / "log" / "serve.log").open("a", encoding="utf-8")
     proc = subprocess.Popen([sys.executable, "-m", "paperbank.cli.main", "serve", "--port", str(port)],
                             stdin=subprocess.DEVNULL, stdout=log, stderr=log, **detached())
     return {"port": port, "state": "started", "pid": proc.pid}
