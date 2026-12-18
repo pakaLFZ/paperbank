@@ -12,7 +12,7 @@ type IconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   children: ReactNode;
 };
 
-/** A borderless square button: a faint fill on hover, an ink fill when it is the chosen tool. */
+/** A borderless square button: a faint fill on hover; the chosen tool keeps a soft grey fill (ink at 10 %) and its icon in full ink, never a solid ink block. */
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
   { label, keys, active, tipSide, className, children, ...rest },
   ref,
@@ -27,7 +27,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
         className={clsx(
           "inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] transition-colors duration-150 disabled:cursor-default disabled:opacity-35",
           active
-            ? "bg-[var(--color-ink)] text-[var(--color-on-ink)]"
+            ? "bg-[color-mix(in_srgb,var(--color-ink)_10%,transparent)] text-[var(--color-ink)]"
             : "text-[var(--color-ink-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-ink)]",
           className,
         )}
