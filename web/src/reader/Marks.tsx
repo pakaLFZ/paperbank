@@ -1,6 +1,7 @@
-import { MessageSquare } from "lucide-react";
 import type { Anchor, Note } from "../api";
 import { fill } from "../notes/colors";
+import { AreaMark } from "./AreaMark";
+import { areaBox } from "./geometry";
 import { TextMark } from "./TextMark";
 
 const pct = (value: number) => `${value * 100}%`;
@@ -45,31 +46,19 @@ export function UnderMarks({ notes, selected, dark }: { notes: Note[]; selected:
             />
           ));
         }
-        if (note.kind === "region" && note.anchor.box) {
-          return (
-            <div
-              key={note.id}
-              className="absolute rounded-[3px]"
-              style={{
-                ...boxStyle(note.anchor.box),
-                boxShadow: `0 0 0 ${on ? 2.5 : 1.5}px ${note.color}`,
-                background: fill(note.color, on ? 0.12 : 0.06),
-              }}
-            />
-          );
-        }
         return null;
       })}
     </>
   );
 }
 
-/** Marks drawn over everything: pen strokes, words written on the page, and pinned comments. */
-export function OverMarks({ notes, selected, aspect, onPick, onReshape }: {
+/** Marks drawn over everything: pen strokes, words written on the page, and the dashed frames of areas and pinned comments. `movable`: the plain cursor is chosen, so a selected frame can be dragged by its inside. */
+export function OverMarks({ notes, selected, aspect, dark, movable, onReshape }: {
   notes: Note[];
   selected: string | null;
   aspect: number;
-  onPick: (note: Note) => void;
+  dark: boolean;
+  movable: boolean;
   onReshape: (note: Note, anchor: Anchor) => void;
 }) {
   return (
@@ -95,26 +84,9 @@ export function OverMarks({ notes, selected, aspect, onPick, onReshape }: {
           <TextMark key={note.id} note={note} selected={note.id === selected} onReshape={onReshape} />
         ))}
       {notes
-        .filter((note) => note.kind === "note" && note.anchor.point)
+        .filter((note) => areaBox(note))
         .map((note) => (
-          <button
-            key={note.id}
-            type="button"
-            aria-label="Open comment"
-            onClick={(event) => {
-              event.stopPropagation();
-              onPick(note);
-            }}
-            className="pointer-events-auto absolute flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-[#111] shadow-[var(--card-lift)] transition-transform hover:scale-110"
-            style={{
-              left: pct(note.anchor.point![0]),
-              top: pct(note.anchor.point![1]),
-              background: note.color,
-              boxShadow: note.id === selected ? "0 0 0 2px #fff, 0 0 0 3.5px #111" : undefined,
-            }}
-          >
-            <MessageSquare size={12} strokeWidth={2} />
-          </button>
+          <AreaMark key={note.id} note={note} selected={note.id === selected} dark={dark} movable={movable} onReshape={onReshape} />
         ))}
     </>
   );

@@ -75,7 +75,7 @@ export function NotesPage({ initial }: { initial: string }) {
             <Pill on={filters.deleted} onClick={() => set({ deleted: !filters.deleted })}>Deleted</Pill>
           </div>
         </div>
-        {notes === null ? <Spinner label="Loading notes" className="mt-10" /> : null}
+        <Spinner active={notes === null} label="Loading notes" className="mt-10" />
         {notes && notes.length === 0 ? (
           <p className="mt-16 text-center text-[var(--color-ink-faint)]">
             {q || filters.color || filters.tag || filters.commented ? "Nothing matches." : filters.deleted ? "Nothing deleted." : "Comments you make while reading gather here."}

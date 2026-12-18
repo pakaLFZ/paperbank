@@ -1,9 +1,9 @@
 import { memo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Anchor, Note } from "../api";
-import { fill } from "../notes/colors";
 import { Composer } from "./Composer";
-import { boxOf, clampPoint, noteBounds, toPage, type Box, type Point } from "./geometry";
+import { frameStyle } from "./AreaMark";
+import { areaBox, boxOf, clampPoint, noteBounds, toPage, type Box, type Point } from "./geometry";
 import { OverMarks, UnderMarks } from "./Marks";
 import type { Pen } from "./pen";
 import { TEXT_SIZE, textSizeKey, textSizeStep } from "./TextMark";
@@ -18,7 +18,7 @@ export type TextDraft = { page: number; point: Point; text: string; size: number
 const pct = (v: number) => `${v * 100}%`;
 
 /** Everything paperbank draws on one page: the marks, the stroke or box being drawn, and any open comment box. */
-export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown, selected, dark, tool, color, aspect, pen, glow, composer, textDraft, onPick, onStroke, onErase, onRegion, onPin, onText, onTextDone, onComposed, onReshape }: {
+export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown, selected, dark, tool, color, aspect, pen, glow, composer, textDraft, onStroke, onErase, onRegion, onPin, onText, onTextDone, onComposed, onReshape }: {
   page: number;
   host: Host;
   notes: Note[];
@@ -33,7 +33,6 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
   glow: { rects: number[][]; at: number } | null;
   composer: Note | null;
   textDraft: TextDraft | null;
-  onPick: (note: Note) => void;
   onStroke: (page: number, path: number[][] | null) => void;
   onErase: (page: number, point: Point, aspect: number) => void;
   onRegion: (page: number, box: Box) => void;
@@ -88,7 +87,7 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
     }
   };
 
-  const composerBox = composer ? noteBounds(composer.anchor) : null;
+  const composerBox = composer ? (areaBox(composer) ?? noteBounds(composer.anchor)) : null;
   const composerBelow = composerBox ? composerBox[3] < 0.72 : true;
 
   return (
@@ -106,7 +105,7 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
         : null}
       {createPortal(
         <>
-          {marksShown ? <OverMarks notes={notes} selected={selected} aspect={aspect} onPick={onPick} onReshape={onReshape} /> : null}
+          {marksShown ? <OverMarks notes={notes} selected={selected} aspect={aspect} dark={dark} movable={tool === "cursor"} onReshape={onReshape} /> : null}
           {drawing ? (
             <div
               ref={surface}
@@ -118,14 +117,13 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
             >
               {drag ? (
                 <div
-                  className="pointer-events-none absolute rounded-[3px]"
+                  className="pointer-events-none absolute"
                   style={{
                     left: pct(Math.min(drag.from[0], drag.to[0])),
                     top: pct(Math.min(drag.from[1], drag.to[1])),
                     width: pct(Math.abs(drag.to[0] - drag.from[0])),
                     height: pct(Math.abs(drag.to[1] - drag.from[1])),
-                    boxShadow: `0 0 0 1.5px ${color}`,
-                    background: fill(color, 0.1),
+                    ...frameStyle(color, dark, true),
                   }}
                 />
               ) : null}

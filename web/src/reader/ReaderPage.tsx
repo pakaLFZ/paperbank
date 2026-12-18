@@ -10,9 +10,12 @@ import { citationText } from "../notes/NoteDetail";
 import { prefetchCitation } from "../ui/citations";
 import { IconButton } from "../ui/controls";
 import { download, exportWithMarks } from "./exportPdf";
-import { hitNote, hitPath, noteBounds, readSelection, shotOf, toPage, type Box, type Point } from "./geometry";
+import { areaBox, aroundPoint, hitNote, hitPath, noteBounds, readSelection, toPage, type Box, type Point } from "./geometry";
 import { PageLayer, type TextDraft } from "./PageLayer";
-import { FindBar, Outline, Pane, PaperNotes, type FindCount } from "./Panels";
+import { Contents } from "./Contents";
+import { FindBar, Pane, PaperNotes, type FindCount } from "./Panels";
+import { shotOf } from "./shot";
+import { textIn } from "./textIn";
 import { onSpot, takeSpot } from "./attention";
 import { createPen } from "./pen";
 import { usePeek } from "./usePeek";
@@ -335,8 +338,8 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     inkOpen.current = null;
     if (!open) return;
     const anchor = { paths: open.paths, width: 0.003 };
-    const div = container.current ? pageDiv(container.current, open.page) : null;
-    if (div) picture(open.id, () => shotOf(div, noteBounds(anchor) as Box, { ...anchor, color: open.color }));
+    const pdf = viewNow.current?.pdf;
+    if (pdf) picture(open.id, () => shotOf(pdf, open.page, noteBounds(anchor) as Box, { ...anchor, color: open.color }, 0.012));
   };
   const flushInk = useCallback(() => flushNow.current(), []);
 
@@ -375,15 +378,47 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     if (hit && isComment(hit)) setRight(true);
   };
 
-  const onRegion = (page: number, box: Box) => {
-    const div = pageDiv(container.current!, page);
-    setComposer(draft({ paper: route.paper, page, kind: "region", anchor: { box }, color }, div ? () => shotOf(div, box) : undefined));
+  /* An area note keeps the words inside its frame (its quote) and a picture of exactly the frame, drawn from the PDF. */
+  const wordsIn = (page: number, box: Box) => {
+    const div = container.current ? pageDiv(container.current, page) : null;
+    return div ? textIn(div, box) : "";
   };
+  const shoot = (page: number, box: Box) => (view ? () => shotOf(view.pdf, page, box) : undefined);
+  const frame = (page: number, kind: "region" | "note", anchor: Anchor, box: Box) => {
+    const note = draft({ paper: route.paper, page, kind, anchor, color, quote: wordsIn(page, box) }, shoot(page, box));
+    setSelected(note.id);
+    setComposer(note);
+  };
+  const onRegion = (page: number, box: Box) => frame(page, "region", { box }, box);
+  const onPin = (page: number, point: Point) => frame(page, "note", { point }, aroundPoint(point));
 
-  const onPin = (page: number, point: Point) => {
-    const div = pageDiv(container.current!, page);
-    const around: Box = [Math.max(0, point[0] - 0.2), Math.max(0, point[1] - 0.05), Math.min(1, point[0] + 0.2), Math.min(1, point[1] + 0.05)];
-    setComposer(draft({ paper: route.paper, page, kind: "note", anchor: { point }, color }, div ? () => shotOf(div, around) : undefined));
+  /* An area note made before notes kept their words (and a sharp picture) gets both the first time it is chosen. */
+  const renewed = useRef(new Set<string>());
+  useEffect(() => {
+    const note = selected ? notes.find((n) => n.id === selected) : null;
+    const box = note ? areaBox(note) : null;
+    if (!note || !box || note.quote || renewed.current.has(note.id) || outbox.waiting(note.id)) return;
+    renewed.current.add(note.id);
+    const quote = wordsIn(note.page, box);
+    if (quote) {
+      setNotes((list) => list.map((n) => (n.id === note.id ? { ...n, quote } : n)));
+      outbox.update(note.id, route.paper, { quote });
+    }
+    const shot = shoot(note.page, box);
+    if (shot) picture(note.id, shot);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, notes, view]);
+
+  /* A frame dragged to a new box: the anchor, the words inside and the picture all follow. */
+  const reshape = (note: Note, anchor: Anchor) => {
+    reanchor(note.id, anchor);
+    if ((note.kind !== "region" && note.kind !== "note") || !anchor.box) return;
+    const box = anchor.box as Box;
+    const quote = wordsIn(note.page, box);
+    setNotes((list) => list.map((n) => (n.id === note.id ? { ...n, quote } : n)));
+    outbox.update(note.id, route.paper, { quote });
+    const shot = shoot(note.page, box);
+    if (shot) picture(note.id, shot);
   };
 
   const onTextDone = (written: TextDraft) => {
@@ -531,14 +566,10 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   }, [notes]);
 
   /* The page layers are memoised; these handlers keep one identity and call the latest closures. */
-  const latest = useRef({ onStroke, onErase, onRegion, onPin, onTextDone, onComposed, setRight, reanchor });
-  latest.current = { onStroke, onErase, onRegion, onPin, onTextDone, onComposed, setRight, reanchor };
+  const latest = useRef({ onStroke, onErase, onRegion, onPin, onTextDone, onComposed, reshape });
+  latest.current = { onStroke, onErase, onRegion, onPin, onTextDone, onComposed, reshape };
   const handlers = useMemo(
     () => ({
-      onPick: (note: Note) => {
-        setSelected(note.id);
-        if (isComment(note)) latest.current.setRight(true);
-      },
       /* The finished stroke is on the page as a note before the pen's own canvas is wiped, in the same frame. */
       onStroke: (page: number, path: number[][] | null) => flushSync(() => latest.current.onStroke(page, path)),
       onErase: (page: number, point: Point, aspect: number) => latest.current.onErase(page, point, aspect),
@@ -546,7 +577,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       onPin: (page: number, point: Point) => latest.current.onPin(page, point),
       onTextDone: (draft: TextDraft) => latest.current.onTextDone(draft),
       onComposed: (note: Note, text: string | null) => latest.current.onComposed(note, text),
-      onReshape: (note: Note, anchor: Anchor) => latest.current.reanchor(note.id, anchor),
+      onReshape: (note: Note, anchor: Anchor) => latest.current.reshape(note, anchor),
     }),
     [],
   );
@@ -608,7 +639,6 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
                 glow={glow && glow.page === page ? glow : null}
                 composer={composer && composer.page === page ? composer : null}
                 textDraft={textDraft && textDraft.page === page ? textDraft : null}
-                onPick={handlers.onPick}
                 onStroke={handlers.onStroke}
                 onErase={handlers.onErase}
                 onRegion={handlers.onRegion}
@@ -624,8 +654,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
 
       <div
         data-tauri-drag-region
-        className="matte fixed left-0 top-0 z-30 h-10 transition-[right] duration-300 [transition-timing-function:var(--ease)]"
-        style={{ right: right ? "min(calc(var(--panel-w) + 12px), 100vw)" : 0 }}
+        className="matte fixed inset-x-0 top-0 z-30 h-10"
         aria-hidden
       />
       <div className="pointer-events-none fixed left-[calc(8px+var(--pb-caption-left,0px))] right-[calc(8px+var(--pb-caption-right,0px))] top-1 z-30 flex items-center gap-3">
@@ -665,12 +694,17 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       </div>
 
       <Pane side="left" open={left}>
-        <Outline
+        <Contents
+          key={route.paper}
           pdf={view?.pdf ?? null}
-          pages={view?.pdf.numPages ?? 0}
-          current={current}
-          onPage={(page) => view && (view.viewer.currentPageNumber = page)}
+          open={left}
+          title={paper?.title ?? ""}
           onGo={(dest) => void view?.links.goToDestination(dest)}
+          onPlace={(page, top) => {
+            if (!view) return;
+            if (top === null) view.viewer.currentPageNumber = page;
+            else view.viewer.scrollPageIntoView({ pageNumber: page, destArray: [null, { name: "XYZ" }, null, top + 36, null] });
+          }}
         />
       </Pane>
       <Pane side="right" open={right}>

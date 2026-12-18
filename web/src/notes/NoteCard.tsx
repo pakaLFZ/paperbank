@@ -18,13 +18,14 @@ export function reference(note: Note): string {
 }
 
 /** What the reader marked: the words under their marker, or the picture of the area they framed. */
-export function Quote({ note, clamp }: { note: Note; clamp?: boolean }) {
+export function Quote({ note, clamp, compact }: { note: Note; clamp?: boolean; compact?: boolean }) {
   if ((note.kind === "highlight" || note.kind === "underline") && note.quote) {
     return (
       <p
         className={clsx(
-          "font-[family-name:var(--font-read)] text-[15.5px] leading-[1.6] text-[var(--color-ink)]",
-          clamp && "line-clamp-6",
+          "font-[family-name:var(--font-read)] text-[var(--color-ink)]",
+          compact ? "text-[14px] leading-[1.5]" : "text-[15.5px] leading-[1.6]",
+          clamp && (compact ? "line-clamp-4" : "line-clamp-6"),
         )}
       >
         {note.kind === "highlight" ? (
@@ -45,8 +46,8 @@ export function Quote({ note, clamp }: { note: Note; clamp?: boolean }) {
   if (note.shot) {
     return (
       <img
-        src={outbox.localShot(note.id) ?? server(`/shot/${note.id}.png`)}
-        alt={`Marked area on page ${note.page}`}
+        src={outbox.localShot(note.id) ?? server(`/shot/${note.id}.png?v=${encodeURIComponent(note.updated)}`)}
+        alt={note.quote || `Marked area on page ${note.page}`}
         loading="lazy"
         draggable={false}
         className="w-full rounded-[var(--radius-control)] bg-white"
@@ -57,12 +58,12 @@ export function Quote({ note, clamp }: { note: Note; clamp?: boolean }) {
   return null;
 }
 
-export function Body({ text, clamp }: { text: string; clamp?: boolean }) {
+export function Body({ text, clamp, compact }: { text: string; clamp?: boolean; compact?: boolean }) {
   const html = useMemo(() => renderMarkdown(text), [text]);
   if (!text.trim()) return null;
   return (
     <div
-      className={clsx("prose-note text-[var(--color-ink)]", clamp && "max-h-[16em] overflow-hidden [mask-image:linear-gradient(to_bottom,black_80%,transparent)]")}
+      className={clsx("prose-note text-[var(--color-ink)]", compact && "text-[13.5px]", clamp && "max-h-[16em] overflow-hidden [mask-image:linear-gradient(to_bottom,black_80%,transparent)]")}
       dangerouslySetInnerHTML={{ __html: html }}
       onClick={(event) => {
         const link = (event.target as HTMLElement).closest<HTMLAnchorElement>("a.mention");
@@ -75,8 +76,8 @@ export function Body({ text, clamp }: { text: string; clamp?: boolean }) {
   );
 }
 
-/** A note as a card: the quote, the comment, and the reference it came from. */
-export function NoteCard({ note, selected, onOpen }: { note: Note; selected?: boolean; onOpen: () => void }) {
+/** A note as a card: the quote, the comment, and the reference it came from. `compact` (the reader's notes pane) sets it as tightly as the top row. Every card has a hairline edge, so it stands clear of glass. */
+export function NoteCard({ note, selected, compact, onOpen }: { note: Note; selected?: boolean; compact?: boolean; onOpen: () => void }) {
   return (
     <article
       role="button"
@@ -90,17 +91,18 @@ export function NoteCard({ note, selected, onOpen }: { note: Note; selected?: bo
         }
       }}
       className={clsx(
-        "group mb-4 flex cursor-pointer break-inside-avoid flex-col gap-3 rounded-[var(--radius-card)] bg-[var(--color-surface)] p-4 shadow-[var(--card-lift)] outline-none transition-[box-shadow,transform] duration-200 [transition-timing-function:var(--ease)] hover:-translate-y-px hover:shadow-[var(--glass-lift)] focus-visible:shadow-[0_0_0_2px_var(--color-ink)]",
+        "group flex cursor-pointer break-inside-avoid flex-col rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] shadow-[var(--card-lift)] outline-none transition-[box-shadow,transform] duration-200 [transition-timing-function:var(--ease)] hover:-translate-y-px hover:shadow-[var(--glass-lift)] focus-visible:shadow-[0_0_0_2px_var(--color-ink)]",
+        compact ? "mb-2 gap-2 p-3" : "mb-4 gap-3 p-4",
         selected && "shadow-[0_0_0_1.5px_var(--color-ink),var(--glass-lift)]",
       )}
     >
-      <Quote note={note} clamp />
+      <Quote note={note} clamp compact={compact} />
       {note.kind === "text" ? (
         <p className="text-[14px]" style={{ color: note.color }}>
           {note.body}
         </p>
       ) : (
-        <Body text={note.body} clamp />
+        <Body text={note.body} clamp compact={compact} />
       )}
       {note.tags.length ? (
         <div className="flex flex-wrap gap-1.5">
@@ -111,7 +113,7 @@ export function NoteCard({ note, selected, onOpen }: { note: Note; selected?: bo
           ))}
         </div>
       ) : null}
-      <footer className="flex items-center gap-2 text-[12.5px] text-[var(--color-ink-faint)]">
+      <footer className={clsx("flex items-center gap-2 text-[var(--color-ink-faint)]", compact ? "text-[12px]" : "text-[12.5px]")}>
         <span className="min-w-0 flex-1 truncate">{reference(note)}</span>
         {note.replies ? <MessageCircle size={13} strokeWidth={1.8} aria-label="Has replies" /> : null}
       </footer>

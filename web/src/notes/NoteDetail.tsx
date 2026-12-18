@@ -1,8 +1,9 @@
 import clsx from "clsx";
-import { ArrowUpRight, Check, Copy, CornerDownLeft, RotateCcw, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Check, Copy, CornerDownLeft, RotateCcw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type Note } from "../api";
 import { linkClick, readHref } from "../nav";
+import { ConfirmDelete } from "../ui/ConfirmDelete";
 import { IconButton } from "../ui/controls";
 import { ColorDots } from "./ColorDots";
 import { useColors } from "./colors";
@@ -18,12 +19,13 @@ export function citationText(note: Note): string {
   return lines.join("\n");
 }
 
-/** One note opened: its comment is edited in place and saved as it is typed; replies come and go live. */
+/** One note opened: its comment is edited in place and saved as it is typed; replies come and go live. Delete shows only while the pointer is over the note, and asks first. In the reader it is set compact, as the top row is. */
 export function NoteDetail({ note, onChange, onRemove, onClose, inReader }: {
   note: Note;
   onChange: (note: Note) => void;
   /** Takes the note away at once; without it the note is marked deleted through onChange. */
   onRemove?: (note: Note) => void;
+  /** The Notes page's side panel closes with this; the reader's pane has no Close button (another card, or Escape, closes it). */
   onClose?: () => void;
   inReader?: boolean;
 }) {
@@ -112,17 +114,17 @@ export function NoteDetail({ note, onChange, onRemove, onClose, inReader }: {
 
   const href = readHref(note.paper, note.page, note.id);
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-1">
+    <div className={clsx("group flex flex-col", inReader ? "gap-2.5" : "gap-4")}>
+      <div className={clsx("flex items-center gap-0.5", inReader && "-my-1 -mr-1")}>
         <a
           href={href}
           onClick={(event) => linkClick(event, href)}
-          className="min-w-0 flex-1 truncate rounded-[var(--radius-control)] px-1 py-1 text-[13px] text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]"
+          className={clsx("min-w-0 flex-1 truncate rounded-[var(--radius-control)] px-1 py-1 text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]", inReader ? "text-[12.5px]" : "text-[13px]")}
         >
           {reference(note)}
           {!inReader ? <ArrowUpRight size={13} strokeWidth={1.8} className="mb-0.5 ml-1 inline" /> : null}
         </a>
-        <IconButton label={copied ? "Copied" : "Copy with reference"} onClick={copy}>
+        <IconButton label={copied ? "Copied" : "Copy with reference"} onClick={copy} className={clsx(inReader && "size-7")}>
           {copied ? <Check size={15} strokeWidth={1.8} /> : <Copy size={15} strokeWidth={1.6} />}
         </IconButton>
         {note.deleted ? (
@@ -130,17 +132,15 @@ export function NoteDetail({ note, onChange, onRemove, onClose, inReader }: {
             <RotateCcw size={15} strokeWidth={1.6} />
           </IconButton>
         ) : (
-          <IconButton label="Delete" onClick={remove}>
-            <Trash2 size={15} strokeWidth={1.6} />
-          </IconButton>
+          <ConfirmDelete onDelete={remove} hidden className={clsx(inReader && "size-7")} />
         )}
-        {onClose ? (
+        {onClose && !inReader ? (
           <IconButton label="Close" keys="Esc" onClick={onClose}>
             <X size={16} strokeWidth={1.6} />
           </IconButton>
         ) : null}
       </div>
-      <Quote note={note} />
+      <Quote note={note} compact={inReader} />
       {note.kind === "text" ? null : (
         <MarkdownEditor
           value={body}
@@ -149,7 +149,7 @@ export function NoteDetail({ note, onChange, onRemove, onClose, inReader }: {
             saveBody(text);
           }}
           placeholder="Write a comment"
-          className="min-h-[3em] rounded-[var(--radius-control)] bg-[var(--color-whisper)] px-3 py-2.5"
+          className={clsx("rounded-[var(--radius-control)] bg-[var(--color-whisper)]", inReader ? "min-h-[2.2em] px-2.5 py-1.5 [&_.cm-editor]:text-[13px]" : "min-h-[3em] px-3 py-2.5")}
         />
       )}
       <div className="flex flex-wrap items-center gap-1.5">
@@ -201,7 +201,7 @@ export function NoteDetail({ note, onChange, onRemove, onClose, inReader }: {
           })}
         </ol>
       ) : null}
-      <div className="flex items-end gap-2 rounded-[var(--radius-card)] bg-[var(--color-whisper)] px-3 py-2">
+      <div className={clsx("flex items-end gap-2 rounded-[var(--radius-card)] bg-[var(--color-whisper)]", inReader ? "px-2.5 py-1 [&_.cm-editor]:text-[13px]" : "px-3 py-2")}>
         <MarkdownEditor
           value={reply}
           onChange={setReply}

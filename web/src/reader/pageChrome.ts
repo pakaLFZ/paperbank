@@ -185,7 +185,7 @@ export function pageChrome(container: HTMLDivElement, numbers: HTMLDivElement, b
       slide();
     },
     panes: (left, right) => {
-      leftCover = left ? 8 + cssPx("--rail-w") : 0;
+      leftCover = left ? cssPx("--rail-w") : 0;
       rightCover = right ? cssPx("--panel-w") + 12 : 0;
       show();
       slide();

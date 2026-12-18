@@ -9,6 +9,15 @@ import { CiteButton } from "../ui/CiteButton";
 import { IconButton } from "../ui/controls";
 import { CopyButton } from "./CopyButton";
 
+/* Rows fade in one after another from the top as a list appears: each waits a little longer than the one above, the
+   count starting again every 50 rows (each page of the Library's auto paging), so a long list never waits long. */
+const STEP_MS = 22;
+const STEPS = 18;
+
+export function rowDelay(order: number): React.CSSProperties {
+  return { animationDelay: `${Math.min(order % 50, STEPS) * STEP_MS}ms` };
+}
+
 /* Pointing at a paper for a moment starts reading it, so the click finds it loaded. */
 const POINTED_MS = 90;
 let pointed: number | undefined;
@@ -25,8 +34,9 @@ export function readSoon(paper: string, page: number | null) {
 }
 
 /** A paper in the library; pointed at, it offers delete, pin, rename, cite and (in the desktop app) copy to the other bank at its right end. */
-export function PaperRow({ paper, onRenamed, onRemoved, onPinned }: {
+export function PaperRow({ paper, order = 0, onRenamed, onRemoved, onPinned }: {
   paper: Paper;
+  order?: number;
   onRenamed: (paper: Paper) => void;
   onRemoved: () => void;
   onPinned: (paper: Paper) => void;
@@ -50,7 +60,7 @@ export function PaperRow({ paper, onRenamed, onRemoved, onPinned }: {
   }
 
   return (
-    <li className="group relative">
+    <li className="pb-row-in group relative" style={rowDelay(order)}>
       <a
         href={href}
         {...readSoon(paper.id, paper.read?.page ?? null)}

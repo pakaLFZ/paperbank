@@ -7,7 +7,7 @@ draws at any zoom and exports to any page size. A note never changes the PDF: it
   region                 {"box": [x0, y0, x1, y1]}                      an area: a figure, an equation, a table
   ink                    {"paths": [[[x, y], ...], ...], "width": w}    pen strokes
   text                   {"box": [x0, y0, x1, y1], "size": s}           words written on the page itself
-  note                   {"point": [x, y]}                              a comment pinned at a spot
+  note                   {"point": [x, y], "box"?: [x0, y0, x1, y1]}    a comment pinned at a spot; box once reshaped
 """
 
 from __future__ import annotations

@@ -8,7 +8,7 @@ const MAX_SIZE = 0.08;
 const SIZE_STEP = 1.12;
 const MIN_W = 0.03;
 const MIN_H = 0.008;
-const EDGES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
+export const EDGES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
 
 const pct = (value: number) => `${value * 100}%`;
 const round = (value: number) => Math.round(value * 100000) / 100000;
@@ -35,21 +35,22 @@ export function resizedText(anchor: Anchor, step: number): Anchor {
   return { ...anchor, size, box: [box[0], box[1], box[2], round(Math.min(1, box[1] + height))] };
 }
 
-function dragged(start: Box, edge: string, dx: number, dy: number): Box {
+/** A box after one of its handles (or, for "move", the whole box) was dragged by dx, dy (page fractions); it stays on the page and never smaller than minW by minH. */
+export function dragged(start: Box, edge: string, dx: number, dy: number, minW = MIN_W, minH = MIN_H): Box {
   let [x0, y0, x1, y1] = start;
   if (edge === "move") {
     const sx = clamp(dx, -x0, 1 - x1);
     const sy = clamp(dy, -y0, 1 - y1);
     return [x0 + sx, y0 + sy, x1 + sx, y1 + sy].map(round) as Box;
   }
-  if (edge.includes("w")) x0 = clamp(x0 + dx, 0, x1 - MIN_W);
-  if (edge.includes("e")) x1 = clamp(x1 + dx, x0 + MIN_W, 1);
-  if (edge.includes("n")) y0 = clamp(y0 + dy, 0, y1 - MIN_H);
-  if (edge.includes("s")) y1 = clamp(y1 + dy, y0 + MIN_H, 1);
+  if (edge.includes("w")) x0 = clamp(x0 + dx, 0, x1 - minW);
+  if (edge.includes("e")) x1 = clamp(x1 + dx, x0 + minW, 1);
+  if (edge.includes("n")) y0 = clamp(y0 + dy, 0, y1 - minH);
+  if (edge.includes("s")) y1 = clamp(y1 + dy, y0 + minH, 1);
   return [x0, y0, x1, y1].map(round) as Box;
 }
 
-const handleAt: Record<(typeof EDGES)[number], { left: string; top: string; cursor: string }> = {
+export const handleAt: Record<(typeof EDGES)[number], { left: string; top: string; cursor: string }> = {
   nw: { left: "0%", top: "0%", cursor: "nwse-resize" },
   n: { left: "50%", top: "0%", cursor: "ns-resize" },
   ne: { left: "100%", top: "0%", cursor: "nesw-resize" },

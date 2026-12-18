@@ -97,6 +97,18 @@ export function noteBounds(anchor: Anchor): Box | null {
   return null;
 }
 
+/** The strip around a pinned comment that its picture shows. */
+export function aroundPoint([x, y]: Point): Box {
+  return [Math.max(0, x - 0.2), Math.max(0, y - 0.05), Math.min(1, x + 0.2), Math.min(1, y + 0.05)].map(round) as Box;
+}
+
+/** The frame of an area note: the box the reader framed or reshaped, or the strip around a comment pinned at a point. Null for every other kind. */
+export function areaBox(note: Pick<Note, "kind" | "anchor">): Box | null {
+  if (note.kind !== "region" && note.kind !== "note") return null;
+  if (note.anchor.box) return note.anchor.box as Box;
+  return note.anchor.point ? aroundPoint(note.anchor.point as Point) : null;
+}
+
 function nearSegment([px, py]: Point, [ax, ay]: number[], [bx, by]: number[], aspect: number): number {
   const dx = bx - ax;
   const dy = (by - ay) * aspect;
@@ -127,8 +139,9 @@ export function hitNote(notes: Note[], point: Point, aspect: number): Note | nul
     const a = note.anchor;
     const inside = (b: number[]) => point[0] >= b[0] - pad && point[0] <= b[2] + pad && point[1] >= b[1] - pad && point[1] <= b[3] + pad;
     if (a.rects?.some(inside)) return note;
-    if (a.box && (note.kind === "text" || note.kind === "region") && inside(a.box)) return note;
-    if (a.point && Math.hypot(point[0] - a.point[0], (point[1] - a.point[1]) * aspect) < 0.02) return note;
+    const frame = areaBox(note);
+    if (frame && inside(frame)) return note;
+    if (a.box && note.kind === "text" && inside(a.box)) return note;
     if (a.paths) {
       for (const path of a.paths) {
         for (let k = 1; k < path.length; k++) {
@@ -138,50 +151,4 @@ export function hitNote(notes: Note[], point: Point, aspect: number): Note | nul
     }
   }
   return null;
-}
-
-/** A picture of part of the page as drawn now, with any pen strokes on top: kept with region, ink and pin notes. The PNG is encoded off the page's thread, so taking it holds up no frame. */
-export async function shotOf(div: HTMLElement, box: Box, ink?: { paths: number[][][]; width: number; color: string }): Promise<string | null> {
-  const canvas = div.querySelector<HTMLCanvasElement>(".canvasWrapper canvas");
-  if (!canvas) return null;
-  const pad = 0.012;
-  const [x0, y0, x1, y1] = [Math.max(0, box[0] - pad), Math.max(0, box[1] - pad), Math.min(1, box[2] + pad), Math.min(1, box[3] + pad)];
-  const sx = x0 * canvas.width;
-  const sy = y0 * canvas.height;
-  const sw = Math.max(8, (x1 - x0) * canvas.width);
-  const sh = Math.max(8, (y1 - y0) * canvas.height);
-  const scale = Math.min(1, 1400 / sw);
-  const out = document.createElement("canvas");
-  out.width = Math.round(sw * scale);
-  out.height = Math.round(sh * scale);
-  const ctx = out.getContext("2d");
-  if (!ctx) return null;
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, out.width, out.height);
-  ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, out.width, out.height);
-  if (ink) {
-    ctx.strokeStyle = ink.color;
-    ctx.lineWidth = ink.width * canvas.width * scale;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    for (const path of ink.paths) {
-      ctx.beginPath();
-      path.forEach(([x, y], k) => {
-        const px = (x * canvas.width - sx) * scale;
-        const py = (y * canvas.height - sy) * scale;
-        if (k === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      });
-      ctx.stroke();
-    }
-  }
-  return new Promise((resolve) => {
-    out.toBlob((blob) => {
-      if (!blob) return resolve(null);
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = () => resolve(null);
-      reader.readAsDataURL(blob);
-    }, "image/png");
-  });
 }

@@ -7,15 +7,20 @@
 - "when fetching data, e.g. at home, show a spinner." *(user, 2026-12-18)*
 - "home paper no need to show that many all at once, as we have auto paging feature (we should have)" *(user, 2026-12-18)*
 - "home scroll bar should use the reader scroll bar design, also the top bar seems to have a too large margin to the app edge, make top bar compact (I mean home). home top bar should be the same layout as the reader top bar" *(user, 2026-12-18)*
+- "home results should be cached so that from reader mode back to home should have no spinner. also home showing paper should with step wise fade (ie top row fade in fastest)" *(user, 2026-12-18)*
+- "I said when returning to home I do not want to see the spinner as I want home result to cache. also, wait for 0.2 s before showing spinner. spinner fade in and out as well" *(user, 2026-12-18)*
 ## Behaviour
 
 - The Library and Notes pages put their search field and list in a column 860 px wide (content width, padding outside it), centred, so the two search fields have the same width at every window size.
 
-- **Waiting shows.** While the Library, Notes or Topics waits for the server, a small turning ring with a word ("Loading the library", "Searching", "Loading notes", "Loading topics") stands where the list will be (`web/src/ui/Spinner.tsx`).
+- **Waiting shows, but not at once.** While the Library, Notes or Topics waits for the server, a small turning ring with a word ("Loading the library", "Searching", "Loading notes", "Loading topics") stands where the list will be (`web/src/ui/Spinner.tsx`). It shows only after 0.2 s of waiting, so a quick answer shows no ring; it fades in and out over 180 ms, and while it fades out it takes no room.
 - **Auto paging.** The Library draws its first 50 papers; scrolling to within a screen of the last drawn one draws 50 more, with the ring below until all are drawn (`web/src/ui/useAutoPage.ts`). A new search starts again from the first 50. Pinned papers are always all drawn.
 
 - **The top row is the reader's.** The Library, Topics, Notes and Settings share one top row laid out as the reader's (`reader/panels.md`): 40 px of matte glass (`.matte`) the page scrolls under, its 32 px buttons 8 px from the window's edges, the places (13 px) on the left and, together at the right end, the device picker, the theme, Settings and the window buttons (`web/src/ui/TopBar.tsx`). It no longer centres in a 1180 px column (*superseded*: a 56 px bar centred in the page's column).
 - **The scrollbar is the reader's.** These pages hide the native scrollbar and draw the reader's capsule thumb on a colourless track at the right edge, from below the top row to 12 px above the foot; drag the thumb, or press the track to jump (`web/src/ui/Scroller.tsx`).
+
+- **The Library remembers.** Its answers are kept by search words for the page's life (`web/src/library/libraryCache.ts`, the last 24): going back to the Library from a paper shows the list at once with no spinner, and a fresh answer asked for in the background replaces it. A rename, pin or delete on the page changes every kept answer too. The spinner shows only when there is nothing kept for those words.
+- **Rows fade in from the top.** As a list appears, each row fades in (260 ms, rising 4 px) 22 ms after the one above, up to 18 steps, counting again every 50 rows (each page of the auto paging); with reduced motion they show at once (`.pb-row-in`, `rowDelay`).
 
 ## Never
 
@@ -32,3 +37,4 @@
 ## Checks
 
 - `cd web && pnpm build`.
+- Looked at in the desktop app on 2026-12-18: going from a paper back to the Library showed its 50 rows in the first 40 ms and no ring in view (the only ring was the auto paging one, 2 600 px down).

@@ -12,9 +12,17 @@ The same library comes in three forms, built from one source:
 
 What a paper, a note or a citation is, is the same in all three, because the app and the browser show the same web app and talk to the same server.
 
-| The Library | Reading a paper |
-|---|---|
-| ![The Library: one search over titles, authors and the full text, pinned papers first](docs/images/home.png) | ![The reader: the paper's label and title on the left of the top row, the tools on the right](docs/images/reading.png) |
+**The Library.** One search over titles, authors and the full text; pinned papers first.
+
+![The Library: one search over titles, authors and the full text, pinned papers first](docs/images/home.png)
+
+**Reading a paper.** The paper's label and title on the left of the top row, the tools on the right, the window buttons in the same row.
+
+![The reader: the paper's label and title on the left of the top row, the tools on the right](docs/images/reading.png)
+
+**Contents and notes.** The left pane is the paper's structure with page numbers, folding open section by section; the right pane holds the paper's notes.
+
+![The reader with the contents pane (the paper's sections and their pages) and the notes pane open](docs/images/contents.png)
 
 The paper shown is Valeeva et al., [A fast summation method for the DFT-D3 dispersion correction](https://arxiv.org/abs/2607.15103) (arXiv, CC BY 4.0).
 

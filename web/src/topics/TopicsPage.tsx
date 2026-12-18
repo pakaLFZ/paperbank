@@ -86,7 +86,7 @@ export function TopicsPage({ route }: { route: Extract<Route, { page: "topics" }
         </SegmentedControl>
       </TopBar>
       {error ? <p className="mt-8 text-center text-[var(--color-danger)]">{error}</p> : null}
-      {!shelf && !error ? <Spinner label="Loading topics" className="mt-10" /> : null}
+      <Spinner active={!shelf && !error} label="Loading topics" className="mt-10" />
       {empty ? <p className="mt-16 text-center text-[var(--color-ink-faint)]">Papers you add are sorted here by topic.</p> : null}
       {shelf && !empty ? (
         route.view === "map" ? (

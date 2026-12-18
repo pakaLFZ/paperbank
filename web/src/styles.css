@@ -349,6 +349,28 @@
   }
 }
 
+/* A list's rows fade in one after another from the top (library/PaperRow.tsx, rowDelay). */
+.pb-row-in {
+  animation: pb-row-in 260ms var(--ease) both;
+}
+
+@keyframes pb-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pb-row-in {
+    animation: none;
+  }
+}
+
 /* The drawn scrollbars: a capsule thumb on a colourless track. */
 .pb-bar {
   position: fixed;
@@ -818,6 +840,37 @@
 
 @keyframes pb-fade-out {
   to {
+    opacity: 0;
+  }
+}
+
+/* The check of an in-place delete (ui/ConfirmDelete.tsx) grows out to the left of the cross. */
+.pb-grow-left {
+  animation: pb-grow-left 160ms var(--ease) both;
+}
+
+@keyframes pb-grow-left {
+  from {
+    max-width: 0;
+    opacity: 0;
+  }
+  to {
+    max-width: 40px;
+    opacity: 1;
+  }
+}
+
+/* The waiting ring (ui/Spinner.tsx) fades in and out. */
+.pb-fade-in {
+  animation: pb-fade-in 180ms var(--ease) both;
+}
+
+.pb-fade-out {
+  animation: pb-fade-out 180ms var(--ease) both;
+}
+
+@keyframes pb-fade-in {
+  from {
     opacity: 0;
   }
 }

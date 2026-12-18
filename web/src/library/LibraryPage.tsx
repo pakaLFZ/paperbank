@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type PageHit, type Paper } from "../api";
+import { amend, cached, remember, type Found } from "./libraryCache";
 import { onFiled } from "./inbox";
-import { PaperRow, readSoon } from "./PaperRow";
+import { PaperRow, readSoon, rowDelay } from "./PaperRow";
 import { DropSheet, Uploads } from "./Uploads";
 import { go, linkClick, readHref } from "../nav";
 import { SearchField, TopBar } from "../ui/TopBar";
@@ -12,24 +13,38 @@ import { Scroller } from "../ui/Scroller";
 
 export function LibraryPage({ initial }: { initial: string }) {
   const [q, setQ] = useState(initial);
-  const [found, setFound] = useState<{ papers: Paper[]; pages: PageHit[] } | null>(null);
+  const [found, setFound] = useState<Found | null>(() => cached(initial));
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !cached(initial));
 
   useEffect(() => {
     document.title = "Library";
+    const known = cached(q);
+    if (known) setFound(known);
     const timer = window.setTimeout(() => {
       go(q ? `/?q=${encodeURIComponent(q)}` : "/", true);
-      setLoading(true);
+      setLoading(!known);
       api
         .library(q)
-        .then(setFound, (reason: Error) => setError(reason.message))
+        .then((answer) => {
+          remember(q, answer);
+          setFound(answer);
+        }, (reason: Error) => setError(reason.message))
         .finally(() => setLoading(false));
-    }, q ? 140 : 0);
+    }, q && !known ? 140 : 0);
     return () => window.clearTimeout(timer);
   }, [q]);
 
-  useEffect(() => onFiled(() => api.library(q).then(setFound, () => undefined)), [q]);
+  useEffect(() => onFiled(() => api.library(q).then((answer) => {
+    remember(q, answer);
+    setFound(answer);
+  }, () => undefined)), [q]);
+
+  /* A change on the page shows at once and is kept in every remembered answer. */
+  const change = (edit: (was: Found) => Found) => {
+    amend(edit);
+    setFound((was) => was && edit(was));
+  };
 
   const pages = useMemo(() => {
     const seen = new Set<string>();
@@ -45,17 +60,18 @@ export function LibraryPage({ initial }: { initial: string }) {
   }, [found]);
 
   const update = (changed: Paper) =>
-    setFound((was) => was && { ...was, papers: was.papers.map((each) => (each.id === changed.id ? { ...each, ...changed } : each)) });
+    change((was) => ({ ...was, papers: was.papers.map((each) => (each.id === changed.id ? { ...each, ...changed } : each)) }));
   const pinned = q ? [] : (found?.papers ?? []).filter((paper) => paper.pinned).sort((a, b) => (b.pinned ?? "").localeCompare(a.pinned ?? ""));
   const rest = (found?.papers ?? []).filter((paper) => q || !paper.pinned);
-  const paging = useAutoPage(rest.length, found);
-  const row = (paper: Paper) => (
+  const paging = useAutoPage(rest.length, q);
+  const row = (paper: Paper, order: number) => (
     <PaperRow
       key={paper.id}
+      order={order}
       paper={paper}
       onRenamed={(renamed) => update({ ...paper, title: renamed.title })}
       onPinned={update}
-      onRemoved={() => setFound((was) => was && { papers: was.papers.filter((each) => each.id !== paper.id), pages: was.pages.filter((hit) => hit.id !== paper.id) })}
+      onRemoved={() => change((was) => ({ papers: was.papers.filter((each) => each.id !== paper.id), pages: was.pages.filter((hit) => hit.id !== paper.id) }))}
     />
   );
 
@@ -67,20 +83,20 @@ export function LibraryPage({ initial }: { initial: string }) {
         <SearchField value={q} onChange={setQ} placeholder="Search titles, authors and the full text" />
         <Uploads />
         {error ? <p className="mt-8 text-[var(--color-danger)]">{error}</p> : null}
-        {loading && !error ? <Spinner label={found ? "Searching" : "Loading the library"} className="mt-6" /> : null}
+        <Spinner active={loading && !error} label={found ? "Searching" : "Loading the library"} className="mt-6" />
         {!loading && found && found.papers.length === 0 && pages.length === 0 ? (
           <p className="mt-10 text-center text-[var(--color-ink-faint)]">Nothing matches.</p>
         ) : null}
         {pinned.length > 0 ? (
           <section className="mt-6">
             <h2 className="mb-1 px-3 text-[12px] font-medium text-[var(--color-ink-faint)]">Pinned</h2>
-            <ul>{pinned.map(row)}</ul>
+            <ul>{pinned.map((paper, i) => row(paper, i))}</ul>
           </section>
         ) : null}
         {rest.length > 0 ? (
           <section className={pinned.length > 0 ? "mt-8" : "mt-6"}>
             {q || pinned.length > 0 ? <h2 className="mb-1 px-3 text-[12px] font-medium text-[var(--color-ink-faint)]">Papers</h2> : null}
-            <ul>{rest.slice(0, paging.shown).map(row)}</ul>
+            <ul>{rest.slice(0, paging.shown).map((paper, i) => row(paper, pinned.length + i))}</ul>
             {paging.shown < rest.length ? <div ref={paging.marker}><Spinner label="More papers" className="mt-4" /></div> : null}
           </section>
         ) : null}
@@ -88,8 +104,8 @@ export function LibraryPage({ initial }: { initial: string }) {
           <section className="mt-8">
             <h2 className="mb-1 px-3 text-[12px] font-medium text-[var(--color-ink-faint)]">In the text</h2>
             <ul>
-              {pages.map((hit) => (
-                <HitRow key={`${hit.id}:${hit.page}`} hit={hit} q={q} />
+              {pages.map((hit, i) => (
+                <HitRow key={`${hit.id}:${hit.page}`} hit={hit} q={q} order={i} />
               ))}
             </ul>
           </section>
@@ -99,10 +115,10 @@ export function LibraryPage({ initial }: { initial: string }) {
   );
 }
 
-function HitRow({ hit, q }: { hit: PageHit; q: string }) {
+function HitRow({ hit, q, order }: { hit: PageHit; q: string; order: number }) {
   const href = readHref(hit.id, hit.page, null, q);
   return (
-    <li>
+    <li className="pb-row-in" style={rowDelay(order)}>
       <a
         href={href}
         {...readSoon(hit.id, hit.page)}
