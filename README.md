@@ -12,6 +12,12 @@ The same library comes in three forms, built from one source:
 
 What a paper, a note or a citation is, is the same in all three, because the app and the browser show the same web app and talk to the same server.
 
+| The Library | Reading a paper |
+|---|---|
+| ![The Library: one search over titles, authors and the full text, pinned papers first](docs/images/home.png) | ![The reader: the paper's label and title on the left of the top row, the tools on the right](docs/images/reading.png) |
+
+The paper shown is Valeeva et al., [A fast summation method for the DFT-D3 dispersion correction](https://arxiv.org/abs/2607.15103) (arXiv, CC BY 4.0).
+
 ## The desktop app
 
 The app is the reader in its own window. Its title row is the page's own top row, with the minimise, maximise and close buttons in it. A device picker in that row chooses between two libraries:
