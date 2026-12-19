@@ -2,6 +2,7 @@ import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } fro
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type Folder, type Paper } from "../api";
 import { onFiled } from "../library/inbox";
+import { onBack } from "../ui/banks";
 import { go, topicsHref, type Route, type TopicView } from "../nav";
 import { TopBar } from "../ui/TopBar";
 import { FolderView } from "./FolderView";
@@ -44,6 +45,13 @@ export function TopicsPage({ route }: { route: Extract<Route, { page: "topics" }
     load();
   }, [load]);
   useEffect(() => onFiled(load), [load]);
+  useEffect(() => {
+    if (!error) return;
+    return onBack(() => {
+      setError(null);
+      load();
+    });
+  }, [error, load]);
   useEffect(() => {
     try {
       sessionStorage.setItem(OPEN_KEY, JSON.stringify(open));

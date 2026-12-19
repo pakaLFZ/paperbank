@@ -43,6 +43,14 @@ export const hostKeyScan = (host: string) => shell<HostKey[]>("host_key_scan", {
 export const hostKeyTrust = (host: string, lines: string[]) => shell<void>("host_key_trust", { host, lines });
 export const retryBank = (key: string) => shell<void>("bank_retry", { key });
 
+/* The device this window shows is connected again after it was not: pages that showed a failure load again. */
+const BACK = "paperbank:back";
+export const cameBack = () => window.dispatchEvent(new Event(BACK));
+export function onBack(listener: () => void): () => void {
+  window.addEventListener(BACK, listener);
+  return () => window.removeEventListener(BACK, listener);
+}
+
 /** The host's short name: li.fuzhi@fornax.nus.edu.sg is fornax; an address such as 172.20.6.26 stays whole. */
 function hostName(place: string): string {
   const host = place.split("@").pop() ?? place;

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type PageHit, type Paper } from "../api";
 import { amend, cached, remember, type Found } from "./libraryCache";
+import { onBack } from "../ui/banks";
 import { onFiled } from "./inbox";
 import { PaperRow, readSoon, rowDelay } from "./PaperRow";
 import { DropSheet, Uploads } from "./Uploads";
@@ -17,6 +18,7 @@ export function LibraryPage({ initial }: { initial: string }) {
   const [found, setFound] = useState<Found | null>(() => cached(initial));
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(() => !cached(initial));
+  const [again, setAgain] = useState(0);
   const [sort, setSort] = useSort();
 
   useEffect(() => {
@@ -35,7 +37,15 @@ export function LibraryPage({ initial }: { initial: string }) {
         .finally(() => setLoading(false));
     }, q && !known ? 140 : 0);
     return () => window.clearTimeout(timer);
-  }, [q]);
+  }, [q, again]);
+
+  useEffect(() => {
+    if (!error) return;
+    return onBack(() => {
+      setError(null);
+      setAgain((count) => count + 1);
+    });
+  }, [error]);
 
   useEffect(() => onFiled(() => api.library(q).then((answer) => {
     remember(q, answer);

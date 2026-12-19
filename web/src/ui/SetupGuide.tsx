@@ -118,7 +118,7 @@ function HostKeyStep({ host }: { host: string }) {
 
 /**
  * Shown when a bank fails to connect: the reason, then every step that bank needs, in order and editable in place, with
- * the step the error points at marked. Save and connect writes connection.json and connects the bank again.
+ * the step the error points at marked. Try again connects the bank again as it is set; Save and connect writes connection.json first.
  */
 export function SetupGuide({ bank, error, other }: { bank: string; error: string; other: ReactNode }) {
   const [form, setForm] = useState<Connection | null>(null);
@@ -195,7 +195,10 @@ export function SetupGuide({ bank, error, other }: { bank: string; error: string
       ) : null}
       {problem ? <Note>{problem}</Note> : null}
       <div className="flex gap-1.5 pt-1">
-        <button type="button" disabled={saving || !form} onClick={connect} className={PRIMARY}>
+        <button type="button" disabled={saving} onClick={() => void retryBank(bank).catch((reason) => setProblem(String(reason)))} className={PRIMARY}>
+          Try again
+        </button>
+        <button type="button" disabled={saving || !form} onClick={connect} className={QUIET}>
           Save and connect
         </button>
         {other}

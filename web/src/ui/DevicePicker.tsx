@@ -1,8 +1,8 @@
 import clsx from "clsx";
 import { Check, ChevronDown, Cloud, Laptop } from "lucide-react";
 import { Popover } from "radix-ui";
-import { useEffect, useState } from "react";
-import { BANK, BANKS, bankStates, deviceName, switchBank, type Bank, type BankState } from "./banks";
+import { useEffect, useRef, useState } from "react";
+import { BANK, BANKS, bankStates, cameBack, deviceName, retryBank, switchBank, type Bank, type BankState } from "./banks";
 import { MENU_ROW } from "./controls";
 
 const DOT = { ready: "bg-[#3f8a7e]", connecting: "bg-[var(--color-ink-faint)]", failed: "bg-[var(--color-danger)]" } as const;
@@ -15,16 +15,34 @@ function DeviceIcon({ bank }: { bank: Bank }) {
 /**
  * The desktop app's library chooser, in the top row: the device whose library the window shows ("This device", or
  * "Cloud (fornax)" after the ssh host), and a menu of both with how each stands. Choosing the other reloads on its server.
+ * A device that is not connected carries a Reconnect button; while one is connecting its state is asked for more often.
  */
 export function DevicePicker() {
   const [states, setStates] = useState<BankState[]>([]);
+  const read = useRef<() => void>(() => undefined);
   useEffect(() => {
     if (BANKS.length < 2) return;
-    const read = () => void bankStates().then(setStates, () => undefined);
-    read();
-    const timer = window.setInterval(read, 5000);
-    return () => window.clearInterval(timer);
+    let timer: number | undefined;
+    let down = false;
+    read.current = () => {
+      window.clearTimeout(timer);
+      void bankStates()
+        .then((found) => {
+          const here = found.find((each) => each.key === BANK?.key)?.state;
+          if (down && here === "ready") cameBack();
+          if (here) down = here !== "ready";
+          setStates(found);
+          return found.some((each) => each.state === "connecting");
+        }, () => false)
+        .then((connecting) => (timer = window.setTimeout(read.current, connecting ? 700 : 5000)));
+    };
+    read.current();
+    return () => {
+      read.current = () => undefined;
+      window.clearTimeout(timer);
+    };
   }, []);
+  const reconnect = (key: string) => void retryBank(key).then(read.current, read.current);
   const here = BANK;
   if (BANKS.length < 2 || !here) return null;
   return (
@@ -46,8 +64,9 @@ export function DevicePicker() {
             const state = states.find((each) => each.key === bank.key)?.state ?? "connecting";
             const chosen = bank.key === here.key;
             return (
-              <Popover.Close asChild key={bank.key}>
-                <button type="button" className={clsx(MENU_ROW, "h-auto py-2")} onClick={() => (chosen ? undefined : switchBank(bank.key))}>
+              <div key={bank.key} className="flex items-center gap-1">
+              <Popover.Close asChild>
+                <button type="button" className={clsx(MENU_ROW, "h-auto min-w-0 flex-1 py-2")} onClick={() => (chosen ? undefined : switchBank(bank.key))}>
                   <DeviceIcon bank={bank} />
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate">{deviceName(bank)}</span>
@@ -59,6 +78,12 @@ export function DevicePicker() {
                   {chosen ? <Check size={15} strokeWidth={1.7} /> : null}
                 </button>
               </Popover.Close>
+              {state === "failed" ? (
+                <button type="button" onClick={() => reconnect(bank.key)} className="mr-1 h-7 shrink-0 rounded-[var(--radius-control)] px-2.5 text-[12px] font-medium text-[var(--color-ink)] shadow-[inset_0_0_0_1px_var(--color-line)] hover:bg-[var(--color-hover)]">
+                  Reconnect
+                </button>
+              ) : null}
+              </div>
             );
           })}
         </Popover.Content>
