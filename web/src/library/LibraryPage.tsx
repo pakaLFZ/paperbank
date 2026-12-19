@@ -3,6 +3,8 @@ import { api, type PageHit, type Paper } from "../api";
 import { amend, cached, remember, type Found } from "./libraryCache";
 import { onBack } from "../ui/banks";
 import { onFiled } from "./inbox";
+import { identifierIn } from "./identifier";
+import { findIdentified } from "./findIdentified";
 import { PaperRow, readSoon, rowDelay } from "./PaperRow";
 import { DropSheet, Uploads } from "./Uploads";
 import { SortMenu, sortPapers, useSort } from "./SortMenu";
@@ -28,8 +30,7 @@ export function LibraryPage({ initial }: { initial: string }) {
     const timer = window.setTimeout(() => {
       go(q ? `/?q=${encodeURIComponent(q)}` : "/", true);
       setLoading(!known);
-      api
-        .library(q)
+      ask(q)
         .then((answer) => {
           remember(q, answer);
           setFound(answer);
@@ -47,7 +48,7 @@ export function LibraryPage({ initial }: { initial: string }) {
     });
   }, [error]);
 
-  useEffect(() => onFiled(() => api.library(q).then((answer) => {
+  useEffect(() => onFiled(() => ask(q).then((answer) => {
     remember(q, answer);
     setFound(answer);
   }, () => undefined)), [q]);
@@ -133,6 +134,12 @@ export function LibraryPage({ initial }: { initial: string }) {
       </main>
     </Scroller>
   );
+}
+
+/** The answer for the search field: a DOI or arXiv id is looked up by identifier, anything else by words. */
+function ask(q: string): Promise<Found> {
+  const id = identifierIn(q);
+  return id ? findIdentified(id) : api.library(q);
 }
 
 function HitRow({ hit, q, order }: { hit: PageHit; q: string; order: number }) {
