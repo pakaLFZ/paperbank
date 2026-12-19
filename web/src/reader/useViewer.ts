@@ -2,14 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import type { Host } from "./PageLayer";
 import { openViewer, pageDiv, setSpread, type Viewer } from "./viewer";
 import { shiftColumn } from "./zoom";
+import { tuning } from "../settings/registry";
 
-export const MAX_FIT = 1.6;
-
-/** The page as wide as the space allows, but never past MAX_FIT: a wide screen keeps a readable line. */
+/** The page as wide as the space allows, but never past tuning.zoom.maxFit: a wide screen keeps a readable line. */
 export function fit(made: Viewer): void {
   shiftColumn(made.viewer.viewer as HTMLElement, 0);
   made.viewer.currentScaleValue = "page-width";
-  if (made.viewer.currentScale > MAX_FIT) made.viewer.currentScale = MAX_FIT;
+  if (made.viewer.currentScale > tuning.zoom.maxFit) made.viewer.currentScale = tuning.zoom.maxFit;
 }
 
 /** The pdf.js viewer in a container, and one pair of paperbank layers kept attached to every rendered page. */

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
+import { kept } from "../settings/registry";
 
 /** Plain marker colours; the reader can add any other from the picker, and the last ones used come first. */
 export const PALETTE = ["#f5d90a", "#ff9f43", "#ff5a7a", "#b48cff", "#4ba3ff", "#3ccf8e", "#9a9a9a"];
-const CURRENT = "paperbank.color";
-const RECENT = "paperbank.recentColors";
+const CURRENT = kept.color.key;
+const RECENT = kept.recentColors.key;
 
 function load<T>(key: string, fallback: T): T {
   try {

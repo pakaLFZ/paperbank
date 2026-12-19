@@ -11,8 +11,9 @@ import { withPinned, travel } from "./model";
 import { OutlineView } from "./OutlineView";
 import { Spinner } from "../ui/Spinner";
 import { Scroller } from "../ui/Scroller";
+import { kept } from "../settings/registry";
 
-const OPEN_KEY = "paperbank.topics.open";
+const OPEN_KEY = kept.topicsOpen.key;
 const VIEWS: { value: TopicView; label: string }[] = [
   { value: "map", label: "Map" },
   { value: "outline", label: "Outline" },

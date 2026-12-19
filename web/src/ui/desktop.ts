@@ -5,6 +5,7 @@
  * two CSS variables, --pb-caption-left and --pb-caption-right, which the top rows keep clear.
  */
 import { DESKTOP } from "../api";
+import { kept } from "../settings/registry";
 
 export type Platform = "windows" | "macos" | "other";
 
@@ -53,7 +54,7 @@ export function newWindow(path?: string): void {
 }
 
 /* The window the reader used last leads: it alone follows an agent's "open this paper". Each window writes its label when it gets focus. */
-const LEAD = "paperbank.leadWindow";
+const LEAD = kept.leadWindow.key;
 let label: string | null = null;
 if (DESKTOP) {
   void appWindow().then((window) => {

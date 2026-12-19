@@ -3,11 +3,12 @@ import { Popover } from "radix-ui";
 import { useState } from "react";
 import type { Paper } from "../api";
 import { MENU_ROW } from "../ui/controls";
+import { kept } from "../settings/registry";
 
 export type SortBy = "read" | "added" | "name";
 export type Sort = { by: SortBy; reverse: boolean };
 
-const KEPT = "paperbank.librarySort";
+const KEPT = kept.librarySort.key;
 const NAMES: Record<SortBy, string> = { read: "Last read", added: "Date added", name: "Name" };
 const ORDERS: Record<SortBy, [string, string]> = { read: ["Newest first", "Oldest first"], added: ["Newest first", "Oldest first"], name: ["A to Z", "Z to A"] };
 

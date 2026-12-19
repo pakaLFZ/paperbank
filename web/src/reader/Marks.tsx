@@ -2,6 +2,7 @@ import type { Anchor, Note } from "../api";
 import { AreaMark } from "./AreaMark";
 import { areaBox } from "./geometry";
 import { TextMark } from "./TextMark";
+import { tuning } from "../settings/registry";
 
 const pct = (value: number) => `${value * 100}%`;
 
@@ -73,12 +74,12 @@ export function OverMarks({ notes, selected, aspect, dark, movable, onReshape }:
         {notes
           .filter((note) => note.kind === "ink")
           .map((note) => (
-            <g key={note.id} stroke={note.color} fill="none" strokeLinecap="round" strokeLinejoin="round" opacity={0.92}>
+            <g key={note.id} stroke={note.color} fill="none" strokeLinecap="round" strokeLinejoin="round" opacity={tuning.pen.opacity}>
               {note.anchor.paths?.map((path, k) => (
                 <polyline
                   key={k}
                   points={path.map(([x, y]) => `${x * UNITS},${y * aspect * UNITS}`).join(" ")}
-                  strokeWidth={(note.anchor.width ?? 0.003) * UNITS * (note.id === selected ? 1.6 : 1)}
+                  strokeWidth={(note.anchor.width ?? tuning.pen.width) * UNITS * (note.id === selected ? 1.6 : 1)}
                 />
               ))}
             </g>

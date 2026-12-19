@@ -38,11 +38,12 @@ export function pageChrome(container: HTMLDivElement, numbers: HTMLDivElement, b
   const column = container.querySelector<HTMLElement>(".pdfViewer");
   if (!column) throw new Error("the reader's scroller holds no .pdfViewer");
   let boxes: Box[] = [];
-  const cells: HTMLDivElement[] = [];
-  const placed: string[] = [];
-  const shown: boolean[] = [];
+  /* A number's element exists only while its page is within a view's height of the view: a zoom step restyles the few that exist, not one for every page of a long book. */
+  const cells = new Map<number, HTMLDivElement>();
+  const spare: HTMLDivElement[] = [];
   let pagesRight = 0;
   let frame = STILL;
+  let pictured = false;
   let leftCover = 0;
   let rightCover = 0;
   let scrollLeft = container.scrollLeft;
@@ -97,20 +98,55 @@ export function pageChrome(container: HTMLDivElement, numbers: HTMLDivElement, b
     if (size !== thumbAt) thumb.style.cssText = thumbAt = size;
   };
 
+  const fits = (box: Box) => {
+    const toEdge = frame.scale * box.left + frame.x - scrollLeft - leftCover;
+    return Math.min(frame.scale * box.pair, toEdge) >= String(box.page).length * DIGIT_PX + NUMBER_GAP + 4;
+  };
+
   const show = () => {
-    for (let i = 0; i < boxes.length; i++) {
+    for (const [i, cell] of cells) cell.toggleAttribute("data-shown", fits(boxes[i]));
+  };
+
+  /* The pages near the view, as the zoom gesture's picture shows them, have their numbers; the others give theirs back. */
+  const cull = () => {
+    const from = (container.scrollTop - view.clientH - frame.y) / frame.scale;
+    const to = (container.scrollTop + 2 * view.clientH - frame.y) / frame.scale;
+    let low = 0;
+    let high = boxes.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (boxes[mid].top + boxes[mid].height < from) low = mid + 1;
+      else high = mid;
+    }
+    const first = Math.max(0, low - 2);
+    let last = first;
+    while (last < boxes.length && boxes[last].top <= to) last++;
+    for (const [i, cell] of cells) {
+      if (i >= first && i < last) continue;
+      cells.delete(i);
+      cell.remove();
+      spare.push(cell);
+    }
+    for (let i = first; i < last; i++) {
+      if (cells.has(i)) continue;
       const box = boxes[i];
-      const toEdge = frame.scale * box.left + frame.x - scrollLeft - leftCover;
-      const fits = Math.min(frame.scale * box.pair, toEdge) >= String(box.page).length * DIGIT_PX + NUMBER_GAP + 4;
-      if (fits === shown[i]) continue;
-      shown[i] = fits;
-      cells[i].toggleAttribute("data-shown", fits);
+      let cell = spare.pop();
+      if (!cell) {
+        cell = document.createElement("div");
+        cell.className = "pb-number";
+        cell.append(document.createElement("span"));
+      }
+      cell.style.cssText = `--t:${box.top}px;--l:${box.left}px;--h:${box.height}px`;
+      (cell.firstChild as HTMLElement).textContent = String(box.page);
+      cell.toggleAttribute("data-shown", fits(box));
+      numbers.append(cell);
+      cells.set(i, cell);
     }
   };
 
-  /* Every page's box in the scroller's content, read where pdf.js has laid the pages out (never from a gesture's scaled picture), then written to the numbers in one pass. */
+  /* Every page's box in the scroller's content, read where pdf.js has laid the pages out (never from a gesture's scaled picture). */
   const place = () => {
-    if (column.style.transform) return;
+    if (pictured) return;
     const base = container.getBoundingClientRect();
     const top = container.scrollTop;
     scrollLeft = container.scrollLeft;
@@ -126,34 +162,17 @@ export function pageChrome(container: HTMLDivElement, numbers: HTMLDivElement, b
       found.push(box);
     }
     boxes = found;
-    while (cells.length > boxes.length) {
-      cells.pop()?.remove();
-      placed.pop();
-      shown.pop();
+    for (const cell of cells.values()) {
+      cell.remove();
+      spare.push(cell);
     }
-    while (cells.length < boxes.length) {
-      const cell = document.createElement("div");
-      cell.className = "pb-number";
-      cell.append(document.createElement("span"));
-      numbers.append(cell);
-      cells.push(cell);
-      placed.push("");
-      shown.push(false);
-    }
-    for (let i = 0; i < boxes.length; i++) {
-      const box = boxes[i];
-      const where = `--t:${box.top}px;--l:${box.left}px;--h:${box.height}px`;
-      if (where === placed[i]) continue;
-      placed[i] = where;
-      cells[i].style.cssText = where;
-      const digits = cells[i].firstChild as HTMLElement;
-      if (digits.textContent !== String(box.page)) digits.textContent = String(box.page);
-    }
-    show();
+    cells.clear();
+    cull();
     slide();
   };
 
   const onScroll = () => {
+    cull();
     if (container.scrollLeft !== scrollLeft) {
       scrollLeft = container.scrollLeft;
       show();
@@ -172,6 +191,7 @@ export function pageChrome(container: HTMLDivElement, numbers: HTMLDivElement, b
   return {
     gesture: (next) => {
       frame = next ?? STILL;
+      pictured = Boolean(next);
       if (next) {
         numbers.style.setProperty("--z", String(next.scale));
         numbers.style.setProperty("--zx", `${next.x}px`);
@@ -181,6 +201,7 @@ export function pageChrome(container: HTMLDivElement, numbers: HTMLDivElement, b
         numbers.style.removeProperty("--zx");
         numbers.style.removeProperty("--zy");
       }
+      cull();
       show();
       slide();
     },
@@ -195,7 +216,7 @@ export function pageChrome(container: HTMLDivElement, numbers: HTMLDivElement, b
       container.removeEventListener("scroll", onScroll);
       bus.off("pagesinit", place);
       bus.off("scalechanging", place);
-      for (const cell of cells) cell.remove();
+      for (const cell of cells.values()) cell.remove();
       track.remove();
     },
   };

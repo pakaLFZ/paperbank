@@ -1,4 +1,5 @@
 import { api, type Changes, type NewNote, type Note } from "../api";
+import { kept } from "../settings/registry";
 
 /*
  * Every change the reader makes to a note is kept here first, in this browser, and sent to the server in the background, one at a time and in order. The page shows the change at once and never waits for an answer. A change that could not be sent stays here, survives a reload, and is tried again; only a change the server refuses is dropped. A note's id is made here, so the note keeps one id from the moment it is drawn and sending it twice changes nothing.
@@ -10,7 +11,7 @@ export type Job =
   | { op: "shot"; id: string; paper: string; shot: string };
 export type Settled = { job: Job; note: Note | null; refused: boolean };
 
-const STORED = "paperbank.outbox";
+const STORED = kept.outbox.key;
 const REMEMBERED_MS = 60_000;
 const RETRY_FIRST_MS = 1000;
 const RETRY_MOST_MS = 15_000;

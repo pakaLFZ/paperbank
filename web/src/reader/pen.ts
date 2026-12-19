@@ -1,11 +1,9 @@
+import { tuning } from "../settings/registry";
 import { clampPoint, type Point } from "./geometry";
 
 /*
  * The line under the pen. It is drawn on one canvas that covers the window, segment by segment, straight from the pointer's raw samples: no React render, no layout, and nothing else on the page is painted again while the pen moves. The canvas asks the browser for its low-latency path (desynchronized), and the pointer's samples are taken as they arrive (pointerrawupdate) where the browser offers that, instead of once a frame.
  */
-const WIDTH = 0.003;
-const OPACITY = 0.92;
-const STEP = 0.0008;
 
 export type Pen = {
   /** Take over the pointer that just went down on `surface` and draw until it lifts. `done` gets the stroke in fractions of the page, or null when the pen did not move; the line stays on screen until `done` returns. */
@@ -31,7 +29,7 @@ export function createPen(canvasOf: () => HTMLCanvasElement | null, onDown: () =
     }
     const ctx = canvas.getContext("2d", { desynchronized: true });
     if (!ctx) return;
-    canvas.style.opacity = String(OPACITY);
+    canvas.style.opacity = String(tuning.pen.opacity);
     let box = page.getBoundingClientRect();
     const path: Point[] = [];
     const pointer = event.pointerId;
@@ -40,7 +38,7 @@ export function createPen(canvasOf: () => HTMLCanvasElement | null, onDown: () =
     const style = () => {
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.strokeStyle = color;
-      ctx.lineWidth = WIDTH * box.width;
+      ctx.lineWidth = tuning.pen.width * box.width;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
     };
@@ -59,7 +57,7 @@ export function createPen(canvasOf: () => HTMLCanvasElement | null, onDown: () =
       point[0] = Math.round(point[0] * 100000) / 100000;
       point[1] = Math.round(point[1] * 100000) / 100000;
       const last = path[path.length - 1];
-      if (last && Math.hypot(point[0] - last[0], ((point[1] - last[1]) * box.height) / box.width) <= STEP) return;
+      if (last && Math.hypot(point[0] - last[0], ((point[1] - last[1]) * box.height) / box.width) <= tuning.pen.step) return;
       if (last) segment(last, point);
       path.push(point);
     };

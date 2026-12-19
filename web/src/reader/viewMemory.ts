@@ -5,10 +5,11 @@
  */
 import type { Viewer } from "./viewer";
 import { shiftColumn } from "./zoom";
+import { kept } from "../settings/registry";
 
 export type Left = { fit: boolean; scale: number; page: number; x: number; y: number; shift: number };
 
-const KEY = "paperbank.view.";
+const KEY = kept.view.key;
 
 export function recall(paper: string): Left | null {
   try {

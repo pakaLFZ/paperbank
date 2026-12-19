@@ -1,7 +1,8 @@
-import { AnnotationMode, getDocument, GlobalWorkerOptions, OutputScale, PDFWorker, type PDFDocumentLoadingTask, type PDFDocumentProxy } from "pdfjs-dist";
-import { EventBus, PDFFindController, PDFLinkService, PDFPageView, PDFViewer, RenderingStates, SpreadMode } from "pdfjs-dist/web/pdf_viewer.mjs";
+import { AnnotationMode, getDocument, GlobalWorkerOptions, OutputScale, PDFWorker, PixelsPerInch, type PDFDocumentLoadingTask, type PDFDocumentProxy } from "pdfjs-dist";
+import { EventBus, PDFFindController, PDFLinkService, PDFPageView, PDFViewer, RenderingStates, SpreadMode, TextLayerBuilder } from "pdfjs-dist/web/pdf_viewer.mjs";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { server } from "../api";
+import { tuning } from "../settings/registry";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -13,8 +14,7 @@ function sharedWorker(): PDFWorker {
 }
 sharedWorker();
 
-/* Papers being loaded or recently read, newest last: a paper pointed at in the library starts loading before the click, and one read a moment ago opens again at once. */
-const KEPT = 3;
+/* Papers being loaded or recently read, newest last: a paper pointed at in the library starts loading before the click, and one read a moment ago opens again at once (tuning.draw.papersKept). */
 const loading = new Map<string, PDFDocumentLoadingTask>();
 const reading = new Set<string>();
 
@@ -34,7 +34,7 @@ function load(paper: string): PDFDocumentLoadingTask {
     });
   loading.set(paper, task);
   for (const [old, oldTask] of loading) {
-    if (loading.size <= KEPT) break;
+    if (loading.size <= tuning.draw.papersKept) break;
     if (reading.has(old)) continue;
     loading.delete(old);
     void oldTask.destroy();
@@ -53,19 +53,7 @@ export function preload(paper: string, page = 1): void {
   new Image().src = pictureUrl(paper, page);
 }
 
-/* A whole page at fit width on a 2x screen (about 8.4 million pixels) is one sharp canvas, drawn once. Zoomed past about 140 % of that, pdf.js draws a sharp canvas of the visible part only (its detail canvas), over a canvas of the whole page, so text stays crisp at any zoom. The detail canvas may be twice as large as a page's: it then reaches about three quarters of a view past every edge of the view, so a drag across the page stays inside it. */
-const MAX_CANVAS_PIXELS = 2 ** 24;
-const DETAIL_PIXELS = 2 ** 25;
-/* Once the visible pages are drawn, this many more are drawn ahead in the scroll direction, so reading on finds them ready: all of them once scrolling and zooming have paused QUIET_MS, the next one (the next pair in two-page mode) at once while the view moves slowly. A page ahead is drawn only if it begins within AHEAD_VIEWS view heights. They fit pdf.js's cache of ten drawn pages. */
-const PAGES_AHEAD = 3;
-const QUIET_MS = 150;
-const AHEAD_VIEWS = 6;
-/* No scroll event for this long: the view stands still. Faster than FAST view heights a second nothing can be read, so nothing is drawn. */
-const STILL_MS = 100;
-const FAST = 4;
-/* While two fingers pan a zoomed page slower than SLOW view heights a second, its sharp part is drawn as it goes, if the last such drawing was on screen within SHARP_BUDGET_MS of being asked for (a page of text is, in a frame or two). A faster pan, or a costlier page, waits for the fingers to rest: each such drawing costs a frame or two, which a slow pan hides and a fast one shows. */
-const SHARP_BUDGET_MS = 40;
-const SLOW = 0.5;
+/* The numbers of all this are in settings/registry.ts (tuning.draw). A whole page at fit width on a 2x screen (about 8.4 million pixels) is one sharp canvas, drawn once. Zoomed past about 140 % of that (maxCanvasPixels), pdf.js draws a sharp canvas of the visible part only (its detail canvas), over a canvas of the whole page, so text stays crisp at any zoom. The detail canvas may be twice as large as a page's (detailPixels): it then reaches about three quarters of a view past every edge of the view, so a drag across the page stays inside it. Once the visible pages are drawn, `pagesAhead` more are drawn ahead in the scroll direction, so reading on finds them ready: all of them once scrolling and zooming have paused `quietMs`, the next one (the next pair in two-page mode) at once while the view moves slowly. A page ahead is drawn only if it begins within `aheadViews` view heights. They fit pdf.js's cache of ten drawn pages. No scroll event for `stillMs`: the view stands still. Faster than `fastViewsPerSecond` nothing can be read, so nothing is drawn. While two fingers pan a zoomed page slower than `slowViewsPerSecond`, its sharp part is drawn as it goes, if the last such drawing was on screen within `sharpBudgetMs` of being asked for (a page of text is, in a frame or two). A faster pan, or a costlier page, waits for the fingers to rest: each such drawing costs a frame or two, which a slow pan hides and a fast one shows. */
 /* pdf.js shows a page it is still drawing after this long, and at once when its drawing is paused. Its picture stays until it is drawn whole instead; only an endless wait also covers the pause. */
 const NEVER_HALF_DRAWN = Infinity;
 
@@ -83,7 +71,7 @@ PDFPageView.prototype.updateVisibleArea = function (this: PDFPageView, ...args: 
   const view = this as unknown as Sized;
   const { maxCanvasPixels, capCanvasAreaFactor } = view;
   if (maxCanvasPixels > 0) {
-    view.maxCanvasPixels = DETAIL_PIXELS;
+    view.maxCanvasPixels = tuning.draw.detailPixels;
     view.capCanvasAreaFactor = -1;
   }
   try {
@@ -104,6 +92,51 @@ PDFPageView.prototype.cancelRendering = function (this: PDFPageView, ...args: Pa
   if (cut) cut.recordedBBoxes = null;
 };
 
+/* pdf.js sizes every word of a page's text layer by one CSS variable, the scale: a change of scale restyles, lays out and paints again every word of every drawn page, about half of the frame that hands a zoom over, and pdf.js hides the words meanwhile, which costs their layout twice more. Here a page's words keep the layout they were made with: the layer holds the scale it was laid out at (its own value of the variables) and follows the page by a transform, so a change of scale moves it on the GPU and lays out nothing. It is right at every scale, so it is never hidden. A layer far from its own scale is laid out afresh once the view has been quiet a while (ReadAheadViewer, #refreshText), which keeps the tint of selected words sharp. */
+const FROZEN = ["--scale-factor", "--total-scale-factor", "--scale-round-x", "--scale-round-y"];
+const OWN_SCALE = "ownScale";
+const ownSize = new WeakMap<HTMLElement, [number, number]>();
+/* An element's width and height as laid out, to a part of a pixel, whatever transform it is shown through. */
+function laidOut(element: HTMLElement): [number, number] {
+  const style = getComputedStyle(element);
+  return [parseFloat(style.width), parseFloat(style.height)];
+}
+function freezeText(layer: HTMLElement): void {
+  const page = layer.parentElement;
+  if (!page) return;
+  const style = getComputedStyle(page);
+  const scale = style.getPropertyValue("--scale-factor").trim();
+  if (!(parseFloat(scale) > 0)) return;
+  for (const name of FROZEN) layer.style.setProperty(name, style.getPropertyValue(name).trim());
+  layer.style.transform = "";
+  layer.dataset[OWN_SCALE] = scale;
+  ownSize.set(layer, laidOut(layer));
+}
+function thawText(layer: HTMLElement): void {
+  for (const name of FROZEN) layer.style.removeProperty(name);
+  layer.style.transform = "";
+  delete layer.dataset[OWN_SCALE];
+  ownSize.delete(layer);
+}
+/* The layer, laid out at its own scale, drawn exactly over its page as it stands now. */
+function fitText(layer: HTMLElement): void {
+  const page = layer.parentElement;
+  const own = ownSize.get(layer);
+  if (!page || !own || !own[0] || !own[1]) return;
+  const now = laidOut(page);
+  const across = now[0] / own[0];
+  const down = now[1] / own[1];
+  layer.style.transform = Math.abs(across - 1) < 1e-6 && Math.abs(down - 1) < 1e-6 ? "" : `scale(${across}, ${down})`;
+}
+const renderText = TextLayerBuilder.prototype.render;
+TextLayerBuilder.prototype.render = async function (this: TextLayerBuilder, ...args: Parameters<typeof renderText>) {
+  const made = this.div.dataset[OWN_SCALE] !== undefined && this.div.childElementCount > 0;
+  if (!made) thawText(this.div);
+  await renderText.apply(this, args);
+  if (!made && this.div.childElementCount > 0) freezeText(this.div);
+};
+TextLayerBuilder.prototype.hide = function () {};
+
 type PageView = { id: number; div: HTMLElement; pdfPage: unknown; renderingState: number; setPdfPage: (page: unknown) => void };
 type VisiblePages = { first?: { id: number }; last?: { id: number } };
 
@@ -117,13 +150,16 @@ export class ReadAheadViewer extends PDFViewer {
   #began = new WeakMap<object, number>();
   #sharpCost = Infinity;
   #held = new Set<string>();
+  #refreshing = 0;
   #wake: number | undefined;
+  #refreshTimer: number | undefined;
   #listening = new AbortController();
 
   constructor(options: ConstructorParameters<typeof PDFViewer>[0]) {
     super(options);
     this.eventBus.on("scalechanging", () => {
       this.#scaledAt = performance.now();
+      this.#scaleText();
     });
     const queue = this.renderingQueue;
     if (queue) {
@@ -135,8 +171,11 @@ export class ReadAheadViewer extends PDFViewer {
         return render(view);
       };
     }
-    this.eventBus.on("pagerendered", ({ source, isDetailView }: { source: object; isDetailView: boolean }) => {
+    this.eventBus.on("pagerendered", ({ source, isDetailView, cssTransform }: { source: object & { div?: HTMLElement }; isDetailView: boolean; cssTransform: boolean }) => {
       if (isDetailView) this.#sharpCost = performance.now() - (this.#began.get(source) ?? -Infinity);
+      /* A page's drawing may set its size again, by a part of a pixel. (A canvas only stretched to a new scale tells it too, from inside the change of scale, where measuring would lay everything out early.) */
+      const words = cssTransform ? null : source.div?.querySelector<HTMLElement>(":scope > .textLayer[data-own-scale]");
+      if (words) fitText(words);
     });
     const press = (event: PointerEvent) => {
       this.#pressed = event.buttons !== 0;
@@ -148,24 +187,63 @@ export class ReadAheadViewer extends PDFViewer {
   /** pdf.js drops the selection at every change of zoom or page; here selected words stay selected, with their bar. */
   clearSelection(): void {}
 
+  /* Every text layer follows the new scale by its transform, and those that are now far from the scale they were laid out at are laid out afresh later. */
+  #scaleText(): void {
+    for (const layer of (this.viewer as HTMLElement).querySelectorAll<HTMLElement>(".page > .textLayer[data-own-scale]")) fitText(layer);
+    this.#refreshSoon();
+  }
+
+  #refreshSoon(): void {
+    window.clearTimeout(this.#refreshTimer);
+    this.#refreshTimer = window.setTimeout(() => {
+      if (!this.#refreshing) this.#refreshing = requestAnimationFrame(() => this.#refreshText());
+    }, tuning.draw.textRefreshMs);
+  }
+
+  /* Once no gesture holds the page and it has not been zoomed or scrolled for `textRefreshMs`, the words of one page near the view that stand further than `textRefreshRatio` from the scale they were laid out at are laid out at the scale shown; then the next, a frame later. A layout so never lands in a frame that moves. */
+  #refreshText(): void {
+    this.#refreshing = 0;
+    const now = performance.now();
+    const wait = tuning.draw.textRefreshMs;
+    if (this.#held.size || now - this.#scaledAt < wait || now - this.#scrolledAt < wait) return this.#refreshSoon();
+    const box = this.container.getBoundingClientRect();
+    const margin = tuning.draw.textNearViews * box.height;
+    const far = Math.log(tuning.draw.textRefreshRatio);
+    const live = this.currentScale * PixelsPerInch.PDF_TO_CSS_UNITS;
+    let done = false;
+    for (const layer of (this.viewer as HTMLElement).querySelectorAll<HTMLElement>(".page > .textLayer[data-own-scale]")) {
+      if (Math.abs(Math.log(live / Number(layer.dataset[OWN_SCALE]))) <= far) continue;
+      const at = layer.getBoundingClientRect();
+      if (at.bottom < box.top - margin || at.top > box.bottom + margin) continue;
+      if (done) {
+        this.#refreshing = requestAnimationFrame(() => this.#refreshText());
+        return;
+      }
+      thawText(layer);
+      freezeText(layer);
+      done = true;
+    }
+  }
+
   _scrollUpdate(): void {
     const now = performance.now();
     const { scrollLeft, scrollTop, clientHeight } = this.container;
     const passed = now - this.#scrolledAt;
-    this.#speed = passed < STILL_MS ? (Math.hypot(scrollLeft - this.#at[0], scrollTop - this.#at[1]) / Math.max(passed, 4) / clientHeight) * 1000 : 0;
+    this.#speed = passed < tuning.draw.stillMs ? (Math.hypot(scrollLeft - this.#at[0], scrollTop - this.#at[1]) / Math.max(passed, 4) / clientHeight) * 1000 : 0;
     this.#at = [scrollLeft, scrollTop];
     this.#scrolledAt = now;
+    this.#refreshSoon();
     super._scrollUpdate();
   }
 
-  /** How long pdf.js must still draw nothing, in ms; 0 when it may draw. It waits while held, while the view moves too fast to read, while a mouse button moves the view (the right button, the scrollbar's thumb), and while two fingers pan it fast or pan a page whose sharp part is costly to draw (pan.ts, SLOW, SHARP_BUDGET_MS): a page being drawn stops at its next step and goes on when the wait ends. */
+  /** How long pdf.js must still draw nothing, in ms; 0 when it may draw. It waits while held, while the view moves too fast to read, while a mouse button moves the view (the right button, the scrollbar's thumb), and while two fingers pan it fast or pan a page whose sharp part is costly to draw (pan.ts, tuning.draw): a page being drawn stops at its next step and goes on when the wait ends. */
   #wait(): number {
     if (this.#held.size) return Infinity;
     const now = performance.now();
-    const still = STILL_MS - (now - this.#scrolledAt);
+    const still = tuning.draw.stillMs - (now - this.#scrolledAt);
     if (still <= 0) return 0;
-    const panning = now - this.#pannedAt < STILL_MS && (this.#speed > SLOW || this.#sharpCost > SHARP_BUDGET_MS);
-    return this.#pressed || panning || this.#speed > FAST ? still : 0;
+    const panning = now - this.#pannedAt < tuning.draw.stillMs && (this.#speed > tuning.draw.slowViewsPerSecond || this.#sharpCost > tuning.draw.sharpBudgetMs);
+    return this.#pressed || panning || this.#speed > tuning.draw.fastViewsPerSecond ? still : 0;
   }
 
   /** The page has just moved the view itself, for two fingers on the trackpad. */
@@ -192,6 +270,8 @@ export class ReadAheadViewer extends PDFViewer {
 
   stop(): void {
     window.clearTimeout(this.#wake);
+    window.clearTimeout(this.#refreshTimer);
+    cancelAnimationFrame(this.#refreshing);
     this.#listening.abort();
   }
 
@@ -204,15 +284,16 @@ export class ReadAheadViewer extends PDFViewer {
     if (super.forceRendering(currentlyVisiblePages)) return true;
     const now = performance.now();
     const zoomed = now - this.#scaledAt;
-    if (zoomed < QUIET_MS) {
-      this.#drawIn(QUIET_MS - zoomed);
+    const { quietMs, pagesAhead, aheadViews } = tuning.draw;
+    if (zoomed < quietMs) {
+      this.#drawIn(quietMs - zoomed);
       return false;
     }
-    let ahead = PAGES_AHEAD;
+    let ahead = pagesAhead;
     const quiet = now - this.#scrolledAt;
-    if (quiet < QUIET_MS) {
+    if (quiet < quietMs) {
       ahead = this.spreadMode === SpreadMode.NONE ? 1 : 2;
-      this.#drawIn(QUIET_MS - quiet);
+      this.#drawIn(quietMs - quiet);
     }
     const visible = currentlyVisiblePages ?? (this._getVisiblePages() as VisiblePages);
     if (!visible.first || !visible.last || !this.pdfDocument || !this._pages) return false;
@@ -227,7 +308,7 @@ export class ReadAheadViewer extends PDFViewer {
       if (view.renderingState === RenderingStates.FINISHED) continue;
       const at = view.div.getBoundingClientRect();
       const away = down ? at.top - box.bottom : box.top - at.bottom;
-      if (away > AHEAD_VIEWS * box.height) break;
+      if (away > aheadViews * box.height) break;
       const pdf = this.pdfDocument;
       void (async () => {
         if (!view.pdfPage) view.setPdfPage(await pdf.getPage(view.id));
@@ -262,7 +343,7 @@ export async function openViewer(container: HTMLDivElement, paper: string): Prom
     annotationMode: AnnotationMode.ENABLE,
     removePageBorders: true,
     enableAutoLinking: true,
-    maxCanvasPixels: MAX_CANVAS_PIXELS,
+    maxCanvasPixels: tuning.draw.maxCanvasPixels,
     enableDetailCanvas: true,
     enableOptimizedPartialRendering: true,
     minDurationToUpdateCanvas: NEVER_HALF_DRAWN,

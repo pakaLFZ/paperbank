@@ -4,6 +4,7 @@
  * the shell only how each stands and for another try. Switching reloads the page on the other bank's server.
  */
 import { DESKTOP } from "../api";
+import { kept } from "../settings/registry";
 
 export type Bank = { key: string; label: string; server: string; place: string };
 export type BankState = Bank & { state: "connecting" | "ready" | "failed"; reader?: number; error?: string };
@@ -71,7 +72,7 @@ export function deviceInSentence(bank: Bank): string {
 /** Show the other bank: remembered for the next start, and the page reloads on its server at the Library. */
 export function switchBank(key: string): void {
   try {
-    localStorage.setItem("paperbank.bank", key);
+    localStorage.setItem(kept.bank.key, key);
   } catch {
     /* a page that keeps nothing still switches until the next start */
   }

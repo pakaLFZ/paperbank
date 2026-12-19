@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { MAX_FIT } from "./useViewer";
+import { tuning } from "../settings/registry";
 import { pictureUrl } from "./viewer";
 
 const CSS_PER_POINT = 4 / 3;
@@ -24,7 +24,7 @@ export function Cover({ paper, page, two, ready, scroller }: { paper: string; pa
     if (!picture || !view) return;
     const room = two ? view.clientWidth / 2 : view.clientWidth;
     const points = picture.naturalWidth < PICTURE_MAX_WIDTH ? picture.naturalWidth / PICTURE_PER_POINT : null;
-    const width = points ? Math.min(room, points * CSS_PER_POINT * MAX_FIT) : room;
+    const width = points ? Math.min(room, points * CSS_PER_POINT * tuning.zoom.maxFit) : room;
     const left = two ? view.clientWidth / 2 - width : (view.clientWidth - width) / 2;
     setBox({ left, width });
   };

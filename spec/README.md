@@ -17,6 +17,7 @@ The standing rules of the repository (identity is the PDF's sha256, the PDF is n
 | `reader/` | `panels.md` | The contents and notes panels float over the page; the corner buttons stand still and the open notes panel takes them in, as cavitas's panel does; the tools are in the top-right row, the other buttons in a three-dot menu |
 | | `marks-and-comments.md` | Marks (highlight, underline, pen, words on the page) stay on the page; areas and commented passages are notes; the comment box opens at once, Enter sends, sending is optimistic; marks can be hidden; words on the page resize by Ctrl+] / Ctrl+[ and move and reshape by dragging |
 | | `rendering.md` | Smooth scroll and zoom; page pictures, a paper opening on its picture, zoom as a picture; one page or two pages side by side |
+| | `benchmark.md` | The zoom benchmark built into the reader: from its three-dot menu, `?bench=zoom` or `pnpm bench`; every result carries the settings in force |
 | | `page-numbers-and-scrollbar.md` | Big faint page numbers float left of each page, rest just above the window's foot, move with a zoom in real time and fade out where there is no room; one capsule scrollbar is drawn just right of the pages, no horizontal one |
 | | `links.md` | Links in the paper take no click; right click opens a menu with Open link and Copy link |
 | | `citations.md` | Pointing at a citation shows its reference as a card: a paper in the library opens in a new window, any other shows its citation and DOI |
@@ -32,3 +33,4 @@ The standing rules of the repository (identity is the PDF's sha256, the PDF is n
 | `app/` | `browser-open.md` | `paperbank`, `paperbank open` and `request open` open pages in the user's browser: through `folio opener` at once in a plain ssh terminal, through VS Code in a VS Code terminal |
 | | `desktop.md` | The Tauri v2 desktop app: Cloud (a library on an ssh host, forwarded over ssh) and This device (a local library), a device picker and copy both ways, the title row with the window buttons, agents moving the app (`paperbank open`, deep link, `paperbank mcp`) |
 | | `settings.md` | The gear beside the theme button opens Settings; the citation format (19 styles, each shown on a real paper) used by the Cite menu, which opens already filled |
+| | `settings-registry.md` | Every tuning number and every key the web app keeps, in one file (`web/src/settings/registry.ts`); `window.paperbank.settings()` shows what is in force |

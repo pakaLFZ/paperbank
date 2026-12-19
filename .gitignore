@@ -5,3 +5,4 @@ __pycache__/
 .pytest_cache/
 paperbank.json
 node_modules/
+web/bench/.build/

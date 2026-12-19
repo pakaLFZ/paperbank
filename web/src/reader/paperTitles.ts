@@ -1,3 +1,4 @@
+import { kept } from "../settings/registry";
 /*
  * The short name and title of papers already seen, kept in this browser (localStorage), so the reader's top row and
  * contents show a paper's title the moment it opens, before the server has answered (a slow tunnel can take seconds).
@@ -5,7 +6,7 @@
  */
 export type Title = { label: string; title: string };
 
-const KEY = "paperbank.titles";
+const KEY = kept.titles.key;
 const KEPT = 600;
 
 function load(): Map<string, Title> {

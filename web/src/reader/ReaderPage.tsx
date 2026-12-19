@@ -33,6 +33,7 @@ import { useViewer } from "./useViewer";
 import { keep, recall, restore } from "./viewMemory";
 import { pageDiv } from "./viewer";
 import { gestureZoom, type GestureZoom } from "./zoom";
+import { kept, readFlag, settingsNow, tuning, writeFlag } from "../settings/registry";
 
 type Selected = NonNullable<ReturnType<typeof readSelection>>;
 
@@ -46,38 +47,21 @@ function useDark(): boolean {
   return dark;
 }
 
-const MARKS_SHOWN = "paperbank.marksShown";
-const TWO_PAGES = "paperbank.twoPages";
 const PINCH = ["gesturestart", "gesturechange", "gestureend"] as const;
 const NO_NOTES: Note[] = [];
-const TEXT_SIZE_KEY = "paperbank.textSize";
+/* A paper opened with `?bench=zoom` is measured this long after its pages are laid out, by when the first of them are drawn. */
+const BENCH_AFTER_MS = 2500;
 
 /** The size a new box of words starts at: the last one chosen with the size buttons. */
 function storedSize(): number {
   try {
-    const value = Number(localStorage.getItem(TEXT_SIZE_KEY));
+    const value = Number(localStorage.getItem(kept.textSize.key));
     return value > 0 ? value : TEXT_SIZE;
   } catch {
     return TEXT_SIZE;
   }
 }
 
-function stored(key: string, fallback: boolean): boolean {
-  try {
-    const value = localStorage.getItem(key);
-    return value === null ? fallback : value === "1";
-  } catch {
-    return fallback;
-  }
-}
-
-function store(key: string, value: boolean): void {
-  try {
-    localStorage.setItem(key, value ? "1" : "0");
-  } catch {
-    /* the choice then lasts for this visit only */
-  }
-}
 
 function typing(target: EventTarget | null): boolean {
   return Boolean((target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable=true], .cm-editor"));
@@ -88,7 +72,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   const numbers = useRef<HTMLDivElement>(null);
   const bars = useRef<HTMLDivElement>(null);
   const chrome = useRef<PageChrome | null>(null);
-  const [two, setTwo] = useState(() => stored(TWO_PAGES, false));
+  const [two, setTwo] = useState(() => readFlag(kept.twoPages, false));
   const { view, hosts, current, ready, error, zoomed, refit, fitting } = useViewer(container, route.paper, two);
   const [paper, setPaper] = useState<Paper | null>(null);
   /* The title shown before the server answers: the one kept from the last time this paper was seen (paperTitles.ts). */
@@ -114,6 +98,32 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     };
   }, [view]);
   useEffect(() => chrome.current?.panes(left, right), [view, left, right]);
+
+  /* The zoom benchmark (bench/zoom.ts, spec/reader/benchmark.md): from the three-dot menu, by `?bench=zoom` on the address once the paper has had time to draw, or by window.paperbank.bench(). */
+  const measuring = useRef(false);
+  const measure = useCallback(async () => {
+    const element = container.current;
+    if (!view || !element || measuring.current) return null;
+    measuring.current = true;
+    const [{ zoomBench }, { showMeasuring, showResult }] = await Promise.all([import("../bench/zoom"), import("../bench/panel")]);
+    const done = showMeasuring();
+    try {
+      const result = await zoomBench(element, view.viewer, route.paper);
+      window.paperbank = { settings: settingsNow, ...window.paperbank, benchResult: result };
+      showResult(result);
+      return result;
+    } finally {
+      done();
+      measuring.current = false;
+    }
+  }, [view, route.paper]);
+  useEffect(() => {
+    if (!view || !ready) return;
+    window.paperbank = { settings: settingsNow, ...window.paperbank, bench: measure };
+    if (new URLSearchParams(window.location.search).get("bench") !== "zoom") return;
+    const timer = window.setTimeout(() => void measure(), BENCH_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [view, ready, measure]);
   useEffect(() => (container.current ? rightDragPans(container.current) : undefined), []);
   useEffect(() => (container.current ? twoFingersPan(container.current, () => viewNow.current?.viewer.panned()) : undefined), []);
   useEffect(() => (container.current ? middleDragCopies(container.current, () => viewNow.current?.pdf ?? null) : undefined), []);
@@ -123,7 +133,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   const readoutTimer = useRef<number | undefined>(undefined);
   const zoom = useRef<GestureZoom | null>(null);
   const barFollows = useRef<(() => void) | null>(null);
-  const [marksShown, setMarksShown] = useState(() => stored(MARKS_SHOWN, true));
+  const [marksShown, setMarksShown] = useState(() => readFlag(kept.marksShown, true));
   const { color } = useColors();
   const dark = useDark();
   const inkTimer = useRef<number | undefined>(undefined);
@@ -350,8 +360,8 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     setNotes((list) => (list.some((n) => n.id === note.id) ? list.map((n) => (n.id === note.id ? { ...n, ...note } : n)) : [...list, note]).filter((n) => !n.deleted));
   };
 
-  useEffect(() => store(MARKS_SHOWN, marksShown), [marksShown]);
-  useEffect(() => store(TWO_PAGES, two), [two]);
+  useEffect(() => writeFlag(kept.marksShown, marksShown), [marksShown]);
+  useEffect(() => writeFlag(kept.twoPages, two), [two]);
 
   /* Once the frame is painted and the page has a free moment (at most 2 s later), so the work never lands in the middle of a stroke. */
   const afterPaint = (work: () => void) => requestAnimationFrame(() => (window.requestIdleCallback ? window.requestIdleCallback(work, { timeout: 2000 }) : window.setTimeout(work)));
@@ -394,7 +404,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     const open = inkOpen.current;
     inkOpen.current = null;
     if (!open) return;
-    const anchor = { paths: open.paths, width: 0.003 };
+    const anchor = { paths: open.paths, width: tuning.pen.width };
     const pdf = viewNow.current?.pdf;
     if (pdf) picture(open.id, () => shotOf(pdf, open.page, noteBounds(anchor) as Box, { ...anchor, color: open.color }, 0.012));
   };
@@ -486,7 +496,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     const next = textSizeStep(textDraft?.size ?? words?.anchor.size ?? textSize, step);
     setTextSize(next);
     try {
-      localStorage.setItem(TEXT_SIZE_KEY, String(next));
+      localStorage.setItem(kept.textSize.key, String(next));
     } catch {
       /* kept for this visit only */
     }
@@ -535,9 +545,9 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       return;
     }
     if (open) {
-      reanchor(open.id, { paths: [...open.paths, path], width: 0.003 });
+      reanchor(open.id, { paths: [...open.paths, path], width: tuning.pen.width });
     } else {
-      const local = draft({ paper: route.paper, page, kind: "ink", anchor: { paths: [path], width: 0.003 }, color });
+      const local = draft({ paper: route.paper, page, kind: "ink", anchor: { paths: [path], width: tuning.pen.width }, color });
       inkOpen.current = { id: local.id, page, paths: [path], color };
     }
     inkTimer.current = window.setTimeout(flushInk, 1400);
@@ -606,7 +616,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       if (!event.ctrlKey && !event.metaKey) return gesture.settle();
       event.preventDefault();
       zoomed();
-      gesture.step(Math.exp(-event.deltaY / 300), event.clientX, event.clientY);
+      gesture.step(Math.exp(-event.deltaY / tuning.zoom.wheelPixelsPerE), event.clientX, event.clientY);
     };
     /* A trackpad pinch reaches a WebKit page (the macOS app, Safari) as these events, carrying the scale since the fingers went down; Chromium sends it as Ctrl + wheel. */
     let pinched = 1;
@@ -687,9 +697,9 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       <div
         ref={container}
         onMouseUp={onMouseUp}
-        className="pb-scroller absolute inset-0 overflow-auto pt-12"
+        className="pb-scroller absolute inset-0 overflow-auto"
       >
-        <div className="pdfViewer pb-6" />
+        <div className="pdfViewer pt-12 pb-6" />
         <div ref={numbers} className="pb-numbers" aria-hidden />
       </div>
       <div ref={bars} aria-hidden />
@@ -764,6 +774,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
           onFind={() => setFinding((was) => (was === null ? "" : null))}
           onExportPdf={() => void exportPdf()}
           onExportMarkdown={() => void exportMarkdown()}
+          onBench={() => void measure()}
         />
         <IconButton label={right ? "Hide notes" : "Notes"} onClick={() => setRight(!right)}>
           <PanelRight size={16} strokeWidth={1.6} />

@@ -8,12 +8,13 @@ import { OverMarks, UnderMarks } from "./Marks";
 import type { Pen } from "./pen";
 import { textSizeKey, textSizeStep } from "./TextMark";
 import type { Tool } from "./Toolbar";
+import { tuning } from "../settings/registry";
 
 /* The eraser's cursor: an empty circle whose centre is the pointer's tip, drawn dark over a white halo so it shows on light and dark pages. */
 const ERASER_CURSOR = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='8' fill='none' stroke='white' stroke-width='3'/%3E%3Ccircle cx='10' cy='10' r='8' fill='none' stroke='%23222' stroke-width='1.2'/%3E%3C/svg%3E") 10 10, cell`;
 
-/* The pen's pointer: a dot of the pen's own colour, as wide as the line it draws (pen.ts draws 0.3 % of the page's width; the surface is a size container, so 0.3cqw). It follows the pointer by a transform written straight to it. */
-const PEN_DOT: React.CSSProperties = { left: 0, top: 0, width: "0.3cqw", height: "0.3cqw", borderRadius: "50%", display: "none" };
+/* The pen's pointer: a dot of the pen's own colour, as wide as the line it draws (pen.ts draws tuning.pen.width of the page's width, 0.3 %; the surface is a size container, so 0.3cqw). It follows the pointer by a transform written straight to it. */
+const PEN_DOT: React.CSSProperties = { left: 0, top: 0, width: `${tuning.pen.width * 100}cqw`, height: `${tuning.pen.width * 100}cqw`, borderRadius: "50%", display: "none" };
 
 export type Host = { under: HTMLElement; over: HTMLElement };
 export type TextDraft = { page: number; point: Point; text: string; size: number };

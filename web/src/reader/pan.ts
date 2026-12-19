@@ -1,3 +1,4 @@
+import { tuning } from "../settings/registry";
 import { straightener, straightPans } from "./straightPans";
 
 /*
@@ -7,7 +8,6 @@ import { straightener, straightPans } from "./straightPans";
  * Words selected before the drag stay selected through it: a right press may select the word under it (macOS does), so
  * the selection is noted at the press and put back as the drag begins.
  */
-const MOVE_PX = 4;
 
 function typing(target: EventTarget | null): boolean {
   return Boolean((target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable=true], .cm-editor"));
@@ -44,7 +44,7 @@ export function rightDragPans(scroller: HTMLElement): () => void {
     if ((event.buttons & 2) === 0) return finish();
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
-    if (!moved && Math.hypot(dx, dy) < MOVE_PX) return;
+    if (!moved && Math.hypot(dx, dy) < tuning.pan.movePx) return;
     if (!moved) {
       moved = true;
       cover.style.display = "block";

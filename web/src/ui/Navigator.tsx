@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { DESKTOP, onNoteEvent } from "../api";
 import { go } from "../nav";
 import { PLATFORM, leads, newWindow, withWindow } from "./desktop";
+import { kept } from "../settings/registry";
 
 declare global {
   interface Window {
@@ -30,7 +31,7 @@ function follow(path: string): void {
  * other windows stay where they are). Ctrl+N opens another window on the Library; on macOS File > New Window (Cmd+N) in the menu bar does (src-tauri/src/lib.rs). In a browser it does nothing.
  */
 /** Where the window used last stands (path and query); the app's first window starts there (src-tauri/src/window.rs). */
-const PLACE = "paperbank.lastPlace";
+const PLACE = kept.lastPlace.key;
 
 export function Navigator() {
   useEffect(() => {

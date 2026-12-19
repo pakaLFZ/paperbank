@@ -280,6 +280,11 @@
   }
 }
 
+/* The page column always carries a transform that moves nothing. A zoom gesture scales the column by its transform (reader/zoom.ts); an element that gains a transform is laid out again with everything in it, which cost the first frame of every zoom stroke 30 to 80 ms, and one whose transform only changes is not. The column therefore lies at the scroller's own corner (the room above the first page is the column's padding, not the scroller's): pdf.js measures each page from its offset parent, which a transform makes the column, and takes that for the scroller. */
+.pdfViewer {
+  transform: translate(0);
+}
+
 /* pdf.js pages as sheets on the canvas. */
 /* Each page is contained: a change inside one lays out and paints that page only. Not content-visibility: auto, which WebKit applies a few frames late, so a page scrolled in showed blank first. */
 .pdfViewer .page {
@@ -424,6 +429,13 @@
 :root[data-theme="dark"] .pdfViewer .page::before,
 :root[data-theme="dark"] .pb-cover {
   filter: invert(0.9) hue-rotate(180deg) contrast(0.9);
+}
+
+/* A page's words keep the layout they were made with and follow the page's scale by a transform (reader/viewer.ts, freezeText): the layer's box is its own, not the page's, and it stays on the GPU. */
+.pdfViewer .textLayer[data-own-scale] {
+  right: auto;
+  bottom: auto;
+  will-change: transform;
 }
 
 .pdfViewer .textLayer ::selection {

@@ -3,6 +3,7 @@ import { Moon, Settings, Sun } from "lucide-react";
 import { forwardRef, useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { linkClick } from "../nav";
 import { Tip } from "./Tip";
+import { kept } from "../settings/registry";
 
 type IconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   label: string;
@@ -51,7 +52,7 @@ export function useTheme(): [boolean, () => void] {
   const toggle = () => {
     setDark((was) => {
       try {
-        localStorage.setItem("paperbank.theme", was ? "light" : "dark");
+        localStorage.setItem(kept.theme.key, was ? "light" : "dark");
       } catch {
         /* a private window keeps no theme */
       }
