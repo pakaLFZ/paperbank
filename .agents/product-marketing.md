@@ -1,6 +1,6 @@
 # Product Marketing Context
 
-**Document version:** v1
+**Document version:** v3
 **Last updated:** 2026-12-20
 
 ## Product Overview
@@ -33,12 +33,39 @@
 **Emotional tension:** Fear of citing something an AI made up; distrust of anything that silently edits or deletes files.
 
 ## Competitive Landscape
-**Direct:** Zotero, Mendeley, Paperpile, ReadCube Papers. Mature and widely used, but built for a person at a GUI; agent access is an afterthought.
-**Secondary:** NotebookLM, Elicit, ChatPDF, Consensus. Good at answering questions, but quotes are not located on the page by code and the library is not yours.
-**Indirect:** A folder of PDFs plus grep, or Obsidian with PDF plugins.
+Quick market research, 2026-12-20 (sources below).
+
+**Direct: reference managers**
+- Zotero: free, open source, local library synced through zotero.org. Zotero 8 brought a unified citation dialog and reader themes, no built-in AI; Zotero 9 added Read Aloud. Agents reach it through community MCP servers (54yyyu/zotero-mcp, Zoteus, hosted ones such as Cotlet and Composio). Falls short: agent access is an add-on, metadata comes from translators and hand edits, nothing checks a quote against its page.
+- Mendeley: free tier; AI reading features (Reading Assistant, Ask My Library) behind a paid upgrade. Cloud library.
+- ReadCube Papers: the strongest AI-assisted PDF reading of the commercial managers; AI Assistant on a paid plan (about $10 a month). Cloud library.
+- Paperpile: strongest for Google Docs and Overleaf; no free plan (from $2.99 a month); connects the library to outside AI assistants.
+
+**Secondary: AI research assistants**
+- NotebookLM (now also fronted as Gemini Notebook): grounded in the documents you upload, inline citations within a notebook, no outside search.
+- Elicit: claim-level and sentence-level citations, but works from Semantic Scholar's database, not your files.
+- SciSpace: highlighted passages and citation help; reviews say summaries still need checking against the source.
+- Falls short for all three: the papers live in the vendor's cloud and no review found page-located, code-checked quotes; every review says citations still need checking by hand.
+
+**Indirect:** a folder of PDFs plus grep, or Obsidian with PDF plugins.
+
+**Where paperbank is alone:** an agent-native library (CLI + MCP built in, not an add-on), agents working inside the reader's note threads, quotes located on the page by code, records only from the DOI registry, and a library on your own server read from a laptop.
+
+**Sources:**
+- https://www.zotero.org/blog/zotero-8/
+- https://alternativeto.net/news/2026/1/zotero-8-brings-unified-citation-dialog-improved-reading-note-tabs-and-linux-arm-support
+- https://github.com/54yyyu/zotero-mcp
+- https://forums.zotero.org/discussion/comment/508669/
+- https://paperguide.ai/blog/mendeley-vs-paperpile/ (vendor-written comparison)
+- https://paperguide.ai/blog/paperpile-alternatives/ (vendor-written comparison)
+- https://www.g2.com/compare/paperpile-vs-readcube
+- https://www.toolworthy.ai/blog/best-ai-research-tools
+- https://similarlabs.com/blog/best-ai-research-tools-2026
+- https://www.jenova.ai/en/resources/which-ai-tool-is-best-for-literature-reviews-with-verifiable-citations
 
 ## Differentiation
 **Key differentiators:**
+- A super smooth app with maximum visual area: the page fills the window under one 40 px row that is also the title bar; zoom and pinch at 15 to 18 ms a frame; a paper opens on a picture of its page at once.
 - Agent-native: every action is a CLI verb returning one JSON envelope; every refusal names what was missing and the command that fixes it; the same verbs as MCP tools.
 - Agents in the reader: they see what you are reading, highlight sentences, reply in note threads and send "Show me" invitations that scroll you to the place.
 - Grounded by construction: citation records come only from the DOI registry; analysis quotes are located on their page by code, and unlocated claims are dropped.
@@ -117,6 +144,7 @@
 |-------|-------|
 | Grounded | Analysis quotes stored as `{page, start, end}`; unlocated items dropped |
 | Agent-native | `paperbank mcp`; `notes reply`; `invite`; `viewing` |
+| Smooth, all page | Zoom frames 15 to 18 ms after a pinch lifts (spec/reader/rendering.md); 40 px title row with the window buttons in it (spec/app/desktop.md) |
 | Safe | sha256 identity; review queue; trash folder |
 
 ## Goals
@@ -126,7 +154,9 @@
 ## Learnings
 | Date | Learning | Evidence | Applies to | Status |
 |------|----------|----------|------------|--------|
-| | | | | |
+| 2026-12-20 | "A super smooth app with max visual area utilization" is a headline selling point | User decision | README hero, Why, features, comparison | active |
 
 ## Changelog
+- v3 (2026-12-20) — Competitive Landscape rewritten from quick market research (Zotero and its MCP servers, Mendeley, ReadCube Papers, Paperpile, NotebookLM, Elicit, SciSpace), with sources.
+- v2 (2026-12-20) — Added smoothness and maximum page area as a key differentiator and proof theme, at the user's request.
 - v1 (2026-12-20) — Initial context, auto-drafted from the repository (README, CLAUDE.md, spec/, pyproject.toml).

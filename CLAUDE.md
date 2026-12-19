@@ -1,7 +1,6 @@
 # paperbank — rules for working on this repository
 
-paperbank is a product: a stranger, or an AI agent given only the README and `--help`, must be able to
-run it on their own papers. The CLI, its JSON envelopes, its refusals and the README are the interface.
+paperbank is a product: a stranger, or an AI agent given only the README, the wiki (https://github.com/pakaLFZ/paperbank/wiki) and `--help`, must be able to run it on their own papers. The CLI, its JSON envelopes, its refusals, the README and the wiki are the interface. The README is the product page; the full manual (every command, the data root, ingest, the reader) lives in the wiki, and a changed behaviour is written there.
 
 ## Rules
 
