@@ -49,13 +49,17 @@ class Dropin:
         self.store = store
         self.guard = threading.Lock()
         self.files: dict[str, dict] = {}
+        self.stated: dict[str, dict | None] = {}
+        self.unanalysed: set[str] = set()
         self.running = False
 
     def state(self) -> dict:
         with self.guard:
             return {"running": self.running, "files": list(self.files.values())}
 
-    def take(self, raw_name: str, data: bytes) -> dict:
+    def take(self, raw_name: str, data: bytes, stated: dict | None = None, doi_suggested: str | None = None,
+             analyse: bool = True) -> dict:
+        """File one PDF. `stated` is a person's own record of it (from Zotero): its DOI is tried first (`doi_suggested`, with the title check), and when no DOI is found the paper is filed under that record instead of its PDF title. `analyse` False leaves the paper unanalysed."""
         name = Path(unquote(raw_name or "")).name or "dropped.pdf"
         if not data.startswith(b"%PDF-"):
             raise Refusal("not_a_pdf", f"a PDF file ({name} does not start with %PDF-)",
@@ -68,6 +72,8 @@ class Dropin:
             "source_name": name,
             "downloaded_at": now(),
         }
+        if doi_suggested:
+            sidecar["doi_suggested"] = doi_suggested
         target.with_suffix(".json").write_text(json.dumps(sidecar, ensure_ascii=False), encoding="utf-8")
         entry = {
             "id": paper,
@@ -75,6 +81,10 @@ class Dropin:
             "status": "waiting",
             "reason": None,
         }
+        self.stated[paper] = stated
+        self.unanalysed.discard(paper)
+        if not analyse:
+            self.unanalysed.add(paper)
         with self.guard:
             self.files[paper] = entry
             start = not self.running
@@ -106,10 +116,10 @@ class Dropin:
                 reason = result.get("reason") or result.get("error")
                 if status == "review" and reason in NO_DOI_REASONS:
                     status, reason = self.file_without_doi(paper)
-                if status == "added":
+                if status == "added" and paper not in self.unanalysed:
                     added.append(paper)
                 with self.guard:
-                    self.files[paper].update(status=status, reason=reason)
+                    self.files[paper].update(status=status, reason=reason, same_as=result.get("duplicate_of"))
             with self.guard:
                 for paper in batch:
                     if self.files[paper]["status"] == "filing":
@@ -135,9 +145,13 @@ class Dropin:
     def file_without_doi(self, paper: str) -> tuple[str, str | None]:
         folder = self.store.review_dir(paper)
         name = self.files[paper]["name"]
-        title = pdf_title(folder / "paper.pdf") or Path(name).stem
-        item = stated(paper, title=title, authors=[], issued=None, kind=None)
-        item.pop("issued")
+        item = self.stated.get(paper)
+        if item is None:
+            title = pdf_title(folder / "paper.pdf") or Path(name).stem
+            item = stated(paper, title=title, authors=[], issued=None, kind=None)
+            item.pop("issued")
+        else:
+            item = {**item, "id": paper}
         try:
             with self.store.lock():
                 file_without_doi(self.store, config_mod.load(), paper, item)

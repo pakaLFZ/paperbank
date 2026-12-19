@@ -12,6 +12,7 @@
                                          its notes deleted
   GET    /api/cite/<id>?style=           {bibtex, ris, text, style}: the citation from the stored CSL record, text in
                                          the chosen style (Settings) unless ?style= names another; null without [cite]
+  GET    /api/zotero, POST /api/zotero/import, POST /api/zotero/export, GET /api/zotero/export.zip: zotero/routes.py
   POST   /api/format                     {item, style?}: {text, style}: a registry CSL-JSON item (a cited paper the reader
                                          fetched from doi.org) in the chosen style, as /api/cite formats; null without [cite]
   GET    /api/settings                   {cite_style, cite_styles: [{key, label, example}], ingest_jobs}: each example is one built-in
@@ -70,6 +71,7 @@ from ..identity import resolve_prefix
 from ..refusal import Refusal
 from . import attention, shape
 from .db import READER, Notes
+from ..zotero import routes as zotero_routes
 from .dropin import dropin_for, filing_jobs_shown, set_filing_jobs
 from .folders import folders
 
@@ -271,6 +273,8 @@ def handle(handler, method: str, path: str, args: dict, body: dict, store, conn)
         return attached(handler, store, path)
     if not (path.startswith("/api/") or path.startswith("/shot/")):
         return False
+    if path.startswith("/api/zotero"):
+        return zotero_routes.route(handler, method, path, body, store, notes_for, reference_text)
     notes = notes_for(store)
     try:
         return route(handler, method, path, args, body, conn, notes, store)

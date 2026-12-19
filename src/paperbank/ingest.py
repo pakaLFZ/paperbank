@@ -46,10 +46,10 @@ def extract_pages(cfg: dict, pdf: Path) -> tuple[list[str], str, str, list[str]]
 
 
 def resolve(pages: list[str], head_raw: str, source_name: str, cfg: dict, policy: dict,
-            forced: str | None = None) -> dict:
+            forced: str | None = None, suggested: str | None = None) -> dict:
     """Return {"raw", "item", "method", "title_match", "confirmed", "candidates"} (raw/item may be None).
 
-    A forced DOI (from `paperbank review resolve --doi`) is accepted without the title check. Everything else is
+    A forced DOI (from `paperbank review resolve --doi`) is accepted without the title check; a suggested DOI (from a person's own records, such as a Zotero item) is tried first and needs the title check like any other. Everything else is
     read from pages 1-2 cut at a publisher's related-articles box, so neither a DOI nor a title from that box can
     resolve or confirm the paper; DOIs on the cover page's own citation line are tried first.
     """
@@ -73,6 +73,8 @@ def resolve(pages: list[str], head_raw: str, source_name: str, cfg: dict, policy
     from_name = doi_mod.from_filename(source_name or "")
     if from_name and from_name not in candidates:
         candidates.append(from_name)
+    if suggested and suggested.lower() not in candidates:
+        candidates.insert(0, suggested.lower())
     best = {"raw": None, "item": None, "method": None, "title_match": 0.0, "confirmed": False,
             "candidates": candidates}
     for doi in candidates[:MAX_DOI_TRIES]:
@@ -164,7 +166,7 @@ class Ingest:
         clean = {k: v.strip("\x00 ") if isinstance(v, str) else v for k, v in meta.items()}
         out = {"source_name": clean.get("source_name") or pdf.name, "downloaded_at": clean.get("downloaded_at"),
                "host_url": clean.get("host_url"), "received_at": now()}
-        for key in ("doi", "supplement_of"):
+        for key in ("doi", "doi_suggested", "supplement_of"):
             if clean.get(key):
                 out[key] = clean[key]
         return out
@@ -190,7 +192,8 @@ class Ingest:
         if self.known(pid):
             return {"data": data, "pid": pid, "meta": meta}
         pages, head_raw, engine, problems = extract_pages(self.cfg, pdf)
-        found = resolve(pages, head_raw, meta["source_name"], self.cfg, self.policy, forced=meta.get("doi")) \
+        found = resolve(pages, head_raw, meta["source_name"], self.cfg, self.policy, forced=meta.get("doi"),
+                        suggested=meta.get("doi_suggested")) \
             if pages else None
         return {"data": data, "pid": pid, "meta": meta, "pages": pages, "head_raw": head_raw, "engine": engine,
                 "problems": problems, "found": found}

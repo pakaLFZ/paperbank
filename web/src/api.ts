@@ -185,6 +185,16 @@ function query(params: Record<string, string | number | boolean | undefined>): s
   return text ? `?${text}` : "";
 }
 
+export type ZoteroJob = {
+  running: boolean;
+  phase: "reading" | "filing" | "marks" | "writing" | "done" | "failed" | null;
+  done: number;
+  total: number;
+  summary: Record<string, unknown> | null;
+  error: { missing: string; fix?: string } | null;
+};
+export type ZoteroState = { default_folder: string; default_found: boolean; import: ZoteroJob; export: ZoteroJob };
+
 export const api = {
   library: (q: string) => call<{ papers: Paper[]; pages: PageHit[] }>("GET", `/api/library${query({ q })}`),
   paper: (id: string) => call<Paper & { record: { csl?: Record<string, unknown> } | null }>("GET", `/api/paper/${id}`),
@@ -203,6 +213,9 @@ export const api = {
   invitations: () => call<{ invitations: Invitation[] }>("GET", "/api/invitations?pending=1"),
   answer: (id: string, answer: "followed" | "declined") => call<Invitation>("POST", `/api/invitations/${id}`, { answer }),
   cite: (paper: string) => call<Citation>("GET", `/api/cite/${paper}`),
+  zotero: () => call<ZoteroState>("GET", "/api/zotero"),
+  zoteroImport: (folder: string) => call<ZoteroJob>("POST", "/api/zotero/import", folder ? { folder } : {}),
+  zoteroExport: () => call<ZoteroJob>("POST", "/api/zotero/export", {}),
   format: (item: Record<string, unknown>) => call<{ text: string | null; style: string }>("POST", "/api/format", { item }),
   settings: () => call<Settings>("GET", "/api/settings"),
   saveSettings: (changes: Partial<Pick<Settings, "cite_style" | "ingest_jobs">>) => call<Settings>("PATCH", "/api/settings", changes),

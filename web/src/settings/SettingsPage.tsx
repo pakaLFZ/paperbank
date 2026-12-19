@@ -11,13 +11,14 @@ import { Scroller } from "../ui/Scroller";
 import { toast } from "../ui/toast";
 import { TopBar } from "../ui/TopBar";
 import { DeviceSettings } from "./DeviceSettings";
+import { ZoteroSettings } from "./ZoteroSettings";
 import { Fold, Group, Row, Segments, Switch } from "./parts";
 
 /**
  * Settings (spec/app/settings.md), compact and few, as Apple's guidance for settings asks: General (the app's text
  * size, desktop app only), Reading (two switches), Library (filing workers, kept in the library shown), then what is
  * set once and rarely looked at again, folded, each
- * showing its current value while closed: the citation format, and in the desktop app the devices (with sync between them).
+ * showing its current value while closed: the citation format, Zotero (import and export, with their progress), and in the desktop app the devices (with sync between them).
  */
 export function SettingsPage() {
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -127,6 +128,9 @@ export function SettingsPage() {
               );
             })}
           </div>
+        </Fold>
+        <Fold title="Zotero" value="Import and export">
+          <ZoteroSettings />
         </Fold>
         {DESKTOP ? (
           <Fold title="Devices" value={BANKS.map(deviceName).join(", ")}>

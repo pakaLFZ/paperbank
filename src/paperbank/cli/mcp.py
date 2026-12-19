@@ -49,6 +49,10 @@ TOOLS = [
     tool("notes_highlight", "Highlight a paper's sentences, each exactly as read printed it; a comment says why they matter.",
          {"paper": S, "sentences": {"type": "array", "items": S}, "page": I, "comment": S}, ("paper", "sentences")),
     tool("notes_export", "A paper's notes as Markdown with references.", {"paper": S}, ("paper",)),
+    tool("zotero_import", "File every PDF of the user's Zotero library into paperbank with its highlights, comments, drawings and notes; Zotero is only read. folder: Zotero's data directory on this machine (default ~/Zotero). Importing again adds nothing twice.",
+         {"folder": S}),
+    tool("zotero_export", "Write papers (all when ids is empty) with their marks and notes into a zip Zotero imports: unzip, then in Zotero File, Import..., paperbank.ris.",
+         {"out": S, "ids": {"type": "array", "items": S}}, ("out",)),
     tool("paperbank", "Any other paperbank command, as its arguments after `paperbank`, e.g. [\"tags\", \"list\"] or [\"review\", \"list\"].",
          {"args": {"type": "array", "items": S}}, ("args",)),
 ]
@@ -102,6 +106,12 @@ def command(name: str, a: dict) -> list[str]:
         flag(argv, "--comment", a.get("comment"))
     elif name == "notes_export":
         argv = ["notes", "export", a["paper"]]
+    elif name == "zotero_import":
+        argv = ["zotero", "import"]
+        flag(argv, "--from", a.get("folder"))
+    elif name == "zotero_export":
+        argv = ["zotero", "export", *(a.get("ids") or [])]
+        flag(argv, "--out", a["out"])
     elif name == "paperbank":
         argv = [str(each) for each in a["args"]]
     else:

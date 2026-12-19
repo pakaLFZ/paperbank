@@ -88,6 +88,13 @@ pass each one exactly as `read` printed it (whole sentences; spacing and punctua
 in the reader at once. Add `--comment` to say why a sentence matters: a commented highlight is listed as a note. A
 sentence found nowhere or in several places is refused and nothing is written; fix it with `--page N` or more words.
 
+## Zotero, both ways
+
+    paperbank zotero import [--from ~/Zotero]          # every PDF of the user's Zotero library, with its highlights, comments, drawings and notes
+    paperbank zotero export --out paperbank-for-zotero.zip [<id>...]   # papers (all by default) with their marks and notes, for Zotero
+
+Import only reads Zotero (its data directory, the folder holding zotero.sqlite). Each PDF is filed as a dropped one is: its Zotero DOI is tried first with the title check, and a paper whose DOI is not found is filed under its Zotero title, authors and year. Its annotations become the user's marks on the same spots, and the item's notes become comments pinned at the top of page 1. Running it again adds nothing twice. Imported papers are not analysed: run `paperbank analyse --pending` when the user wants that. Export writes a zip; tell the user to unzip it and, in Zotero, choose File, Import..., `paperbank.ris`, and "Copy files to the Zotero storage folder". The same as MCP tools: `zotero_import`, `zotero_export`.
+
 ## Maintain
 
     paperbank ingest --analyse    # file new PDFs from inbox/, then analyse every pending paper

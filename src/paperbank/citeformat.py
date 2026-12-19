@@ -59,7 +59,7 @@ def to_ris(item: dict) -> str:
     item = tidy(item)
     lines = [f"TY  - {RIS_TYPE.get(item.get('type', ''), 'GEN')}"]
     lines += [f"AU  - {name}" for name in names(item)]
-    for tag, value in (("TI", item.get("title")), ("JO", item.get("container-title")),
+    for tag, value in (("TI", item.get("title")), ("T2", item.get("container-title")), ("J2", item.get("container-title-short")),
                        ("PY", year(item)), ("VL", item.get("volume")), ("IS", item.get("issue")),
                        ("DO", item.get("DOI")), ("UR", item.get("URL")), ("PB", item.get("publisher"))):
         if value:
