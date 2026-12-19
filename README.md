@@ -21,15 +21,18 @@ with every page number real and every citation from the DOI registry.
 
 ## Why paperbank
 
-Reference managers were built for a person clicking. Chat-with-PDF tools answer fast, but their quotes float free of the page. paperbank is a library where **your agent is a first-class user** and **nothing it writes can corrupt the record**.
+Most researchers keep papers in one app, read them in another, and paste pieces into an AI chat to ask about them. The AI never sees your highlights, you can't easily check where its quotes came from, and every answer starts from scratch.
 
-| What you get | How |
+paperbank is one library for both of you. You read and mark up papers in a fast reader; your AI agent searches, reads and cites the same papers, and talks to you in the margins of the page.
+
+| What you get | How it works |
 |---|---|
-| **Super smooth, all page** | The window is the paper. One 40 px row holds the title, the tools and the window's own buttons, with no title bar above it; panes fold away and the page scrolls under the glass. Zoom and pinch move the page as one picture on the GPU, with frames of 15 to 18 ms, and a paper opens on a picture of its page at once. |
-| **Your agent works in the library, not beside it** | Every action is a command with one JSON answer, or an MCP tool. Agents see the page you are on, highlight sentences, reply in your note threads and send a *Show me* that scrolls you to the place. |
-| **Every page number is real** | Citation records come only from the DOI registry (Crossref, DataCite). An analysis quote is located on its page by code, and a claim with no located quote is dropped. |
-| **Your papers never move, never vanish** | A paper's id is the sha256 of its PDF. Nothing is deleted except a proven duplicate; every doubt waits in a review folder. |
-| **Your machines, one window** | A library on a cluster over ssh and one on your laptop, side by side in the desktop app, copied and synced with all their notes. |
+| **An AI agent that works in your library** | Claude Code, Codex or any agent that can run a command or use MCP can search, read, cite and highlight your papers, reply under your notes, and take your reader to the page it means. |
+| **Quotes you can check** | When the agent highlights or quotes a sentence, paperbank finds it on the page first; a quote it can't find is refused. Citations come from the paper's official DOI record, never from the AI. |
+| **Super smooth, with the most room for the page** | The paper fills the window, with one thin row for title and tools. Zoom, pinch and scroll stay smooth, and a paper opens on its first page at once. |
+| **Nothing lost behind your back** | paperbank deletes a file only when it is provably a copy of one you already have; anything doubtful waits for you to decide. Adding the same papers again never creates duplicates. |
+| **Your papers on your machines** | Keep the library on your laptop, on a lab server or cluster, or both, and copy papers between them in the same window. |
+| **Easy to move in** | Bring a Zotero library, or Mendeley through Zotero, with its highlights and notes on the same spots. |
 
 ## Features
 

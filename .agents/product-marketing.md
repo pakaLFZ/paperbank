@@ -1,6 +1,6 @@
 # Product Marketing Context
 
-**Document version:** v3
+**Document version:** v4
 **Last updated:** 2026-12-20
 
 ## Product Overview
@@ -154,9 +154,11 @@ Quick market research, 2026-12-20 (sources below).
 ## Learnings
 | Date | Learning | Evidence | Applies to | Status |
 |------|----------|----------|------------|--------|
+| 2026-12-20 | README benefit copy speaks in outcomes a developer pictures at once (an agent in your library, quotes you can check); implementation detail (px, GPU, sha256, registry names) stays in Features and the wiki | User: "why paperbank it reads too technical ... needs to be understandable clearly by a tech person" | README, launch copy | active |
 | 2026-12-20 | "A super smooth app with max visual area utilization" is a headline selling point | User decision | README hero, Why, features, comparison | active |
 
 ## Changelog
+- v4 (2026-12-20) — Learning added: benefit copy in plain outcomes, detail kept for Features and the wiki (copywriting skill, at the user's request).
 - v3 (2026-12-20) — Competitive Landscape rewritten from quick market research (Zotero and its MCP servers, Mendeley, ReadCube Papers, Paperpile, NotebookLM, Elicit, SciSpace), with sources.
 - v2 (2026-12-20) — Added smoothness and maximum page area as a key differentiator and proof theme, at the user's request.
 - v1 (2026-12-20) — Initial context, auto-drafted from the repository (README, CLAUDE.md, spec/, pyproject.toml).
