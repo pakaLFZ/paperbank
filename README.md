@@ -23,7 +23,7 @@ with every page number real and every citation from the DOI registry.
 
 Reference managers were built for a person clicking. Chat-with-PDF tools answer fast, but their quotes float free of the page. paperbank is a library where **your agent is a first-class user** and **nothing it writes can corrupt the record**.
 
-| | |
+| What you get | How |
 |---|---|
 | **Super smooth, all page** | The window is the paper. One 40 px row holds the title, the tools and the window's own buttons, with no title bar above it; panes fold away and the page scrolls under the glass. Zoom and pinch move the page as one picture on the GPU, with frames of 15 to 18 ms, and a paper opens on a picture of its page at once. |
 | **Your agent works in the library, not beside it** | Every action is a command with one JSON answer, or an MCP tool. Agents see the page you are on, highlight sentences, reply in your note threads and send a *Show me* that scrolls you to the place. |
@@ -130,7 +130,7 @@ cp ~/Downloads/*.pdf ~/papers/inbox/
 
 The full manual is in the [wiki](https://github.com/pakaLFZ/paperbank/wiki):
 
-| | |
+| Page | What it covers |
 |---|---|
 | [Desktop app](https://github.com/pakaLFZ/paperbank/wiki/Desktop-App) | Devices, copying and syncing papers, building the app |
 | [Install and configure](https://github.com/pakaLFZ/paperbank/wiki/Install-and-Configure) | The Python package and its config |
