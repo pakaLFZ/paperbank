@@ -1,10 +1,14 @@
 import type { Anchor, Note } from "../api";
-import { fill } from "../notes/colors";
 import { AreaMark } from "./AreaMark";
 import { areaBox } from "./geometry";
 import { TextMark } from "./TextMark";
 
 const pct = (value: number) => `${value * 100}%`;
+
+/* A highlight's tint as it shows on the sheet, drawn solid: the layer as a whole blends with the page (styles.css, `.pb-marks`), so the tint is not laid twice where highlights overlap. */
+function tint(color: string, dark: boolean): string {
+  return `color-mix(in srgb, ${color} ${dark ? "34%, black" : "50%, white"})`;
+}
 
 function boxStyle(box: number[]) {
   return { left: pct(box[0]), top: pct(box[1]), width: pct(box[2] - box[0]), height: pct(box[3] - box[1]) };
@@ -23,8 +27,7 @@ export function UnderMarks({ notes, selected, dark }: { notes: Note[]; selected:
               className="absolute rounded-[1.5px] transition-shadow"
               style={{
                 ...boxStyle(rect),
-                background: fill(note.color, dark ? 0.34 : 0.5),
-                mixBlendMode: dark ? "screen" : "multiply",
+                background: tint(note.color, dark),
                 boxShadow: on ? `0 0 0 1.5px ${note.color}` : undefined,
               }}
             />
@@ -52,7 +55,7 @@ export function UnderMarks({ notes, selected, dark }: { notes: Note[]; selected:
   );
 }
 
-/** Marks drawn over everything: pen strokes, words written on the page, and the dashed frames of areas and pinned comments. `movable`: the plain cursor is chosen, so a selected frame can be dragged by its inside. */
+/** Marks drawn over everything: pen strokes, words written on the page, and the frames of areas and pinned comments. `movable`: the plain cursor is chosen, so a selected frame can be dragged by its inside. */
 export function OverMarks({ notes, selected, aspect, dark, movable, onReshape }: {
   notes: Note[];
   selected: string | null;

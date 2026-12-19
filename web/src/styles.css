@@ -848,7 +848,7 @@
   position: absolute;
   z-index: 7;
   pointer-events: none;
-  outline: 1.5px dashed var(--color-ink-muted);
+  outline: 1.5px solid var(--color-ink-muted);
   background: color-mix(in srgb, var(--color-ink) 6%, transparent);
   border-radius: 2px;
 }

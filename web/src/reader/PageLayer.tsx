@@ -12,6 +12,9 @@ import type { Tool } from "./Toolbar";
 /* The eraser's cursor: an empty circle whose centre is the pointer's tip, drawn dark over a white halo so it shows on light and dark pages. */
 const ERASER_CURSOR = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='8' fill='none' stroke='white' stroke-width='3'/%3E%3Ccircle cx='10' cy='10' r='8' fill='none' stroke='%23222' stroke-width='1.2'/%3E%3C/svg%3E") 10 10, cell`;
 
+/* The pen's pointer: a dot of the pen's own colour, as wide as the line it draws (pen.ts draws 0.3 % of the page's width; the surface is a size container, so 0.3cqw). It follows the pointer by a transform written straight to it. */
+const PEN_DOT: React.CSSProperties = { left: 0, top: 0, width: "0.3cqw", height: "0.3cqw", borderRadius: "50%", display: "none" };
+
 export type Host = { under: HTMLElement; over: HTMLElement };
 export type TextDraft = { page: number; point: Point; text: string; size: number };
 
@@ -45,6 +48,7 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
   onReshape: (note: Note, anchor: Anchor) => void;
 }) {
   const surface = useRef<HTMLDivElement>(null);
+  const dot = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ from: Point; to: Point } | null>(null);
   const [erasing, setErasing] = useState(false);
   const drawing = tool === "pen" || tool === "eraser" || tool === "region" || tool === "text" || tool === "note";
@@ -69,6 +73,12 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
     }
   };
   const move = (event: React.PointerEvent) => {
+    if (dot.current) {
+      const box = event.currentTarget.getBoundingClientRect();
+      const scale = box.width / (event.currentTarget as HTMLElement).offsetWidth;
+      dot.current.style.display = "block";
+      dot.current.style.transform = `translate(${(event.clientX - box.left) / scale}px, ${(event.clientY - box.top) / scale}px) translate(-50%, -50%)`;
+    }
     if (!drag && !erasing) return;
     const point = clampPoint(toPage(pageEl(), event.clientX, event.clientY));
     if (erasing) onErase(page, point, aspect);
@@ -112,11 +122,13 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
             <div
               ref={surface}
               className="pb-surface absolute inset-0 touch-none select-none"
-              style={{ pointerEvents: "auto", cursor: tool === "text" ? "text" : tool === "eraser" ? ERASER_CURSOR : "crosshair" }}
+              style={{ pointerEvents: "auto", cursor: tool === "text" ? "text" : tool === "eraser" ? ERASER_CURSOR : tool === "pen" ? "none" : "crosshair" }}
               onPointerDown={down}
               onPointerMove={move}
               onPointerUp={up}
+              onPointerLeave={() => dot.current && (dot.current.style.display = "none")}
             >
+              {tool === "pen" ? <div ref={dot} className="pointer-events-none absolute" style={{ ...PEN_DOT, background: color }} /> : null}
               {drag ? (
                 <div
                   className="pointer-events-none absolute"

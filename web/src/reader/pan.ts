@@ -2,6 +2,8 @@
  * Dragging with the right mouse button moves the page, whatever tool is chosen, on Windows and on macOS. A right click
  * that does not move (less than 4 px) is a right click: the link menu opens on release. The system's own context menu
  * event is held back over the pages and given again on release, because macOS raises it on press, Windows on release.
+ * Words selected before the drag stay selected through it: a right press may select the word under it (macOS does), so
+ * the selection is noted at the press and put back as the drag begins.
  */
 const MOVE_PX = 4;
 
@@ -20,14 +22,16 @@ function dragCover(): HTMLElement {
 
 /** Let the right button drag `scroller`; returns the undo. */
 export function rightDragPans(scroller: HTMLElement): () => void {
-  let start: { x: number; y: number; left: number; top: number; id: number; target: EventTarget | null } | null = null;
+  let start: { x: number; y: number; left: number; top: number; id: number; target: EventTarget | null; chosen: Range | null } | null = null;
   let moved = false;
   let replaying = false;
   const cover = dragCover();
 
   const down = (event: PointerEvent) => {
     if (event.button !== 2 || typing(event.target)) return;
-    start = { x: event.clientX, y: event.clientY, left: scroller.scrollLeft, top: scroller.scrollTop, id: event.pointerId, target: event.target };
+    const selection = window.getSelection();
+    const chosen = selection && selection.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0).cloneRange() : null;
+    start = { x: event.clientX, y: event.clientY, left: scroller.scrollLeft, top: scroller.scrollTop, id: event.pointerId, target: event.target, chosen };
     moved = false;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -43,7 +47,9 @@ export function rightDragPans(scroller: HTMLElement): () => void {
       moved = true;
       cover.style.display = "block";
       cover.setPointerCapture(event.pointerId);
-      window.getSelection()?.removeAllRanges();
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      if (start.chosen) selection?.addRange(start.chosen);
     }
     event.preventDefault();
     scroller.scrollLeft = start.left - dx;
@@ -82,4 +88,29 @@ export function rightDragPans(scroller: HTMLElement): () => void {
     scroller.removeEventListener("contextmenu", context, true);
     cover.remove();
   };
+}
+
+/* WebKit (the macOS app, Safari) scrolls a trackpad gesture along one axis only unless the fingers move well off it: its scrolling thread takes the deltas through the system's predominant-axis filter, while the wheel events the page hears keep what the fingers did. */
+const LOCKS_AXIS = navigator.vendor.startsWith("Apple");
+
+/** Where the engine locks a trackpad scroll to one axis, a page wider than `scroller` is moved by the page itself, by exactly what each wheel event carries, so two fingers move it in any direction; `onPan` hears each move. Returns the undo. A page no wider than the view is left to the engine, as is every scroll in other engines. */
+export function twoFingersPan(scroller: HTMLElement, onPan: () => void): () => void {
+  if (!LOCKS_AXIS) return () => undefined;
+  let x = 0;
+  let y = 0;
+  const wheel = (event: WheelEvent) => {
+    if (event.ctrlKey || event.metaKey || !event.cancelable || event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || typing(event.target)) return;
+    if (scroller.scrollWidth <= scroller.clientWidth) return;
+    event.preventDefault();
+    x += event.deltaX;
+    y += event.deltaY;
+    const dx = Math.trunc(x);
+    const dy = Math.trunc(y);
+    x -= dx;
+    y -= dy;
+    onPan();
+    scroller.scrollBy(dx, dy);
+  };
+  scroller.addEventListener("wheel", wheel, { passive: false });
+  return () => scroller.removeEventListener("wheel", wheel);
 }

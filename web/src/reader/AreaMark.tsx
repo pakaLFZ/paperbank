@@ -15,11 +15,11 @@ export function frameLine(color: string, dark: boolean): string {
 }
 
 export function frameStyle(color: string, dark: boolean, strong: boolean): React.CSSProperties {
-  return { outline: `${strong ? 2 : 1.5}px dashed ${frameLine(color, dark)}`, background: fill(color, strong ? 0.1 : 0.05), borderRadius: 2 };
+  return { outline: `${strong ? 2 : 1.5}px solid ${frameLine(color, dark)}`, background: fill(color, strong ? 0.1 : 0.05), borderRadius: 2 };
 }
 
 /**
- * An area note on the page (an area the reader framed, or the strip around a pinned comment): a dashed frame. Selected,
+ * An area note on the page (an area the reader framed, or the strip around a pinned comment): a solid frame. Selected,
  * it carries eight handles, one on each corner and each side: dragging one changes the box; with the plain cursor,
  * dragging inside the frame moves it. The page under an unselected frame stays selectable.
  */

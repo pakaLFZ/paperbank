@@ -6,7 +6,7 @@ import { shotOf } from "./shot";
 /*
  * Dragging with the middle button (the scroll wheel pressed) frames an area of a page, and on release a sharp picture
  * of it (drawn from the PDF, as an area note's is: shot.ts) is put on the clipboard as a PNG, ready to paste anywhere.
- * Nothing is kept in the library. The frame is the area tool's dashed box; it stays on the page the drag began on.
+ * Nothing is kept in the library. The frame is the area tool's box; it stays on the page the drag began on.
  * A middle click that does not move does nothing (the browser's own scrolling by the middle button is held back).
  */
 const MOVE_PX = 4;

@@ -27,7 +27,7 @@ import { Toolbar, TOOLS, type Tool } from "./Toolbar";
 import { Cover } from "./Cover";
 import { MoreMenu } from "./MoreMenu";
 import { pageChrome, type PageChrome } from "./pageChrome";
-import { rightDragPans } from "./pan";
+import { rightDragPans, twoFingersPan } from "./pan";
 import { middleDragCopies } from "./clipShot";
 import { useViewer } from "./useViewer";
 import { keep, recall, restore } from "./viewMemory";
@@ -48,6 +48,7 @@ function useDark(): boolean {
 
 const MARKS_SHOWN = "paperbank.marksShown";
 const TWO_PAGES = "paperbank.twoPages";
+const PINCH = ["gesturestart", "gesturechange", "gestureend"] as const;
 const NO_NOTES: Note[] = [];
 const TEXT_SIZE_KEY = "paperbank.textSize";
 
@@ -114,12 +115,14 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   }, [view]);
   useEffect(() => chrome.current?.panes(left, right), [view, left, right]);
   useEffect(() => (container.current ? rightDragPans(container.current) : undefined), []);
+  useEffect(() => (container.current ? twoFingersPan(container.current, () => viewNow.current?.viewer.panned()) : undefined), []);
   useEffect(() => (container.current ? middleDragCopies(container.current, () => viewNow.current?.pdf ?? null) : undefined), []);
   const [finding, setFinding] = useState<string | null>(route.find);
   const [findCount, setFindCount] = useState<FindCount>(null);
   const readout = useRef<HTMLSpanElement>(null);
   const readoutTimer = useRef<number | undefined>(undefined);
   const zoom = useRef<GestureZoom | null>(null);
+  const barFollows = useRef<(() => void) | null>(null);
   const [marksShown, setMarksShown] = useState(() => stored(MARKS_SHOWN, true));
   const { color } = useColors();
   const dark = useDark();
@@ -594,7 +597,10 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   useEffect(() => {
     const element = container.current;
     if (!element || !view) return;
-    const gesture = gestureZoom(view.viewer, showScale, (picture) => chrome.current?.gesture(picture));
+    const gesture = gestureZoom(view.viewer, showScale, (picture) => {
+      chrome.current?.gesture(picture);
+      barFollows.current?.();
+    });
     zoom.current = gesture;
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return gesture.settle();
@@ -602,9 +608,22 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       zoomed();
       gesture.step(Math.exp(-event.deltaY / 300), event.clientX, event.clientY);
     };
+    /* A trackpad pinch reaches a WebKit page (the macOS app, Safari) as these events, carrying the scale since the fingers went down; Chromium sends it as Ctrl + wheel. */
+    let pinched = 1;
+    const onPinch = (event: Event) => {
+      const { scale, clientX, clientY } = event as Event & { scale: number; clientX: number; clientY: number };
+      event.preventDefault();
+      if (event.type === "gesturestart") pinched = 1;
+      gesture.grip(event.type !== "gestureend");
+      zoomed();
+      gesture.step(scale / pinched, clientX, clientY, true);
+      pinched = scale;
+    };
     element.addEventListener("wheel", onWheel, { passive: false });
+    for (const name of PINCH) element.addEventListener(name, onPinch);
     return () => {
       element.removeEventListener("wheel", onWheel);
+      for (const name of PINCH) element.removeEventListener(name, onPinch);
       gesture.stop();
       zoom.current = null;
     };
@@ -649,17 +668,6 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     }),
     [],
   );
-
-  const selectionAt = selection
-    ? (() => {
-        const page = selection.div.getBoundingClientRect();
-        const last = selection.rects[selection.rects.length - 1];
-        const first = selection.rects[0];
-        const top = page.top + first[1] * page.height;
-        const below = top < 90;
-        return { x: page.left + ((first[0] + last[2]) / 2) * page.width, y: below ? page.top + last[3] * page.height : top, below };
-      })()
-    : null;
 
   const exportPdf = async () => {
     const full = await Promise.all(notes.map((n) => (outbox.waiting(n.id) ? n : api.note(n.id))));
@@ -803,9 +811,11 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
           }}
         />
       ) : null}
-      {selection && selectionAt ? (
+      {selection && container.current ? (
         <SelectionBar
-          at={selectionAt}
+          words={selection}
+          scroller={container.current}
+          follow={barFollows}
           onMark={(kind, markColor) => mark(kind, selection, markColor, false)}
           onComment={(markColor) => mark("highlight", selection, markColor, true)}
           onCopy={() => navigator.clipboard.writeText(citationText({ quote: selection.quote, body: "", page: selection.page, source: paper } as Note))}

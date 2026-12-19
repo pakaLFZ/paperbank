@@ -94,13 +94,14 @@ PDFPageView.prototype.updateVisibleArea = function (this: PDFPageView, ...args: 
 type PageView = { id: number; div: HTMLElement; pdfPage: unknown; renderingState: number; setPdfPage: (page: unknown) => void };
 type VisiblePages = { first?: { id: number }; last?: { id: number } };
 
-class ReadAheadViewer extends PDFViewer {
+export class ReadAheadViewer extends PDFViewer {
   #scrolledAt = 0;
   #scaledAt = 0;
   #speed = 0;
   #at: [number, number] = [0, 0];
   #pressed = false;
-  #held = false;
+  #pannedAt = 0;
+  #held = new Set<string>();
   #wake: number | undefined;
   #listening = new AbortController();
 
@@ -121,6 +122,9 @@ class ReadAheadViewer extends PDFViewer {
     for (const name of ["pointerdown", "pointerup", "pointercancel"] as const) window.addEventListener(name, press, { capture: true, passive: true, signal: this.#listening.signal });
   }
 
+  /** pdf.js drops the selection at every change of zoom or page; here selected words stay selected, with their bar. */
+  clearSelection(): void {}
+
   _scrollUpdate(): void {
     const now = performance.now();
     const { scrollLeft, scrollTop, clientHeight } = this.container;
@@ -131,12 +135,18 @@ class ReadAheadViewer extends PDFViewer {
     super._scrollUpdate();
   }
 
-  /** How long pdf.js must still draw nothing, in ms; 0 when it may draw. It waits while held, while the view moves too fast to read, and while a mouse button moves it (the right button, the scrollbar's thumb): a page being drawn stops at its next step and goes on when the wait ends. */
+  /** How long pdf.js must still draw nothing, in ms; 0 when it may draw. It waits while held, while the view moves too fast to read, and while the page itself moves the view from the pointer (a mouse button: the right button, the scrollbar's thumb; two fingers panning, pan.ts): a page being drawn stops at its next step and goes on when the wait ends. */
   #wait(): number {
-    if (this.#held) return Infinity;
-    const still = STILL_MS - (performance.now() - this.#scrolledAt);
+    if (this.#held.size) return Infinity;
+    const now = performance.now();
+    const still = STILL_MS - (now - this.#scrolledAt);
     if (still <= 0) return 0;
-    return this.#pressed || this.#speed > FAST ? still : 0;
+    return this.#pressed || now - this.#pannedAt < STILL_MS || this.#speed > FAST ? still : 0;
+  }
+
+  /** The page has just moved the view itself, for two fingers on the trackpad. */
+  panned(): void {
+    this.#pannedAt = performance.now();
   }
 
   #draw(): void {
@@ -148,11 +158,12 @@ class ReadAheadViewer extends PDFViewer {
     if (Number.isFinite(ms)) this.#wake = window.setTimeout(() => this.#draw(), ms + 1);
   }
 
-  /** While held (the pen is down) pdf.js draws nothing, so the pen has the page's thread to itself. */
-  hold(held: boolean): void {
-    if (this.#held === held) return;
-    this.#held = held;
-    if (!held) this.#draw();
+  /** While held for any reason (the pen is down, a zoom gesture runs) pdf.js draws nothing, so the pen or the gesture has the page's thread to itself. */
+  hold(why: string, held: boolean): void {
+    const was = this.#held.size;
+    if (held) this.#held.add(why);
+    else this.#held.delete(why);
+    if (was && !this.#held.size) this.#draw();
   }
 
   stop(): void {
@@ -206,11 +217,11 @@ class ReadAheadViewer extends PDFViewer {
 
 export type Viewer = {
   pdf: PDFDocumentProxy;
-  viewer: PDFViewer;
+  viewer: ReadAheadViewer;
   bus: EventBus;
   links: PDFLinkService;
   find: PDFFindController;
-  /** Stop or let go pdf.js's drawing of pages (ReadAheadViewer.hold). */
+  /** Stop or let go pdf.js's drawing of pages while the pen is down (ReadAheadViewer.hold). */
   hold: (held: boolean) => void;
   destroy: () => void;
 };
@@ -249,7 +260,7 @@ export async function openViewer(container: HTMLDivElement, paper: string): Prom
     bus,
     links,
     find,
-    hold: (held) => viewer.hold(held),
+    hold: (held) => viewer.hold("pen", held),
     destroy: () => {
       pictures.stop();
       viewer.stop();
