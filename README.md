@@ -9,9 +9,30 @@ with every page number real and every citation from the DOI registry.
 
 [![Release](https://img.shields.io/github/v/release/pakaLFZ/paperbank?label=desktop%20app&color=111)](https://github.com/pakaLFZ/paperbank/releases/latest) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-111)](LICENSE) [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-111)](https://github.com/pakaLFZ/paperbank/wiki/Install-and-Configure) [![macOS | Windows | Linux](https://img.shields.io/badge/runs%20on-macOS%20%7C%20Windows%20%7C%20Linux-111)](#get-started) [![MCP](https://img.shields.io/badge/agents-CLI%20%2B%20MCP-111)](https://github.com/pakaLFZ/paperbank/wiki/For-AI-Agents)
 
-[**Download the app**](https://github.com/pakaLFZ/paperbank/releases/latest) · [Get started](#get-started) · [Features](#features) · [For AI agents](https://github.com/pakaLFZ/paperbank/wiki/For-AI-Agents) · [Documentation](https://github.com/pakaLFZ/paperbank/wiki)
+[**Download the app**](https://github.com/pakaLFZ/paperbank/releases/latest) · [Install on a Mac](#install-on-a-mac) · [Get started](#get-started) · [Features](#features) · [For AI agents](https://github.com/pakaLFZ/paperbank/wiki/For-AI-Agents) · [Documentation](https://github.com/pakaLFZ/paperbank/wiki)
 
 </div>
+
+## Install on a Mac
+
+| Step | Do this |
+|---|---|
+| **1. Download** | Get `paperbank_<version>_aarch64.dmg` from [the latest release](https://github.com/pakaLFZ/paperbank/releases/latest) (Apple Silicon), open it and drag **paperbank** to **Applications**. |
+| **2. Allow it once** | Open paperbank. macOS says it could not verify the app, because it is not signed with a paid Apple Developer ID: click **Done**, then open **System Settings, Privacy & Security** and click **Open Anyway** next to paperbank. Or run `xattr -dr com.apple.quarantine /Applications/paperbank.app` in Terminal. |
+| **3. First launch** | The app opens on **This device**, a library in `~/Documents/paperbank` (allow access to Documents when asked), and sets up everything it needs by itself in about 20 seconds. Nothing else to install. |
+| **4. Optional: a server** | To also read a library on a server or cluster, add it in **Settings, Devices, Add device, An ssh host**. |
+
+## Build on a Mac
+
+You need Xcode's command line tools (`xcode-select --install`), [Rust](https://rustup.rs) and [Node.js](https://nodejs.org) 20 or later with [pnpm](https://pnpm.io/installation).
+
+```sh
+git clone https://github.com/pakaLFZ/paperbank && cd paperbank/web
+pnpm install --frozen-lockfile
+pnpm desktop:bundle    # src-tauri/target/release/bundle/dmg/paperbank_<version>_aarch64.dmg and bundle/macos/paperbank.app
+```
+
+The app is signed ad hoc as it is built, so a copy you build runs on your own Mac at once; on another Mac it needs step 2 above.
 
 <br>
 
@@ -114,7 +135,7 @@ Reference managers keep your papers but were built for a person clicking; agents
 
 | You want to | Do this |
 |---|---|
-| **Read and annotate** on macOS or Windows | Download the app from [Releases](https://github.com/pakaLFZ/paperbank/releases/latest): `.dmg` for Apple Silicon Macs, `.exe` for Windows. That is all you install: on first launch the app sets up everything it needs for a library on your computer (about 20 seconds). To read a library on a server too, add it in Settings, Devices. |
+| **Read and annotate** on macOS or Windows | Download the app from [Releases](https://github.com/pakaLFZ/paperbank/releases/latest): `.dmg` for Apple Silicon Macs ([Install on a Mac](#install-on-a-mac)), `.exe` for Windows. That is all you install: the app opens on a library on your computer and sets up what it needs (about 20 seconds). A library on a server is added in Settings, Devices. |
 | **Run a library** on a server or laptop | Install the Python package from a checkout and point it at a folder (below), then see [Install and configure](https://github.com/pakaLFZ/paperbank/wiki/Install-and-Configure). |
 | **Give it to your agent** | Point the agent at [AGENTS.md](AGENTS.md) and the skill [skills/paperbank/SKILL.md](skills/paperbank/SKILL.md), or run `paperbank mcp`. |
 

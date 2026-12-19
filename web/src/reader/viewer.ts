@@ -1,6 +1,6 @@
 import { AnnotationMode, getDocument, GlobalWorkerOptions, OutputScale, PDFWorker, PixelsPerInch, type PDFDocumentLoadingTask, type PDFDocumentProxy } from "pdfjs-dist";
 import { EventBus, PDFFindController, PDFLinkService, PDFPageView, PDFViewer, RenderingStates, SpreadMode, TextLayerBuilder } from "pdfjs-dist/web/pdf_viewer.mjs";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import workerUrl from "./pdfWorker.ts?worker&url";
 import { server } from "../api";
 import { tuning } from "../settings/registry";
 

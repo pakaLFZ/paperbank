@@ -1,7 +1,7 @@
 //! The devices the app shows, any number, each a paperbank library: on an ssh host (`"kind": "ssh"`) or in a folder on
 //! this machine (`"kind": "local"`). Read from `connection.json` in the app's config folder as `{"devices": [...]}`; a
 //! file in the older form `{"cloud": {...}, "local": {...}}` is read as the two devices "cloud" and "local". A missing
-//! file is written as a template, and every error names the file, so the fix is always "fill in this file".
+//! file is written with one device, this computer's library ("local"); an ssh host is added in Settings, Devices. Every error names the file, so the fix is always "fill in this file".
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -80,10 +80,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            devices: vec![
-                Device { id: "cloud".into(), name: String::new(), place: Place::Ssh(Cloud::default()) },
-                Device { id: "local".into(), name: String::new(), place: Place::Local(Local::default()) },
-            ],
+            devices: vec![Device { id: "local".into(), name: String::new(), place: Place::Local(Local::default()) }],
         }
     }
 }
@@ -222,9 +219,16 @@ mod tests {
     }
 
     #[test]
+    fn a_new_app_starts_with_this_computer_only() {
+        let first = Settings::default();
+        assert_eq!(first.devices.len(), 1);
+        assert!(matches!(&first.devices[0].place, Place::Local(l) if l.paperbank == "paperbank"));
+    }
+
+    #[test]
     fn ids_must_be_their_own() {
         let mut two = Settings::default();
-        two.devices[1].id = "cloud".into();
+        two.devices.push(two.devices[0].clone());
         assert!(check(&two).is_err());
         assert!(check(&Settings { devices: vec![] }).is_err());
         assert!(parse(r#"{"devices": [{"id": "x", "kind": "ftp"}]}"#).is_err());
