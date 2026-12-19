@@ -42,6 +42,39 @@ def test_the_chosen_style_is_kept_and_used(http):
     assert code == 400 and refused["error"]["code"] == "unknown_style"
 
 
+REGISTRY_ITEM = {
+    "type": "journal-article",
+    "title": "A consistent and accurate\n   <i>ab initio</i>\n   parametrization &amp; more",
+    "author": [{"family": "Grimme", "given": "Stefan", "sequence": "first", "affiliation": [{"name": "M\u00fcnster"}]}],
+    "editor": [{}],
+    "original-title": [],
+    "issued": {"date-parts": [[2010, 4, 16]]},
+    "container-title": "The Journal of Chemical Physics",
+    "volume": "132",
+    "issue": "15",
+    "article-number": "154104",
+    "DOI": "10.1063/1.3382344",
+}
+
+
+def test_a_registry_record_formats_cleanly_in_every_style():
+    for style in citestyles.STYLES:
+        text = citeformat.to_text([REGISTRY_ITEM], citestyles.path(style))[0]
+        for flaw in ("<i>", "&amp;", "dited by ,", ", ed.", "[]", "  "):
+            assert flaw not in text, (style, flaw, text)
+        assert style == "royal-society-of-chemistry" or "ab initio parametrization & more" in text.lower(), (style, text)
+    harvard = citeformat.to_text([REGISTRY_ITEM], citestyles.path("harvard-cite-them-right"))[0]
+    assert "132(15), p. 154104" in harvard, harvard
+
+
+def test_a_cited_work_is_formatted_in_the_chosen_style(http):
+    http("PATCH", "/api/settings", {"cite_style": "apa"})
+    code, done = http("POST", "/api/format", {"item": REGISTRY_ITEM})
+    assert code == 200 and done["style"] == "apa" and done["text"].startswith("Grimme, S. (2010). A consistent"), done
+    code, refused = http("POST", "/api/format", {"style": "apa"})
+    assert code == 400 and refused["error"]["code"] == "no_item"
+
+
 def post_pdf(base, name, data):
     request = urllib.request.Request(base + "/api/inbox", data, {"X-Filename": name}, method="POST")
     with urllib.request.urlopen(request, timeout=10) as answer:

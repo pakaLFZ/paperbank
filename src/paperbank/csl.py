@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import re
 import unicodedata
 
@@ -13,6 +14,13 @@ CROSSREF_TO_CSL_TYPE = {"journal-article": "article-journal", "proceedings-artic
                         "book-chapter": "chapter", "posted-content": "article", "dissertation": "thesis",
                         "monograph": "book", "edited-book": "book", "reference-entry": "entry"}
 STATED_KINDS_WITH_CSL_TYPE = ("thesis", "report", "book")
+TEXT_FIELDS = ("title", "container-title", "container-title-short", "original-title", "short-title", "collection-title",
+               "publisher", "event", "abstract")
+NAME_VARIABLES = ("author", "chair", "collection-editor", "compiler", "composer", "container-author", "contributor", "curator",
+                  "director", "editor", "editorial-director", "executive-producer", "guest", "host", "illustrator",
+                  "interviewer", "narrator", "organizer", "original-author", "performer", "producer", "recipient",
+                  "reviewed-author", "script-writer", "series-creator", "translator")
+NAME_PARTS = ("family", "given", "literal", "suffix", "dropping-particle", "non-dropping-particle")
 
 
 def ascii_fold(text: str) -> str:
@@ -20,7 +28,8 @@ def ascii_fold(text: str) -> str:
 
 
 def strip_markup(text: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", text)).strip()
+    """Words without tags (JATS, HTML, MathML) or HTML entities: `<i>ab initio</i>` to "ab initio", `&amp;` to "&"."""
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", text))).strip()
 
 
 def first(value):
@@ -29,20 +38,39 @@ def first(value):
     return value
 
 
+def tidy(item: dict) -> dict:
+    """A registry CSL item as a CSL processor and a reader expect it: CSL's own type names, words without markup or HTML entities, no empty values and no nameless people (the registry's `"editor": [{}]` printed "Edited by ,"), and an article number as the page when there is no page. Running it twice changes nothing."""
+    out = {}
+    for key, value in item.items():
+        if key in TEXT_FIELDS:
+            value = first(value)
+            value = strip_markup(value) if isinstance(value, str) else value
+        elif key in NAME_VARIABLES and isinstance(value, list):
+            people = []
+            for person in value:
+                if not isinstance(person, dict):
+                    continue
+                kept = {part: person[part] for part in NAME_PARTS if person.get(part)}
+                if not kept.get("literal") and person.get("name"):
+                    kept["literal"] = person["name"]
+                if kept.get("family") or kept.get("literal"):
+                    people.append(kept)
+            value = people
+        if value in (None, "", [], {}):
+            continue
+        out[key] = value
+    if "type" in out:
+        out["type"] = CROSSREF_TO_CSL_TYPE.get(out["type"], out["type"])
+    if not out.get("page") and out.get("article-number"):
+        out["page"] = str(out["article-number"])
+    return out
+
+
 def stored(raw: dict, paper: str) -> dict:
-    item = {k: v for k, v in raw.items() if k not in VOLATILE}
-    for key in ("title", "container-title", "container-title-short", "original-title", "short-title"):
-        if isinstance(item.get(key), list):
-            item[key] = item[key][0] if item[key] else None
-        if isinstance(item.get(key), str):
-            item[key] = strip_markup(item[key])
-        if item.get(key) is None:
-            item.pop(key, None)
-    if isinstance(item.get("abstract"), str):
-        item["abstract"] = strip_markup(item["abstract"])
+    item = tidy({k: v for k, v in raw.items() if k not in VOLATILE})
     if item.get("DOI"):
         item["DOI"] = item["DOI"].lower()
-    item["type"] = CROSSREF_TO_CSL_TYPE.get(item.get("type", ""), item.get("type") or "article")
+    item["type"] = item.get("type") or "article"
     item["id"] = paper
     item["citation-key"] = citation_key(item)
     return item

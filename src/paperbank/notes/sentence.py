@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from ..textnorm import normalise
 
+TOUCHING = 0.15
+
 
 def letters(text: str) -> str:
     kept = []
@@ -58,7 +60,19 @@ def line_rects(words: list, covered: list[int], width: float, height: float) -> 
 
 
 def matched_text(words: list, covered: list[int]) -> str:
-    parts = []
+    """The covered words as the reader quotes a selection: a word broken by a hyphen at a line's end is made whole ("dom-" "inant" to "dominant"; before a capital the hyphen stays, "Al-" "Cu" to "Al-Cu"), pieces of one word that touch on a line are kept together ("CO" "2" to "CO2"), other words are spaced."""
+    text = ""
+    previous = None
     for index in covered:
-        parts.append(words[index][4])
-    return " ".join(parts)
+        word = words[index]
+        piece = word[4]
+        if previous is None:
+            text = piece
+        elif (previous[5], previous[6]) != (word[5], word[6]) and text[-1:] in ("-", "\u00ad") and text[-2:-1].isalpha():
+            text = (text[:-1] if piece[:1].islower() else text) + piece
+        elif (previous[5], previous[6]) == (word[5], word[6]) and word[0] - previous[2] < TOUCHING * (previous[3] - previous[1]):
+            text += piece
+        else:
+            text += " " + piece
+        previous = word
+    return text

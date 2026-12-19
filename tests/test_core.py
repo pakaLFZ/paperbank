@@ -161,3 +161,14 @@ def test_related_articles_box_cut_and_cite_line_dois_first():
     tf = "To cite this article: B Writer (2019) A title, J. X, 12:3, DOI: 10.1080/1234.2019.1 more 10.1/zzz"
     assert doi.cited(tf, policy.DEFAULT_POLICY["cite_line_patterns"], reach=60) == ["10.1080/1234.2019.1"]
     assert doi.candidates("[doi:10.1088/1367-2630/16/12/123016](http://dx.doi.org/10.1088/x)")[0] == "10.1088/1367-2630/16/12/123016"
+
+
+def test_tidy_makes_a_registry_record_plain_and_is_idempotent():
+    raw = {"type": "journal-article", "title": ["Energy &amp; Force\n  <sub>2</sub> regression"], "editor": [{}],
+           "author": [{"family": "Miret", "given": "S.", "sequence": "first"}, {"name": "The Consortium"}, {"affiliation": []}],
+           "original-title": [], "page": "", "article-number": "154104", "volume": "5"}
+    item = csl.tidy(raw)
+    assert item == {"type": "article-journal", "title": "Energy & Force 2 regression", "volume": "5", "page": "154104",
+                    "author": [{"family": "Miret", "given": "S."}, {"literal": "The Consortium"}], "article-number": "154104"}
+    assert csl.tidy(item) == item
+    assert csl.stored(raw, "ab" * 32)["title"] == "Energy & Force 2 regression"

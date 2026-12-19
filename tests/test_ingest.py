@@ -204,7 +204,7 @@ def test_doi_duplicate_of_other_length_is_reviewed_and_deleted_one_is_recorded(l
 
 
 def test_review_resolve_supplement_of_files_the_supplement(lib, drop):
-    from tests.test_cli import run
+    from test_cli import run
 
     drop("one", [ALPHA])
     [paper] = ingest()

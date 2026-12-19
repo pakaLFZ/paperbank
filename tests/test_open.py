@@ -8,11 +8,14 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import shutil
 import socket
+import tempfile
 import threading
 import time
 import urllib.request
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -47,6 +50,14 @@ def fake_vscode(path, status=b"200 OK"):
     return sock, got
 
 
+@pytest.fixture
+def socket_dir():
+    """A folder short enough for Unix sockets: macOS caps a socket's path at 104 bytes, and pytest's tmp_path there is longer."""
+    path = Path(tempfile.mkdtemp(prefix="pb-", dir="/tmp" if os.path.isdir("/tmp") else None))
+    yield path
+    shutil.rmtree(path, ignore_errors=True)
+
+
 def dead(path):
     sock = socket.socket(socket.AF_UNIX)
     sock.bind(str(path))
@@ -60,33 +71,33 @@ def test_request_and_answer_follow_vscode():
 
 
 @pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="VS Code's sockets are Unix sockets")
-def test_inherited_socket_first_then_newest(tmp_path):
+def test_inherited_socket_first_then_newest(socket_dir):
     for name in ("vscode-ipc-a.sock", "vscode-ipc-b.sock"):
-        dead(tmp_path / name)
+        dead(socket_dir / name)
         time.sleep(0.02)
-    order = vscode.sockets({"VSCODE_IPC_HOOK_CLI": str(tmp_path / "vscode-ipc-a.sock"), "XDG_RUNTIME_DIR": str(tmp_path)})
-    assert order == [str(tmp_path / "vscode-ipc-a.sock"), str(tmp_path / "vscode-ipc-b.sock")]
+    order = vscode.sockets({"VSCODE_IPC_HOOK_CLI": str(socket_dir / "vscode-ipc-a.sock"), "XDG_RUNTIME_DIR": str(socket_dir)})
+    assert order == [str(socket_dir / "vscode-ipc-a.sock"), str(socket_dir / "vscode-ipc-b.sock")]
 
 
 @pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="VS Code's sockets are Unix sockets")
-def test_dead_inherited_socket_falls_through_to_a_live_one(tmp_path):
-    dead(tmp_path / "vscode-ipc-old.sock")
-    live, got = fake_vscode(tmp_path / "vscode-ipc-live.sock")
+def test_dead_inherited_socket_falls_through_to_a_live_one(socket_dir):
+    dead(socket_dir / "vscode-ipc-old.sock")
+    live, got = fake_vscode(socket_dir / "vscode-ipc-live.sock")
     try:
-        env = {"VSCODE_IPC_HOOK_CLI": str(tmp_path / "vscode-ipc-old.sock"), "XDG_RUNTIME_DIR": str(tmp_path)}
-        assert vscode.open_in_editor("http://127.0.0.1:9/pdf/ab", env) == str(tmp_path / "vscode-ipc-live.sock")
+        env = {"VSCODE_IPC_HOOK_CLI": str(socket_dir / "vscode-ipc-old.sock"), "XDG_RUNTIME_DIR": str(socket_dir)}
+        assert vscode.open_in_editor("http://127.0.0.1:9/pdf/ab", env) == str(socket_dir / "vscode-ipc-live.sock")
     finally:
         live.close()
     assert got == [{"type": "openExternal", "uris": ["http://127.0.0.1:9/pdf/ab"]}]
 
 
 @pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="VS Code's sockets are Unix sockets")
-def test_a_refusal_stops_the_walk(tmp_path):
-    other, other_got = fake_vscode(tmp_path / "vscode-ipc-older.sock")
+def test_a_refusal_stops_the_walk(socket_dir):
+    other, other_got = fake_vscode(socket_dir / "vscode-ipc-older.sock")
     time.sleep(0.02)
-    refuses, _ = fake_vscode(tmp_path / "vscode-ipc-newer.sock", status=b"403 Forbidden")
+    refuses, _ = fake_vscode(socket_dir / "vscode-ipc-newer.sock", status=b"403 Forbidden")
     try:
-        assert vscode.open_in_editor("http://127.0.0.1:9/", {"XDG_RUNTIME_DIR": str(tmp_path)}) is None
+        assert vscode.open_in_editor("http://127.0.0.1:9/", {"XDG_RUNTIME_DIR": str(socket_dir)}) is None
     finally:
         other.close()
         refuses.close()

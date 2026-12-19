@@ -7,6 +7,7 @@ import json
 import sqlite3
 from pathlib import Path
 
+from . import csl as csl_mod
 from . import pages as pages_mod
 from .csl import year
 from .store import Store, read_json
@@ -35,6 +36,7 @@ CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, digest TEXT);
 """
 TABLES = ("papers", "papers_fts", "pages_fts", "pages_tri", "tags", "claims", "claims_fts", "measurements",
           "refs", "files")
+INDEXED_FORM = "csl-tidy/1"
 WATCHED = ("record.json", "pages.txt", "analysis.json", "tags.json", "crossref.json")
 
 
@@ -50,7 +52,7 @@ def connect(path: Path, readonly: bool = False) -> sqlite3.Connection:
 
 
 def folder_digest(folder: Path) -> str:
-    h = hashlib.sha256()
+    h = hashlib.sha256(INDEXED_FORM.encode())
     for name in WATCHED:
         path = folder / name
         if path.is_file():
@@ -80,7 +82,8 @@ def upsert(conn: sqlite3.Connection, folder: Path) -> None:
     record = read_json(folder / "record.json")
     paper = record["id"]
     delete(conn, paper)
-    item = record["csl"]
+    item = csl_mod.tidy(record["csl"])
+    record = {**record, "csl": item}
     analysis = read_json(folder / "analysis.json") or {}
     pages = pages_mod.untag((folder / "pages.txt").read_text(encoding="utf-8")) if (folder / "pages.txt").is_file() else []
     conn.execute(

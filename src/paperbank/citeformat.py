@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import re
+import warnings
 
-from .csl import year
+from .csl import tidy, year
 
 CSL_NAMESPACE = "http://purl.org/net/xbiblio/csl"
 NUMBER_LABEL = re.compile(r"^[\[(]?\d+[\].)]?\s*")
@@ -34,6 +35,7 @@ def braces(text: str) -> str:
 
 
 def to_bibtex(item: dict) -> str:
+    item = tidy(item)
     fields = [
         ("author", " and ".join(names(item))),
         ("title", item.get("title")),
@@ -54,6 +56,7 @@ def to_bibtex(item: dict) -> str:
 
 
 def to_ris(item: dict) -> str:
+    item = tidy(item)
     lines = [f"TY  - {RIS_TYPE.get(item.get('type', ''), 'GEN')}"]
     lines += [f"AU  - {name}" for name in names(item)]
     for tag, value in (("TI", item.get("title")), ("JO", item.get("container-title")),
@@ -81,8 +84,15 @@ def to_text(items: list[dict], style: str) -> list[str]:
     except ImportError:
         raise Refusal("missing_extra", "citeproc-py for formatted citations",
                       "pip install 'paperbank[cite]'") from None
-    clean = [{k: v for k, v in item.items() if k != "citation-key"} for item in items]
-    source = CiteProcJSON(clean)
+    clean = []
+    for n, item in enumerate(items):
+        kept = {k: v for k, v in tidy(item).items() if k != "citation-key"}
+        kept.setdefault("id", f"item-{n}")
+        kept.setdefault("type", "article")
+        clean.append(kept)
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message="The following arguments for", module="citeproc")
+        source = CiteProcJSON(clean)
     try:
         csl_style = CitationStylesStyle(style, validate=False)
     except Exception:

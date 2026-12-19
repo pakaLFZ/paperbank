@@ -31,6 +31,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from . import csl as csl_mod
 from . import index as index_mod
 from . import search as search_mod
 from .identity import resolve_prefix
@@ -258,7 +259,10 @@ def make_handler(store: Store, loads: Loads | None = None):
             if path.startswith("/api/show/"):
                 paper = resolve_prefix(path.rsplit("/", 1)[1], ids)
                 folder = store.paper_dir(paper)
-                return self.json({"record": read_json(folder / "record.json"),
+                record = read_json(folder / "record.json") or {}
+                if record.get("csl"):
+                    record["csl"] = csl_mod.tidy(record["csl"])
+                return self.json({"record": record,
                                   "analysis": read_json(folder / "analysis.json")})
             if path.startswith("/pdf/"):
                 paper = resolve_prefix(path.rsplit("/", 1)[1], ids)
@@ -281,6 +285,7 @@ def serve_forever(store: Store, port: int) -> None:
     sweep = threading.Timer(1.0, lambda: handler.page_pictures.sweep(store.library_ids()))
     sweep.daemon = True
     sweep.start()
+    threading.Thread(target=index_mod.refresh, args=(store,), daemon=True).start()
     server.serve_forever()
 
 

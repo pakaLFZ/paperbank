@@ -241,6 +241,8 @@ def test_sentence_found_across_hyphen_break_and_split_subscript():
     assert rects == [[0.31, 0.1, 0.5, 0.2], [0.05, 0.3, 0.28, 0.42]]
     assert sentence.occurrences("of", words + [(80, 30, 90, 40, "of", 0, 1)]) == [[3], [7]]
     assert sentence.occurrences("...", words) == []
+    assert sentence.matched_text(words, hits[0]) == "adsorption of CO2"
+    assert sentence.matched_text([(0, 0, 30, 10, "Al-", 0, 0), (0, 12, 20, 22, "Cu", 0, 1), (24, 12, 40, 22, "alloys", 0, 1)], [0, 1, 2]) == "Al-Cu alloys"
 
 
 def test_agent_highlights_a_sentence(http):

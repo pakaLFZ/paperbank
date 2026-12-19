@@ -203,6 +203,7 @@ export const api = {
   invitations: () => call<{ invitations: Invitation[] }>("GET", "/api/invitations?pending=1"),
   answer: (id: string, answer: "followed" | "declined") => call<Invitation>("POST", `/api/invitations/${id}`, { answer }),
   cite: (paper: string) => call<Citation>("GET", `/api/cite/${paper}`),
+  format: (item: Record<string, unknown>) => call<{ text: string | null; style: string }>("POST", "/api/format", { item }),
   settings: () => call<Settings>("GET", "/api/settings"),
   saveSettings: (changes: Partial<Pick<Settings, "cite_style" | "ingest_jobs">>) => call<Settings>("PATCH", "/api/settings", changes),
   inbox: () => call<{ running: boolean; files: Dropped[] }>("GET", "/api/inbox"),

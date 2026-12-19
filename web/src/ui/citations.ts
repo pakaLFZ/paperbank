@@ -30,30 +30,19 @@ export function prefetchCitation(paper: string): void {
   void citation(paper).catch(() => undefined);
 }
 
-/*
- * A cited paper that is not in the library, by its DOI: the registry's citation of it in the chosen style (Settings),
- * asked of doi.org by content negotiation from the reader itself, once per DOI.
- */
+/* A cited paper that is not in the library, by its DOI: the registry's record of it (CSL-JSON from doi.org, asked from the reader itself), formatted by the library's server in the chosen style (Settings) with the same styles and formatter as the Cite menu, once per DOI. doi.org's own formatted text is not used: it printed "Edited by ," for an empty editor, glued list numbers to the names, dropped article numbers and knows no Vancouver. */
 const works = new Map<string, Promise<string>>();
-let style: Promise<string> | null = null;
-
-function chosenStyle(): Promise<string> {
-  if (!style) {
-    style = api.settings().then((found) => found.cite_style);
-    style.catch(() => (style = null));
-  }
-  return style;
-}
 
 export function citedWork(doi: string): Promise<string> {
   let pending = works.get(doi);
   if (!pending) {
-    pending = chosenStyle().then(async (chosen) => {
-      const answer = await fetch(`https://doi.org/${doi}`, { headers: { Accept: `text/x-bibliography; style=${chosen}` } });
-      const text = answer.ok ? (await answer.text()).replace(/<[^>]+>/g, "").trim() : "";
+    pending = (async () => {
+      const answer = await fetch(`https://doi.org/${doi}`, { headers: { Accept: "application/vnd.citationstyles.csl+json" } });
+      if (!answer.ok) throw new Error(`no record for ${doi}`);
+      const { text } = await api.format(await answer.json());
       if (!text) throw new Error(`no citation for ${doi}`);
       return text;
-    });
+    })();
     pending.catch(() => works.delete(doi));
     works.set(doi, pending);
   }
@@ -64,5 +53,4 @@ export function forgetCitations(): void {
   asked.clear();
   answered.clear();
   works.clear();
-  style = null;
 }

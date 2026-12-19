@@ -12,6 +12,8 @@
                                          its notes deleted
   GET    /api/cite/<id>?style=           {bibtex, ris, text, style}: the citation from the stored CSL record, text in
                                          the chosen style (Settings) unless ?style= names another; null without [cite]
+  POST   /api/format                     {item, style?}: {text, style}: a registry CSL-JSON item (a cited paper the reader
+                                         fetched from doi.org) in the chosen style, as /api/cite formats; null without [cite]
   GET    /api/settings                   {cite_style, cite_styles: [{key, label, example}], ingest_jobs}: each example is one built-in
                                          paper (Vaswani et al. 2017) in that style
   PATCH  /api/settings                   {cite_style?, ingest_jobs?}: ingest_jobs (1-16) is how many dropped papers are read and
@@ -371,6 +373,12 @@ def route(handler, method: str, path: str, args: dict, body: dict, conn, notes: 
     if method == "GET" and path.startswith("/api/cite/"):
         style = args.get("style") or notes.setting("cite_style", citestyles.DEFAULT)
         handler.json(cite(conn, resolve_prefix(path.rsplit("/", 1)[1], ids), style))
+        return True
+    if method == "POST" and path == "/api/format":
+        if not isinstance(body.get("item"), dict):
+            raise Refusal("no_item", "a CSL-JSON item as {\"item\": {...}}", "POST /api/format {\"item\": <CSL-JSON>}")
+        style = body.get("style") or notes.setting("cite_style", citestyles.DEFAULT)
+        handler.json({"text": formatted({**body["item"], "id": "cited"}, style), "style": style})
         return True
     if path == "/api/settings" and method in ("GET", "PATCH"):
         if method == "PATCH" and "cite_style" in body:
