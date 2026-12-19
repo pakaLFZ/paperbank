@@ -6,7 +6,8 @@ import type { Folder, Paper } from "../api";
 import { readSoon } from "../library/PaperRow";
 import { linkClick, readHref } from "../nav";
 import { IconButton } from "../ui/controls";
-import { bounds, box, curve, layout, type MapLink, type MapNode, type Measure } from "./mapLayout";
+import { MapLinks } from "./MapLinks";
+import { bounds, box, layout, type MapLink, type MapNode, type Measure } from "./mapLayout";
 import { travelName } from "./model";
 
 const MARGIN = 40;
@@ -187,14 +188,7 @@ export function MapView({ folders, papers, open, onToggle }: {
           if (event.target === event.currentTarget) setGlide(false);
         }}
       >
-        <svg className="pb-map-links" width="1" height="1" aria-hidden="true">
-          {links.map((link) => (
-            <path key={link.key} className="pb-map-link" pathLength={1} style={{ d: `path("${curve(link)}")` } as CSSProperties} />
-          ))}
-          {leaving.links.map((link) => (
-            <path key={`gone:${link.key}`} className="pb-map-link is-leaving" pathLength={1} style={{ d: `path("${curve(link)}")` } as CSSProperties} />
-          ))}
-        </svg>
+        <MapLinks links={links} leaving={leaving.links} />
         {nodes.map((node) => (
           <Node key={node.key || "library"} node={node} papers={papers} onToggle={toggle} />
         ))}

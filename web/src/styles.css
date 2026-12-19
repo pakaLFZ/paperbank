@@ -712,7 +712,6 @@
   stroke-width: 1.25;
   stroke-linecap: round;
   stroke-dasharray: 1;
-  transition: d var(--move) var(--ease);
   animation: pb-draw var(--move) var(--ease);
   vector-effect: non-scaling-stroke;
 }
