@@ -1,43 +1,137 @@
+<div align="center">
+
 # paperbank
 
-paperbank is a paper library that an AI agent can operate as fully as a person. Every PDF is kept under the sha256 of its bytes, with a citation record from the DOI registry (CSL-JSON), page-tagged text, a full-text index, and optionally a per-paper analysis whose every quote is located on its page by code. You read and annotate the papers in a reader; an agent reads, searches, cites, answers your notes and shows you places through the same library.
+**The paper library you and your AI agent share.**
+
+File every PDF once. Read it in a fast, quiet reader. Let your agent search, quote, cite and discuss it with you,
+with every page number real and every citation from the DOI registry.
+
+[![Release](https://img.shields.io/github/v/release/pakaLFZ/paperbank?label=desktop%20app&color=111)](https://github.com/pakaLFZ/paperbank/releases/latest) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-111)](LICENSE) [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-111)](#the-python-package) [![macOS | Windows | Linux](https://img.shields.io/badge/runs%20on-macOS%20%7C%20Windows%20%7C%20Linux-111)](#get-started) [![MCP](https://img.shields.io/badge/agents-CLI%20%2B%20MCP-111)](#for-ai-agents)
+
+[**Download the app**](https://github.com/pakaLFZ/paperbank/releases/latest) · [Get started](#get-started) · [Features](#features) · [For AI agents](#for-ai-agents) · [Reference](#reference)
+
+</div>
+
+<br>
+
+![The paperbank reader: a paper with highlights, and a note thread where the reader asks a question and the agent answers with the page it found](docs/images/reader-notes.png)
+
+<p align="center"><sub>An agent highlighted the key sentence and explained it. You asked a follow-up in the margin; it answered with the page and figure it read.</sub></p>
+
+## Why paperbank
+
+Reference managers were built for a person clicking. Chat-with-PDF tools answer fast, but their quotes float free of the page. paperbank is a library where **your agent is a first-class user** and **nothing it writes can corrupt the record**.
+
+| | |
+|---|---|
+| **Your agent works in the library, not beside it** | Every action is a command with one JSON answer, or an MCP tool. Agents see the page you are on, highlight sentences, reply in your note threads and send a *Show me* that scrolls you to the place. |
+| **Every page number is real** | Citation records come only from the DOI registry (Crossref, DataCite). An analysis quote is located on its page by code, and a claim with no located quote is dropped. |
+| **Your papers never move, never vanish** | A paper's id is the sha256 of its PDF. Nothing is deleted except a proven duplicate; every doubt waits in a review folder. |
+| **Your machines, one window** | A library on a cluster over ssh and one on your laptop, side by side in the desktop app, copied and synced with all their notes. |
+
+## Features
+
+| Area | Feature | What you get |
+|---|---|---|
+| **Filing** | Drop to add | Drop PDFs or whole folders on the Library, or into `inbox/`. Each is matched to its DOI, confirmed against the page text, and filed with a CSL-JSON record. |
+| | Duplicates and supplements | Byte-identical copies and confirmed same-DOI copies are removed; an accepted manuscript gives way to its publisher version; Supporting Information is linked to its article. |
+| | Documents without a DOI | Manuals, theses and reports are filed by stating their title, authors and year, once. |
+| **Finding** | One search box | Titles, authors and the full text at once, with the page of every hit. `--exact` finds formulas and codes such as `Al(HCOO)3`. |
+| | Topics | The library sorted into folders by topic automatically, shown as a mind map, an outline or folders. Pins stay on top. |
+| | Beyond the library | Search OpenAlex, walk citations forwards and backwards, and keep lists of papers to fetch. |
+| **Reading** | A fast reader | The first page shows at once; zoom and pinch stay smooth; one or two pages side by side; contents with page numbers; find in the paper; dark mode. |
+| | Citation cards | Point at `[14]` and the reference appears, formatted, with its DOI and a copy button. A paper already in your library opens in a new window with one click. |
+| | Figure previews | Point at "Fig. 3" and the figure itself appears with its caption; click for full screen with zoom. |
+| **Notes** | Marks | Highlight, underline, draw, mark an area, write on the page, pin a comment. Marks live beside the PDF, never inside it. |
+| | Comments | Markdown with LaTeX, `@` links to other papers, attached files and images, a thread of replies from you and your agents. |
+| | Notes page | Every note as a card with its quote and reference, searchable and filtered by colour, tag or thread. |
+| | Export | The PDF with your marks as standard annotations, or your notes as Markdown with references. |
+| **Citing** | 19 styles | Harvard, APA, Chicago, MLA, IEEE, Vancouver, Nature, Science, ACS, RSC, APS, AIP and more; BibTeX, RIS and CSL-JSON from the command line. |
+| **Agents** | CLI and MCP | `search`, `read`, `cite`, `notes`, `invite`, `viewing`, `open`: one JSON envelope each, and every refusal names the command that fixes it. `paperbank mcp` serves the same as MCP tools. |
+| | Grounded analysis | Optional per-paper analysis (question, claims, methods, measurements, limitations) where every quote is checked against its page. |
+| **Desktop app** | macOS and Windows | Any number of devices: ssh hosts and folders on this computer. Copy papers between them, or sync two libraries both ways, notes included. `paperbank://` links open a paper at a page. |
+
+## A closer look
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/library.png" alt="The Library: pinned papers first, then every paper with its authors and year"><br><sub><b>The Library.</b> Pinned papers first; one search over titles, authors and the full text.</sub></td>
+<td width="50%"><img src="docs/images/search.png" alt="Search results for dispersion correction: matching papers, then every page in the text where the words appear"><br><sub><b>Full-text search.</b> Matching papers, then every page that mentions your words.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/citation-card.png" alt="A citation card over the reference [14]: the formatted reference with its DOI and a copy button"><br><sub><b>Citation cards.</b> Point at a reference number to read it in your chosen style.</sub></td>
+<td><img src="docs/images/notes.png" alt="The Notes page: highlighted quotes as cards with their comments and references"><br><sub><b>Notes.</b> Every quote, comment and reply across the library, as cards.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/topics.png" alt="The Topics map: the library in the middle, topic folders branching out to their papers"><br><sub><b>Topics.</b> Folders made from the papers themselves, as a mind map.</sub></td>
+<td><img src="docs/images/dark.png" alt="The reader in dark mode with the contents pane and a note open"><br><sub><b>Dark mode</b>, with the paper's contents and its notes.</sub></td>
+</tr>
+</table>
+
+<sub>The papers shown are open-access arXiv preprints under CC BY 4.0, among them Valeeva et al., [A fast summation method for the DFT-D3 dispersion correction](https://arxiv.org/abs/2607.15103).</sub>
+
+## How it compares
+
+| | paperbank | A typical reference manager | A chat-with-PDF tool |
+|---|:---:|:---:|:---:|
+| An agent can drive every action from a shell | ✓ | | |
+| Agent replies live in your note threads, on the page | ✓ | | |
+| Quotes located on the PDF page by code | ✓ | | |
+| Citation records only from the DOI registry | ✓ | partly | |
+| Library files on your own machines | ✓ | ✓ | |
+| Library on a remote server, read from a laptop | ✓ | | |
+| Free and open source | ✓ | some | |
+
+## Get started
+
+| You want to | Do this |
+|---|---|
+| **Read and annotate** on macOS or Windows | Download the app from [Releases](https://github.com/pakaLFZ/paperbank/releases/latest): `.dmg` for Apple Silicon Macs, `.exe` for Windows. Add a device in Settings: an ssh host running paperbank, or a folder on this computer. |
+| **Run a library** on a server or laptop | Install the Python package from a checkout and point it at a folder (below). |
+| **Give it to your agent** | Point the agent at [AGENTS.md](AGENTS.md) and the skill [skills/paperbank/SKILL.md](skills/paperbank/SKILL.md), or run `paperbank mcp`. |
+
+```bash
+git clone https://github.com/pakaLFZ/paperbank && cd paperbank
+python3 -m venv .venv && .venv/bin/pip install -e '.[docling,pymupdf,cite]'
+.venv/bin/paperbank init --root ~/papers --mailto you@example.org
+
+cp ~/Downloads/*.pdf ~/papers/inbox/
+.venv/bin/paperbank ingest                       # file them by DOI
+.venv/bin/paperbank search 'dispersion correction'
+.venv/bin/paperbank                              # open the reader in your browser
+```
+
+---
+
+# Reference
+
+Everything below is the full manual: what each form does, every command, the data layout and what ingest decides. A person or an agent given only this README and `--help` can run paperbank on their own papers.
 
 The same library comes in three forms, built from one source:
 
 | Form | For | Start with |
 |---|---|---|
-| **A desktop app** (Windows, macOS) | Reading a library that lives on a server (over ssh, with your key) and one on your own computer, in one window, and copying papers between them | [The desktop app](#the-desktop-app) |
+| **A desktop app** (Windows, macOS) | Reading libraries on ssh hosts and on your own computer in one window, and copying papers between them | [The desktop app](#the-desktop-app) |
 | **A Python package and command line** | Running a library on a server or a laptop: ingest, search, read, cite, analyse; and the reader in a browser | [The Python package](#the-python-package) |
 | **Tools for AI agents** | Every action as a CLI verb with one JSON answer, and as MCP tools | [For AI agents](#for-ai-agents) |
 
 What a paper, a note or a citation is, is the same in all three, because the app and the browser show the same web app and talk to the same server.
 
-**The Library.** One search over titles, authors and the full text; pinned papers first.
-
-![The Library: one search over titles, authors and the full text, pinned papers first](docs/images/home.png)
-
-**Reading a paper.** The paper's label and title on the left of the top row, the tools on the right, the window buttons in the same row.
-
-![The reader: the paper's label and title on the left of the top row, the tools on the right](docs/images/reading.png)
-
-**Contents and notes.** The left pane is the paper's structure with page numbers, folding open section by section; the right pane holds the paper's notes.
-
-![The reader with the contents pane (the paper's sections and their pages) and the notes pane open](docs/images/contents.png)
-
-The paper shown is Valeeva et al., [A fast summation method for the DFT-D3 dispersion correction](https://arxiv.org/abs/2607.15103) (arXiv, CC BY 4.0).
-
 ## The desktop app
 
-The app is the reader in its own window. Its title row is the page's own top row, with the minimise, maximise and close buttons in it. A device picker in that row chooses between two libraries:
+The app is the reader in its own window. Its title row is the page's own top row, with the minimise, maximise and close buttons in it. A device picker in that row chooses which library the window shows:
 
 | Device | What it is |
 |---|---|
-| **Cloud (host)** | A library on an ssh host. The app starts or finds `paperbank serve` there and forwards it here with your own `ssh` and key |
-| **This device** | A library on this computer (`~/Documents/paperbank` by default), served by a pip-installed paperbank |
+| **An ssh host** | A library on a server. The app starts or finds `paperbank serve` there and forwards it here with your own `ssh` and key |
+| **A folder on this computer** | A library on this computer (`~/Documents/paperbank` by default), served by a pip-installed paperbank |
 
-A paper copies from one to the other whole, with its notes, from its row in the Library; nothing is ingested or analysed again. Agents on the host move the window with `paperbank open <id> --page N`, and `paperbank://read/<id>?page=N` links open it at a place.
+Devices are added, edited and removed in Settings, Devices; there can be any number. A paper copies from one device to another whole, with its notes, from its row in the Library, and Sync copies every paper one library lacks, one way or both; nothing is ingested or analysed again. Agents on the host move the window with `paperbank open <id> --page N`, and `paperbank://read/<id>?page=N` links open it at a place.
 
-Build it from a checkout, with Node, pnpm, stable Rust and the platform's [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/):
+![The desktop app on Windows: the Library of a library on an ssh host, with the device picker in the title row](docs/images/home.png)
+
+Download it from [Releases](https://github.com/pakaLFZ/paperbank/releases/latest), or build it from a checkout, with Node, pnpm, stable Rust and the platform's [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/):
 
 ```sh
 cd web
@@ -46,18 +140,20 @@ pnpm desktop:build        # a portable binary: src-tauri/target/release/paperban
 pnpm desktop:bundle       # or an installer for this platform
 ```
 
-On first start it writes `connection.json` in its config folder (`%APPDATA%/org.paperbank.desktop/` on Windows, `~/Library/Application Support/org.paperbank.desktop/` on macOS):
+The devices are kept in `connection.json` in the app's config folder (`%APPDATA%/org.paperbank.desktop/` on Windows, `~/Library/Application Support/org.paperbank.desktop/` on macOS), written by Settings:
 
 ```json
 {
-  "cloud": {"host": "cluster.example.org", "user": "me", "key": "~/.ssh/id_ed25519"},
-  "local": {"root": "~/Documents/paperbank", "paperbank": "paperbank"}
+  "devices": [
+    {"id": "cloud", "name": "Cloud", "kind": "ssh", "host": "cluster.example.org", "user": "me", "key": "~/.ssh/id_ed25519"},
+    {"id": "local", "name": "This device", "kind": "local", "root": "~/Documents/paperbank", "paperbank": "paperbank"}
+  ]
 }
 ```
 
-The host needs paperbank on the login shell's `PATH` and its host key in `~/.ssh/known_hosts`; this device needs `pip install "paperbank[pymupdf,cite]"` for its own library.
+A file in the older form `{"cloud": {...}, "local": {...}}` is read as these two devices. An ssh host needs paperbank on the login shell's `PATH` and its host key in `~/.ssh/known_hosts` (the app's setup guide can add it); a folder on this computer needs `pip install "paperbank[pymupdf,cite]"`.
 
-- What it must do: [spec/app/desktop.md](spec/app/desktop.md).
+- What it must do: [spec/app/desktop.md](spec/app/desktop.md), [spec/app/settings.md](spec/app/settings.md).
 
 ## The Python package
 
