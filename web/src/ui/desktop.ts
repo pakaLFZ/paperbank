@@ -12,7 +12,7 @@ export const PLATFORM: Platform = !DESKTOP ? "other" : /Mac/.test(navigator.user
 
 /** Width of the minimise, maximise and close buttons on Windows (three 46 px buttons, flush with the edge, as Windows draws them), and of the traffic lights on macOS. */
 export const CAPTION_RIGHT = PLATFORM === "windows" ? 138 : 0;
-export const CAPTION_LEFT = PLATFORM === "macos" ? 76 : 0;
+export const CAPTION_LEFT = PLATFORM === "macos" ? 82 : 0;
 
 if (DESKTOP) {
   const root = document.documentElement.style;

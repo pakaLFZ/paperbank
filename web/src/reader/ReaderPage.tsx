@@ -726,7 +726,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
         className="matte fixed inset-x-0 top-0 z-30 h-10"
         aria-hidden
       />
-      <div className="pointer-events-none fixed left-[calc(8px+var(--pb-caption-left,0px))] right-[calc(8px+var(--pb-caption-right,0px))] top-0 z-30 flex h-10 items-center gap-3">
+      <div className="pointer-events-none fixed left-[calc(8px+var(--pb-caption-left,0px))] right-[calc(8px+var(--pb-caption-right,0px))] top-0 z-30 flex h-10 select-none items-center gap-3">
       <div data-tauri-drag-region className="pointer-events-auto flex min-w-0 flex-1 items-center gap-1">
         <a href="/" onClick={(event) => linkClick(event, "/")} aria-label="Library" className="inline-flex size-8 items-center justify-center rounded-[var(--radius-control)] text-[var(--color-ink-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-ink)]">
           <ArrowLeft size={16} strokeWidth={1.7} />
@@ -734,8 +734,8 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
         <IconButton label={left ? "Hide contents" : "Contents"} onClick={() => setLeft(!left)} active={false}>
           <PanelLeft size={16} strokeWidth={1.6} />
         </IconButton>
-        <span data-tauri-drag-region className="ml-1 min-w-0 truncate text-[13px] text-[var(--color-ink-faint)]">
-          {shown ? <span className="text-[var(--color-ink-muted)]">{shown.label}</span> : null}
+        <span data-tauri-drag-region className="ml-1 min-w-0 cursor-default truncate text-[13px] text-[var(--color-ink-faint)]">
+          {shown ? <span className="pointer-events-none text-[var(--color-ink-muted)]">{shown.label}</span> : null}
           {shown ? `  ${shown.title}` : ""}
         </span>
       </div>

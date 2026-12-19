@@ -15,7 +15,7 @@ export function TopBar({ place, children }: { place: "library" | "topics" | "not
   return (
     <header
       data-tauri-drag-region
-      className="matte sticky top-0 z-20 flex h-10 items-center gap-1 pl-[calc(8px+var(--pb-caption-left,0px))] pr-[calc(8px+var(--pb-caption-right,0px))]"
+      className="matte sticky top-0 z-20 flex h-10 select-none items-center gap-1 pl-[calc(8px+var(--pb-caption-left,0px))] pr-[calc(8px+var(--pb-caption-right,0px))]"
     >
       {place === "settings" ? <BackButton /> : null}
       <nav data-tauri-drag-region className="flex items-center gap-0.5" aria-label="Places">

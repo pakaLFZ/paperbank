@@ -8,6 +8,12 @@ use crate::links;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tauri::{AppHandle, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
+/// Where macOS's traffic lights stand (tao's inset: x of the close button, y below which it ends), so their centres
+/// sit on the 40 px top row's centre line, as the page's own buttons do, and the close button's centre is 20 px from the
+/// left edge, at the centre of the window's rounded corner (web/src/ui/desktop.ts keeps 82 px clear).
+#[cfg(target_os = "macos")]
+const TRAFFIC_LIGHTS: (f64, f64) = (13.0, 22.0);
+
 /// Windows opened so far: the first is "main", the others "reader-1", "reader-2", ... (capabilities/default.json).
 static OPENED: AtomicUsize = AtomicUsize::new(0);
 
@@ -66,6 +72,9 @@ pub fn open(app: &AppHandle, banks: &[&Bank], start: Option<&str>) -> tauri::Res
     #[cfg(windows)]
     let builder = builder.decorations(false);
     #[cfg(target_os = "macos")]
-    let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(TRAFFIC_LIGHTS.0, TRAFFIC_LIGHTS.1));
     builder.build()
 }
