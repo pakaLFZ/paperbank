@@ -1,5 +1,5 @@
-import { AnnotationMode, getDocument, GlobalWorkerOptions, PDFWorker, type PDFDocumentLoadingTask, type PDFDocumentProxy } from "pdfjs-dist";
-import { EventBus, PDFFindController, PDFLinkService, PDFViewer, RenderingStates, SpreadMode } from "pdfjs-dist/web/pdf_viewer.mjs";
+import { AnnotationMode, getDocument, GlobalWorkerOptions, OutputScale, PDFWorker, type PDFDocumentLoadingTask, type PDFDocumentProxy } from "pdfjs-dist";
+import { EventBus, PDFFindController, PDFLinkService, PDFPageView, PDFViewer, RenderingStates, SpreadMode } from "pdfjs-dist/web/pdf_viewer.mjs";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { server } from "../api";
 
@@ -53,60 +53,146 @@ export function preload(paper: string, page = 1): void {
   new Image().src = pictureUrl(paper, page);
 }
 
-/* A whole page at fit width on a 2x screen (about 8.4 million pixels) is one sharp canvas, drawn once. Zoomed past about 140 % of that, pdf.js draws a sharp canvas of the visible part only (its detail canvas), which it redraws on every scroll step, so text stays crisp at any zoom. */
+/* A whole page at fit width on a 2x screen (about 8.4 million pixels) is one sharp canvas, drawn once. Zoomed past about 140 % of that, pdf.js draws a sharp canvas of the visible part only (its detail canvas), over a canvas of the whole page, so text stays crisp at any zoom. The detail canvas may be twice as large as a page's: it then reaches about three quarters of a view past every edge of the view, so a drag across the page stays inside it. */
 const MAX_CANVAS_PIXELS = 2 ** 24;
-/* Once the visible pages are drawn, pdf.js draws one more; this many are drawn ahead in the scroll direction, so reading on finds them ready. They fit pdf.js's cache of ten drawn pages. They are drawn only once scrolling and zooming have paused this long, so a fast scroll or a zoom draws nothing it does not show. */
+const DETAIL_PIXELS = 2 ** 25;
+/* Once the visible pages are drawn, this many more are drawn ahead in the scroll direction, so reading on finds them ready: all of them once scrolling and zooming have paused QUIET_MS, the next one (the next pair in two-page mode) at once while the view moves slowly. A page ahead is drawn only if it begins within AHEAD_VIEWS view heights. They fit pdf.js's cache of ten drawn pages. */
 const PAGES_AHEAD = 3;
 const QUIET_MS = 150;
+const AHEAD_VIEWS = 6;
+/* No scroll event for this long: the view stands still. Faster than FAST view heights a second nothing can be read, so nothing is drawn. */
+const STILL_MS = 100;
+const FAST = 4;
+/* pdf.js shows a page it is still drawing after this long, and at once when its drawing is paused. Its picture stays until it is drawn whole instead; only an endless wait also covers the pause. */
+const NEVER_HALF_DRAWN = Infinity;
 
-type PageView = { id: number; pdfPage: unknown; renderingState: number; setPdfPage: (page: unknown) => void };
+/* Zoomed past the cap, pdf.js draws the whole page at a quarter of the capped size under its sharp canvas of the visible part, so a pan that outruns the sharp part shows a blur. The whole page is drawn at the cap itself instead: what a pan uncovers is only a little soft until the sharp part follows. */
+type Sized = { viewport: { width: number; height: number }; outputScale: OutputScale; maxCanvasPixels: number; maxCanvasDim: number; capCanvasAreaFactor: number };
+const updatePage = PDFPageView.prototype.update;
+PDFPageView.prototype.update = function (this: PDFPageView, ...args: Parameters<typeof updatePage>) {
+  updatePage.apply(this, args);
+  const view = this as unknown as Sized;
+  const whole = new OutputScale();
+  if (whole.limitCanvas(view.viewport.width, view.viewport.height, view.maxCanvasPixels, view.maxCanvasDim, view.capCanvasAreaFactor)) view.outputScale = whole;
+};
+const updateVisibleArea = PDFPageView.prototype.updateVisibleArea;
+PDFPageView.prototype.updateVisibleArea = function (this: PDFPageView, ...args: Parameters<typeof updateVisibleArea>) {
+  const view = this as unknown as Sized;
+  const { maxCanvasPixels, capCanvasAreaFactor } = view;
+  if (maxCanvasPixels > 0) {
+    view.maxCanvasPixels = DETAIL_PIXELS;
+    view.capCanvasAreaFactor = -1;
+  }
+  try {
+    updateVisibleArea.apply(this, args);
+  } finally {
+    view.maxCanvasPixels = maxCanvasPixels;
+    view.capCanvasAreaFactor = capCanvasAreaFactor;
+  }
+};
+
+type PageView = { id: number; div: HTMLElement; pdfPage: unknown; renderingState: number; setPdfPage: (page: unknown) => void };
 type VisiblePages = { first?: { id: number }; last?: { id: number } };
 
 class ReadAheadViewer extends PDFViewer {
-  #movedAt = 0;
+  #scrolledAt = 0;
+  #scaledAt = 0;
+  #speed = 0;
+  #at: [number, number] = [0, 0];
+  #pressed = false;
   #held = false;
   #wake: number | undefined;
+  #listening = new AbortController();
 
   constructor(options: ConstructorParameters<typeof PDFViewer>[0]) {
     super(options);
     this.eventBus.on("scalechanging", () => {
-      this.#movedAt = performance.now();
+      this.#scaledAt = performance.now();
     });
     const queue = this.renderingQueue;
     if (queue) {
       const highest = queue.isHighestPriority.bind(queue);
-      queue.isHighestPriority = (view) => !this.#held && highest(view);
+      queue.isHighestPriority = (view) => !this.#wait() && highest(view);
     }
+    const press = (event: PointerEvent) => {
+      this.#pressed = event.buttons !== 0;
+      if (!this.#pressed) this.#draw();
+    };
+    for (const name of ["pointerdown", "pointerup", "pointercancel"] as const) window.addEventListener(name, press, { capture: true, passive: true, signal: this.#listening.signal });
   }
 
   _scrollUpdate(): void {
-    this.#movedAt = performance.now();
+    const now = performance.now();
+    const { scrollLeft, scrollTop, clientHeight } = this.container;
+    const passed = now - this.#scrolledAt;
+    this.#speed = passed < STILL_MS ? (Math.hypot(scrollLeft - this.#at[0], scrollTop - this.#at[1]) / Math.max(passed, 4) / clientHeight) * 1000 : 0;
+    this.#at = [scrollLeft, scrollTop];
+    this.#scrolledAt = now;
     super._scrollUpdate();
   }
 
-  /** While held (the pen is down) pdf.js draws nothing, so the pen has the page's thread to itself: a page being drawn stops at its next step, and goes on when the hold ends. */
+  /** How long pdf.js must still draw nothing, in ms; 0 when it may draw. It waits while held, while the view moves too fast to read, and while a mouse button moves it (the right button, the scrollbar's thumb): a page being drawn stops at its next step and goes on when the wait ends. */
+  #wait(): number {
+    if (this.#held) return Infinity;
+    const still = STILL_MS - (performance.now() - this.#scrolledAt);
+    if (still <= 0) return 0;
+    return this.#pressed || this.#speed > FAST ? still : 0;
+  }
+
+  #draw(): void {
+    this.renderingQueue?.renderHighestPriority(this._getVisiblePages());
+  }
+
+  #drawIn(ms: number): void {
+    window.clearTimeout(this.#wake);
+    if (Number.isFinite(ms)) this.#wake = window.setTimeout(() => this.#draw(), ms + 1);
+  }
+
+  /** While held (the pen is down) pdf.js draws nothing, so the pen has the page's thread to itself. */
   hold(held: boolean): void {
     if (this.#held === held) return;
     this.#held = held;
-    if (!held) this.renderingQueue?.renderHighestPriority(this._getVisiblePages());
+    if (!held) this.#draw();
+  }
+
+  stop(): void {
+    window.clearTimeout(this.#wake);
+    this.#listening.abort();
   }
 
   forceRendering(currentlyVisiblePages?: VisiblePages): boolean {
-    if (this.#held) return false;
-    if (super.forceRendering(currentlyVisiblePages)) return true;
-    const quiet = performance.now() - this.#movedAt;
-    if (quiet < QUIET_MS) {
-      window.clearTimeout(this.#wake);
-      this.#wake = window.setTimeout(() => this.renderingQueue?.renderHighestPriority(this._getVisiblePages()), QUIET_MS - quiet);
+    const wait = this.#wait();
+    if (wait) {
+      this.#drawIn(wait);
       return false;
+    }
+    if (super.forceRendering(currentlyVisiblePages)) return true;
+    const now = performance.now();
+    const zoomed = now - this.#scaledAt;
+    if (zoomed < QUIET_MS) {
+      this.#drawIn(QUIET_MS - zoomed);
+      return false;
+    }
+    let ahead = PAGES_AHEAD;
+    const quiet = now - this.#scrolledAt;
+    if (quiet < QUIET_MS) {
+      ahead = this.spreadMode === SpreadMode.NONE ? 1 : 2;
+      this.#drawIn(QUIET_MS - quiet);
     }
     const visible = currentlyVisiblePages ?? (this._getVisiblePages() as VisiblePages);
     if (!visible.first || !visible.last || !this.pdfDocument || !this._pages) return false;
-    const step = this.scroll.down ? 1 : -1;
-    const from = this.scroll.down ? visible.last.id : visible.first.id;
-    for (let k = 1; k <= PAGES_AHEAD; k++) {
+    const box = this.container.getBoundingClientRect();
+    /* On the first page the way on is down, on the last it is up, whichever way the view last moved (a paper just opened has often moved up a little while it was laid out). */
+    const down = visible.first.id === 1 || (visible.last.id !== this.pagesCount && this.scroll.down);
+    const step = down ? 1 : -1;
+    const from = down ? visible.last.id : visible.first.id;
+    for (let k = 1; k <= ahead; k++) {
       const view: PageView | undefined = this._pages[from + step * k - 1];
-      if (!view || view.renderingState === RenderingStates.FINISHED) continue;
+      if (!view) break;
+      if (view.renderingState === RenderingStates.FINISHED) continue;
+      const at = view.div.getBoundingClientRect();
+      const away = down ? at.top - box.bottom : box.top - at.bottom;
+      if (away > AHEAD_VIEWS * box.height) break;
       const pdf = this.pdfDocument;
       void (async () => {
         if (!view.pdfPage) view.setPdfPage(await pdf.getPage(view.id));
@@ -144,6 +230,7 @@ export async function openViewer(container: HTMLDivElement, paper: string): Prom
     maxCanvasPixels: MAX_CANVAS_PIXELS,
     enableDetailCanvas: true,
     enableOptimizedPartialRendering: true,
+    minDurationToUpdateCanvas: NEVER_HALF_DRAWN,
   });
   links.setViewer(viewer);
   reading.add(paper);
@@ -165,6 +252,7 @@ export async function openViewer(container: HTMLDivElement, paper: string): Prom
     hold: (held) => viewer.hold(held),
     destroy: () => {
       pictures.stop();
+      viewer.stop();
       viewer.setDocument(null as unknown as PDFDocumentProxy);
       reading.delete(paper);
     },

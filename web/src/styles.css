@@ -281,13 +281,13 @@
 }
 
 /* pdf.js pages as sheets on the canvas. */
-/* Off-screen pages are skipped in layout, painting and hit-testing; pdf.js gives every page its size, so nothing shifts. */
+/* Each page is contained: a change inside one lays out and paints that page only. Not content-visibility: auto, which WebKit applies a few frames late, so a page scrolled in showed blank first. */
 .pdfViewer .page {
   border: 0;
   margin: 0 auto 20px;
   box-shadow: var(--sheet-lift);
   border-radius: 2px;
-  content-visibility: auto;
+  contain: layout style paint;
 }
 
 /* The reader's scroller draws its own scrollbars (reader/pageChrome.ts), so its native one, which would run under the top row and the notes pane, is hidden. */
@@ -396,7 +396,7 @@
   border-radius: 2px;
 }
 
-/* The page's picture (viewer.ts, showPictures) lies under pdf.js's drawing, so a page not yet drawn is never blank. The page is a stacking context (content-visibility), so z-index -1 keeps the picture above its sheet and below its layers. */
+/* The page's picture (viewer.ts, showPictures) lies under pdf.js's drawing, so a page not yet drawn is never blank. The page is a stacking context (its paint containment), so z-index -1 keeps the picture above its sheet and below its layers. */
 .pdfViewer .page::before {
   content: "";
   position: absolute;
