@@ -1,7 +1,7 @@
 import type { ReadAheadViewer } from "./viewer";
 import { centreZoomOut } from "./zoomPrefs";
 
-/* A zoom gesture scales the pages already drawn as one picture: a CSS transform of the page column, done on the GPU, so nothing is laid out or drawn meanwhile, and pdf.js is held from drawing until the scale is handed to it. A step sets where the picture is going, at any scale, not a whole per cent; the picture glides there, covering in each frame the part of the way left that GLIDE_MS gives, so a wheel notch or a key is a movement and not a jump, and steps that come every frame are followed closely. A pinch is shown as it is, in the next frame. Once the gesture has paused SETTLE_MS and the picture has arrived, pdf.js takes the new scale once, and the view is scrolled so the point of the page under the pointer stays where the picture showed it; it draws the pages sharp DRAW_AFTER_MS later, unless the zoom has gone on by then, so a zoom made in several strokes is not held up by drawing between them. With "Centre pages when zoomed out" on (Settings, the default) a page narrower than the view is centred, as pdf.js lays it out. With it off, it is not centred: it stays where the gesture left it (the column is shifted by `left`, as far as scrolling cannot do it), so the spot the eye is on never jumps. Fitting the page again takes the shift off (useViewer's `fit`). */
+/* A zoom gesture scales the pages already drawn as one picture: a CSS transform of the page column, done on the GPU, so nothing is laid out or drawn meanwhile, and pdf.js is held from drawing until the scale is handed to it. A step sets where the picture is going, at any scale, not a whole per cent; the picture glides there, covering in each frame the part of the way left that GLIDE_MS gives, so a wheel notch or a key is a movement and not a jump, and steps that come every frame are followed closely. A pinch is shown as it is, in the next frame. Once the gesture has paused SETTLE_MS and the picture has arrived, pdf.js takes the new scale once, and the view is scrolled so the point of the page under the pointer stays where the picture showed it; it draws the pages sharp DRAW_AFTER_MS later, unless the zoom has gone on by then, so a zoom made in several strokes is not held up by drawing between them. A pinch ends when the fingers lift, so its scale is handed over in that frame and drawn at once, with neither wait. With "Centre pages when zoomed out" on (Settings, the default) a page narrower than the view is centred, as pdf.js lays it out. With it off, it is not centred: it stays where the gesture left it (the column is shifted by `left`, as far as scrolling cannot do it), so the spot the eye is on never jumps. Fitting the page again takes the shift off (useViewer's `fit`). */
 const SETTLE_MS = 180;
 const DRAW_AFTER_MS = 100;
 const GLIDE_MS = 40;
@@ -14,7 +14,7 @@ const MAX_SCALE = 10;
 export type GestureZoom = {
   /** Scale by `factor` about the point (x, y) on screen: the picture glides there, or with `direct` (a pinch) stands there in the next frame. */
   step: (factor: number, x: number, y: number, direct?: boolean) => void;
-  /** While gripped (two fingers are pinching) the scale is not handed to pdf.js, however long the fingers rest. */
+  /** While gripped (two fingers are pinching) the scale is not handed to pdf.js, however long the fingers rest; let go, it is handed over as soon as the picture stands at it. */
   grip: (gripped: boolean) => void;
   /** Hand the scale the gesture was going to to pdf.js now. */
   settle: () => void;
@@ -120,7 +120,8 @@ export function gestureZoom(viewer: ReadAheadViewer, onScale: (scale: number) =>
     rested = false;
     if (!pages) return;
     handOver();
-    drawing = window.setTimeout(() => viewer.hold("zoom", false), DRAW_AFTER_MS);
+    if (direct) viewer.hold("zoom", false);
+    else drawing = window.setTimeout(() => viewer.hold("zoom", false), DRAW_AFTER_MS);
   };
 
   /* The gesture has paused: the scale is handed over now, or when the picture arrives. */
@@ -166,7 +167,8 @@ export function gestureZoom(viewer: ReadAheadViewer, onScale: (scale: number) =>
     step,
     grip: (next) => {
       gripped = next;
-      if (pages) wait();
+      window.clearTimeout(timer);
+      if (pages && !gripped) rest();
     },
     settle,
     stop: () => {

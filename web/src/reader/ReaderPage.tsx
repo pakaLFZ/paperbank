@@ -614,10 +614,11 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       const { scale, clientX, clientY } = event as Event & { scale: number; clientX: number; clientY: number };
       event.preventDefault();
       if (event.type === "gesturestart") pinched = 1;
-      gesture.grip(event.type !== "gestureend");
+      if (event.type !== "gestureend") gesture.grip(true);
       zoomed();
       gesture.step(scale / pinched, clientX, clientY, true);
       pinched = scale;
+      if (event.type === "gestureend") gesture.grip(false);
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     for (const name of PINCH) element.addEventListener(name, onPinch);

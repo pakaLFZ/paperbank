@@ -1,3 +1,5 @@
+import { straightener, straightPans } from "./straightPans";
+
 /*
  * Dragging with the right mouse button moves the page, whatever tool is chosen, on Windows and on macOS. A right click
  * that does not move (less than 4 px) is a right click: the link menu opens on release. The system's own context menu
@@ -22,7 +24,7 @@ function dragCover(): HTMLElement {
 
 /** Let the right button drag `scroller`; returns the undo. */
 export function rightDragPans(scroller: HTMLElement): () => void {
-  let start: { x: number; y: number; left: number; top: number; id: number; target: EventTarget | null; chosen: Range | null } | null = null;
+  let start: { x: number; y: number; left: number; top: number; id: number; target: EventTarget | null; chosen: Range | null; straighten: ReturnType<typeof straightener> | null } | null = null;
   let moved = false;
   let replaying = false;
   const cover = dragCover();
@@ -31,7 +33,7 @@ export function rightDragPans(scroller: HTMLElement): () => void {
     if (event.button !== 2 || typing(event.target)) return;
     const selection = window.getSelection();
     const chosen = selection && selection.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0).cloneRange() : null;
-    start = { x: event.clientX, y: event.clientY, left: scroller.scrollLeft, top: scroller.scrollTop, id: event.pointerId, target: event.target, chosen };
+    start = { x: event.clientX, y: event.clientY, left: scroller.scrollLeft, top: scroller.scrollTop, id: event.pointerId, target: event.target, chosen, straighten: straightPans() ? straightener() : null };
     moved = false;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -52,8 +54,13 @@ export function rightDragPans(scroller: HTMLElement): () => void {
       if (start.chosen) selection?.addRange(start.chosen);
     }
     event.preventDefault();
-    scroller.scrollLeft = start.left - dx;
-    scroller.scrollTop = start.top - dy;
+    const [across, down] = start.straighten?.(dx, dy, event.timeStamp) ?? [dx, dy];
+    start.x = event.clientX;
+    start.y = event.clientY;
+    start.left -= across;
+    start.top -= down;
+    scroller.scrollLeft = start.left;
+    scroller.scrollTop = start.top;
   };
   const finish = () => {
     window.removeEventListener("pointermove", move);
@@ -93,23 +100,27 @@ export function rightDragPans(scroller: HTMLElement): () => void {
 /* WebKit (the macOS app, Safari) scrolls a trackpad gesture along one axis only unless the fingers move well off it: its scrolling thread takes the deltas through the system's predominant-axis filter, while the wheel events the page hears keep what the fingers did. */
 const LOCKS_AXIS = navigator.vendor.startsWith("Apple");
 
-/** Where the engine locks a trackpad scroll to one axis, a page wider than `scroller` is moved by the page itself, by exactly what each wheel event carries, so two fingers move it in any direction; `onPan` hears each move. Returns the undo. A page no wider than the view is left to the engine, as is every scroll in other engines. */
+/** A page wider than `scroller` is moved by the page itself from each wheel event: where the engine locks a trackpad scroll to one axis, so two fingers move it in any direction, and in every engine while pans are kept straight (straightPans.ts), so a pan's lean is let through by the reader's own rule. `onPan` hears each move. Returns the undo. A page no wider than the view is left to the engine; so is, outside the locking engines, a wheel with no sideways part. */
 export function twoFingersPan(scroller: HTMLElement, onPan: () => void): () => void {
-  if (!LOCKS_AXIS) return () => undefined;
   let x = 0;
   let y = 0;
+  const straighten = straightener();
   const wheel = (event: WheelEvent) => {
+    const straight = straightPans();
+    if (!LOCKS_AXIS && !straight) return;
     if (event.ctrlKey || event.metaKey || !event.cancelable || event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || typing(event.target)) return;
     if (scroller.scrollWidth <= scroller.clientWidth) return;
+    const [dx, dy] = straight ? straighten(event.deltaX, event.deltaY, event.timeStamp) : [event.deltaX, event.deltaY];
+    if (!LOCKS_AXIS && !event.deltaX) return;
     event.preventDefault();
-    x += event.deltaX;
-    y += event.deltaY;
-    const dx = Math.trunc(x);
-    const dy = Math.trunc(y);
-    x -= dx;
-    y -= dy;
+    x += dx;
+    y += dy;
+    const across = Math.trunc(x);
+    const down = Math.trunc(y);
+    x -= across;
+    y -= down;
     onPan();
-    scroller.scrollBy(dx, dy);
+    scroller.scrollBy(across, down);
   };
   scroller.addEventListener("wheel", wheel, { passive: false });
   return () => scroller.removeEventListener("wheel", wheel);

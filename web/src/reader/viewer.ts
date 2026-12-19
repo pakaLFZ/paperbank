@@ -63,6 +63,9 @@ const AHEAD_VIEWS = 6;
 /* No scroll event for this long: the view stands still. Faster than FAST view heights a second nothing can be read, so nothing is drawn. */
 const STILL_MS = 100;
 const FAST = 4;
+/* While two fingers pan a zoomed page slower than SLOW view heights a second, its sharp part is drawn as it goes, if the last such drawing was on screen within SHARP_BUDGET_MS of being asked for (a page of text is, in a frame or two). A faster pan, or a costlier page, waits for the fingers to rest: each such drawing costs a frame or two, which a slow pan hides and a fast one shows. */
+const SHARP_BUDGET_MS = 40;
+const SLOW = 0.5;
 /* pdf.js shows a page it is still drawing after this long, and at once when its drawing is paused. Its picture stays until it is drawn whole instead; only an endless wait also covers the pause. */
 const NEVER_HALF_DRAWN = Infinity;
 
@@ -91,6 +94,16 @@ PDFPageView.prototype.updateVisibleArea = function (this: PDFPageView, ...args: 
   }
 };
 
+/* A page's first drawing past the canvas cap records where each drawing step lands, and its sharp canvases then run only the steps that touch them. pdf.js keeps that record even when the drawing is cancelled before it ends (a zoom back under the cap while it is paused), and every sharp canvas of the page then skips the steps never recorded: a white sheet. A record left by a drawing that was cut short is thrown away, so the next whole drawing makes it again. */
+type Recorded = { renderTask: unknown; pdfPage: { recordedBBoxes: unknown } | null; recordedBBoxes: unknown };
+const cancelRendering = PDFPageView.prototype.cancelRendering;
+PDFPageView.prototype.cancelRendering = function (this: PDFPageView, ...args: Parameters<typeof cancelRendering>) {
+  const view = this as unknown as Recorded;
+  const cut = view.renderTask && view.pdfPage && !view.pdfPage.recordedBBoxes ? view.pdfPage : null;
+  cancelRendering.apply(this, args);
+  if (cut) cut.recordedBBoxes = null;
+};
+
 type PageView = { id: number; div: HTMLElement; pdfPage: unknown; renderingState: number; setPdfPage: (page: unknown) => void };
 type VisiblePages = { first?: { id: number }; last?: { id: number } };
 
@@ -101,6 +114,8 @@ export class ReadAheadViewer extends PDFViewer {
   #at: [number, number] = [0, 0];
   #pressed = false;
   #pannedAt = 0;
+  #began = new WeakMap<object, number>();
+  #sharpCost = Infinity;
   #held = new Set<string>();
   #wake: number | undefined;
   #listening = new AbortController();
@@ -114,7 +129,15 @@ export class ReadAheadViewer extends PDFViewer {
     if (queue) {
       const highest = queue.isHighestPriority.bind(queue);
       queue.isHighestPriority = (view) => !this.#wait() && highest(view);
+      const render = queue.renderView.bind(queue);
+      queue.renderView = (view) => {
+        this.#began.set(view, performance.now());
+        return render(view);
+      };
     }
+    this.eventBus.on("pagerendered", ({ source, isDetailView }: { source: object; isDetailView: boolean }) => {
+      if (isDetailView) this.#sharpCost = performance.now() - (this.#began.get(source) ?? -Infinity);
+    });
     const press = (event: PointerEvent) => {
       this.#pressed = event.buttons !== 0;
       if (!this.#pressed) this.#draw();
@@ -135,13 +158,14 @@ export class ReadAheadViewer extends PDFViewer {
     super._scrollUpdate();
   }
 
-  /** How long pdf.js must still draw nothing, in ms; 0 when it may draw. It waits while held, while the view moves too fast to read, and while the page itself moves the view from the pointer (a mouse button: the right button, the scrollbar's thumb; two fingers panning, pan.ts): a page being drawn stops at its next step and goes on when the wait ends. */
+  /** How long pdf.js must still draw nothing, in ms; 0 when it may draw. It waits while held, while the view moves too fast to read, while a mouse button moves the view (the right button, the scrollbar's thumb), and while two fingers pan it fast or pan a page whose sharp part is costly to draw (pan.ts, SLOW, SHARP_BUDGET_MS): a page being drawn stops at its next step and goes on when the wait ends. */
   #wait(): number {
     if (this.#held.size) return Infinity;
     const now = performance.now();
     const still = STILL_MS - (now - this.#scrolledAt);
     if (still <= 0) return 0;
-    return this.#pressed || now - this.#pannedAt < STILL_MS || this.#speed > FAST ? still : 0;
+    const panning = now - this.#pannedAt < STILL_MS && (this.#speed > SLOW || this.#sharpCost > SHARP_BUDGET_MS);
+    return this.#pressed || panning || this.#speed > FAST ? still : 0;
   }
 
   /** The page has just moved the view itself, for two fingers on the trackpad. */
