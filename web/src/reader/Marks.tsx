@@ -10,6 +10,9 @@ function tint(color: string, dark: boolean): string {
   return `color-mix(in srgb, ${color} ${dark ? "34%, black" : "50%, white"})`;
 }
 
+/* The pen drawing's own units: 10 000 across the page, never the page's width as 1. WebKit rounds the rectangle it is painting to 1/64 of a unit, so with units that large it left every stroke out of a repaint narrower than 1/64 of the page (spec/reader/marks-and-comments.md, Never). */
+const UNITS = 10000;
+
 function boxStyle(box: number[]) {
   return { left: pct(box[0]), top: pct(box[1]), width: pct(box[2] - box[0]), height: pct(box[3] - box[1]) };
 }
@@ -66,7 +69,7 @@ export function OverMarks({ notes, selected, aspect, dark, movable, onReshape }:
 }) {
   return (
     <>
-      <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 1 ${aspect}`} preserveAspectRatio="none">
+      <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${UNITS} ${UNITS * aspect}`} preserveAspectRatio="none">
         {notes
           .filter((note) => note.kind === "ink")
           .map((note) => (
@@ -74,8 +77,8 @@ export function OverMarks({ notes, selected, aspect, dark, movable, onReshape }:
               {note.anchor.paths?.map((path, k) => (
                 <polyline
                   key={k}
-                  points={path.map(([x, y]) => `${x},${y * aspect}`).join(" ")}
-                  strokeWidth={(note.anchor.width ?? 0.003) * (note.id === selected ? 1.6 : 1)}
+                  points={path.map(([x, y]) => `${x * UNITS},${y * aspect * UNITS}`).join(" ")}
+                  strokeWidth={(note.anchor.width ?? 0.003) * UNITS * (note.id === selected ? 1.6 : 1)}
                 />
               ))}
             </g>
