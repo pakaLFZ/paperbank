@@ -193,6 +193,10 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("doctor", help="check config, engines, network, index and leftovers")
     s.set_defaults(run=library.cmd_doctor)
 
+    s = sub.add_parser("update", help="bring this paperbank up to the newest on GitHub (a git checkout is fast-forwarded, an editable install left alone); --restart then restarts the reader")
+    s.add_argument("--restart", action="store_true", help="stop the running reader and start it again on the new code")
+    s.set_defaults(run=library.cmd_update)
+
     s = sub.add_parser("serve", help="read-only web view on 127.0.0.1")
     s.add_argument("--port", type=int)
     s.add_argument("--ensure", action="store_true", help="start in the background unless already running")

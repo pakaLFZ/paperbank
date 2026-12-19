@@ -8,8 +8,8 @@ import { SyncSettings } from "./SyncSettings";
 
 const BUTTON = "h-8 rounded-[var(--radius-control)] px-3 text-[13px] text-[var(--color-ink-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-ink)] disabled:opacity-50";
 const PRIMARY = "h-8 rounded-[var(--radius-control)] bg-[var(--color-ink)] px-3 text-[13px] font-medium text-[var(--color-on-ink)] hover:opacity-90 disabled:opacity-50";
-const DOT = { ready: "bg-[#3f8a7e]", connecting: "bg-[var(--color-ink-faint)]", failed: "bg-[var(--color-danger)]" } as const;
-const WORDS = { ready: "connected", connecting: "connecting", failed: "not connected" } as const;
+const DOT = { ready: "bg-[#3f8a7e]", connecting: "bg-[var(--color-ink-faint)]", updating: "bg-[var(--color-ink-faint)]", failed: "bg-[var(--color-danger)]" } as const;
+const WORDS = { ready: "connected", connecting: "connecting", updating: "updating paperbank", failed: "not connected" } as const;
 
 function newDevice(kind: Device["kind"]): Device {
   const id = `${kind}-${Math.random().toString(36).slice(2, 8)}`;

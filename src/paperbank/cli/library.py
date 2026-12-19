@@ -210,6 +210,18 @@ def cmd_open(args) -> dict:
                   f"ssh -L {port}:127.0.0.1:{port} {socket.gethostname()}  then open http://localhost:{port}{path}")
 
 
+def cmd_update(args) -> dict:
+    from .. import selfupdate
+
+    try:
+        data = selfupdate.update()
+        if args.restart and data.get("updated"):
+            data["restart"] = selfupdate.restart()
+    except selfupdate.Refused as refused:
+        raise Refusal("update_refused", refused.missing, refused.fix) from None
+    return data
+
+
 def cmd_doctor(args) -> dict:
     checks = []
 

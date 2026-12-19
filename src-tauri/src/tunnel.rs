@@ -18,13 +18,15 @@ pub struct Tunnel {
     conn: Cloud,
     child: Mutex<Option<Child>>,
     closing: AtomicBool,
+    /// Whether this run of the app has already asked the host's paperbank to update itself.
+    updated: AtomicBool,
 }
 
 impl Tunnel {
     /// Connect in the background and keep the forward up until `close`.
     pub fn start(bank: Arc<Bank>, conn: Cloud) -> Arc<Tunnel> {
         bank.set_place(format!("{}@{}", conn.user, conn.host));
-        let tunnel = Arc::new(Tunnel { bank, conn, child: Mutex::new(None), closing: AtomicBool::new(false) });
+        let tunnel = Arc::new(Tunnel { bank, conn, child: Mutex::new(None), closing: AtomicBool::new(false), updated: AtomicBool::new(false) });
         let keeper = Arc::clone(&tunnel);
         std::thread::spawn(move || keeper.keep());
         tunnel
@@ -67,6 +69,18 @@ impl Tunnel {
             }
             if let Some(reader) = ping(self.bank.port) {
                 *self.child.lock().unwrap() = Some(child);
+                if reader < READER_NEEDED && !self.updated.swap(true, Ordering::SeqCst) {
+                    self.bank.set(State::Updating);
+                    match ssh::update(&self.conn) {
+                        Ok(_) => {
+                            if let Some(mut old) = self.child.lock().unwrap().take() {
+                                process::stop(&mut old);
+                            }
+                            return self.connect();
+                        }
+                        Err(error) => eprintln!("{error}"),
+                    }
+                }
                 return Ok(reader);
             }
             std::thread::sleep(Duration::from_millis(300));
@@ -83,6 +97,10 @@ impl Tunnel {
         }
     }
 }
+
+/// The reader version (`READER_VERSION` in src/paperbank/serve.py) this app's pages need; an older reader on an ssh host
+/// is updated once per run of the app (ssh::update), then connected to again.
+pub const READER_NEEDED: u64 = 5;
 
 /// The reader version from `GET /api/ping` on a loopback port, or None when no paperbank answers there.
 pub fn ping(port: u16) -> Option<u64> {

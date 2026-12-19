@@ -42,7 +42,7 @@ from .portable import detached
 from .refusal import Refusal
 from .store import Store, read_json
 
-READER_VERSION = 4
+READER_VERSION = 5
 # A desktop shell (Tauri v2) serves the web app from its own origin and talks to this server: those origins, and
 # only those, may read its answers. A browser on the server's own address needs no header.
 APP_ORIGINS = ("tauri://localhost", "http://tauri.localhost", "https://tauri.localhost")

@@ -49,7 +49,7 @@ Reference managers were built for a person clicking. Chat-with-PDF tools answer 
 | | Comments | Markdown with LaTeX, `@` links to other papers, attached files and images, a thread of replies from you and your agents. |
 | | Notes page | Every note as a card with its quote and reference, searchable and filtered by colour, tag or thread. |
 | | Export | The PDF with your marks as standard annotations, or your notes as Markdown with references. |
-| **Zotero** | Both ways | Import a Zotero library with its highlights, comments, drawings and notes on the same spots; export papers with their marks for Zotero. From Settings with a progress bar, or by your agent. |
+| **Zotero and Mendeley** | Move in, move out | Import a Zotero library with its highlights, comments, drawings and notes on the same spots, and Mendeley through Zotero; export papers with their marks for Zotero. From Settings with a progress bar, or by your agent with a built-in prompt. |
 | **Citing** | 19 styles | Harvard, APA, Chicago, MLA, IEEE, Vancouver, Nature, Science, ACS, RSC, APS, AIP and more; BibTeX, RIS and CSL-JSON from the command line. |
 | **Agents** | CLI and MCP | `search`, `read`, `cite`, `notes`, `invite`, `viewing`, `open`: one JSON envelope each, and every refusal names the command that fixes it. `paperbank mcp` serves the same as MCP tools. |
 | | Grounded analysis | Optional per-paper analysis (question, claims, methods, measurements, limitations) where every quote is checked against its page. |

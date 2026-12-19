@@ -10,6 +10,7 @@ use std::sync::Mutex;
 #[serde(tag = "state", rename_all = "lowercase")]
 pub enum State {
     Connecting,
+    Updating,
     Ready { reader: u64 },
     Failed { error: String },
 }

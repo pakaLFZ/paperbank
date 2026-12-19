@@ -95,6 +95,8 @@ sentence found nowhere or in several places is refused and nothing is written; f
 
 Import only reads Zotero (its data directory, the folder holding zotero.sqlite). Each PDF is filed as a dropped one is: its Zotero DOI is tried first with the title check, and a paper whose DOI is not found is filed under its Zotero title, authors and year. Its annotations become the user's marks on the same spots, and the item's notes become comments pinned at the top of page 1. Running it again adds nothing twice. Imported papers are not analysed: run `paperbank analyse --pending` when the user wants that. Export writes a zip; tell the user to unzip it and, in Zotero, choose File, Import..., `paperbank.ris`, and "Copy files to the Zotero storage folder". The same as MCP tools: `zotero_import`, `zotero_export`.
 
+Mendeley comes through Zotero: Mendeley's local database is encrypted, and Zotero's own importer (File, Import..., Mendeley Reference Manager (online import)) brings its papers, PDFs, highlights and notes. That step needs the user's Mendeley login, so ask the user to do it in Zotero (installing Zotero from zotero.org first if needed), then run `paperbank zotero import` and report what came in.
+
 ## Maintain
 
     paperbank ingest --analyse    # file new PDFs from inbox/, then analyse every pending paper

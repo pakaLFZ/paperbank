@@ -129,7 +129,7 @@ export function SettingsPage() {
             })}
           </div>
         </Fold>
-        <Fold title="Zotero" value="Import and export">
+        <Fold title="Zotero and Mendeley" value="Import and export">
           <ZoteroSettings />
         </Fold>
         {DESKTOP ? (

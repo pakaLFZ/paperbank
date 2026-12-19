@@ -137,3 +137,13 @@ def test_a_new_library_answers_before_its_first_ingest(tmp_path):
             assert json.load(answer)["papers"] == []
     finally:
         server.shutdown()
+
+
+def test_the_app_needs_the_reader_version_serve_reports():
+    import re
+    from pathlib import Path
+
+    from paperbank import serve
+
+    tunnel = (Path(__file__).resolve().parents[1] / "src-tauri" / "src" / "tunnel.rs").read_text()
+    assert int(re.search(r"READER_NEEDED: u64 = (\d+);", tunnel)[1]) == serve.READER_VERSION

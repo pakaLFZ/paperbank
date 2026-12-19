@@ -1,10 +1,12 @@
-# Zotero, both ways
+# Zotero, both ways, and Mendeley
 
 ## Demand
 
 - "do u think we should have export to zotero" (asked whether, answered: yes, and import from Zotero matters more for people switching), then "go make them in a setting sectino" *(user, 2026-12-20)*
 - "make sure in the setting page when this is done there is progress bar" *(user, 2026-12-20)*
 - "also add import from zotero as well. both feature should be agent native and consider add a concise prompt in setting as well" *(user, 2026-12-20)*
+
+- "also support mendalee pls"; asked which way, the user chose through Zotero; "basically if its difficult then have a built in agent skill prompt" *(user, 2026-12-20)*
 
 ## Behaviour
 
@@ -14,7 +16,8 @@
   - Each Zotero annotation becomes the reader's own mark on the same spot: highlight, underline, note (a pinned comment), image (an area), ink (pen strokes) and text (words on the page), with its colour, its quote, its comment (Zotero's rich text as Markdown) and its tags. Zotero's positions are PDF points; pymupdf's page matrices turn them into fractions of the page as the reader shows it, crop box and rotation included (`zotero/marks.py`). Annotations Zotero read from the PDF file itself are left out, since the PDF already shows them. An item's own notes become comments pinned at the top left of page 1.
   - Importing again adds nothing twice: a paper is its PDF's sha256, and a mark's id is made from its Zotero key. A PDF whose bytes differ from a library paper with the same confirmed DOI is not filed (ingest's duplicate rule) and its marks are not brought over, since they were placed on other bytes; the summary counts it as "kept as the copy already here".
 - **Export to Zotero.** "Export library" writes every paper into `paperbank-for-zotero.zip`, then "Download zip" fetches it. Unzipped, it holds `paperbank.ris` and `files/<id>/<name>.pdf`; in Zotero, File, Import..., `paperbank.ris`, "Copy files to the Zotero storage folder". Each paper is one RIS record (the registry record, `citeformat.to_ris`: the journal as `T2`, its abbreviation as `J2`), its PDF attached (`L1`, a path beside the .ris, which Zotero's RIS translator reads as an attachment) and every note that holds words (a comment, replies, an area, a pinned comment) as a Zotero note (`N1`, HTML: page, kind, quote, comment, thread, tags). The PDF is a copy with every mark written in as a standard PDF annotation (Highlight, Underline, Ink, Square, FreeText, Text), as the reader's "Download PDF with my marks" writes them; without the `[pymupdf]` extra the original PDF goes. The library's own PDFs are never changed.
-- **Agent native.** Both are commands with one JSON answer, `paperbank zotero import [--from DIR] [--linked-base DIR]` and `paperbank zotero export --out FILE.zip [<id>...]`, and MCP tools, `zotero_import` and `zotero_export`; the skill (`skills/paperbank/SKILL.md`) says when and how to use them. Every refusal names what was missing and the command that fixes it (`no_zotero`, `missing_extra`, `import_running`, `no_export`). Settings, Ask your agent, shows one short prompt for each, with a copy button.
+- **From Mendeley.** Mendeley's local database has been encrypted since Mendeley Desktop 1.19, so a Mendeley library comes through Zotero, whose own importer (File, Import..., Mendeley Reference Manager (online import)) brings its papers, PDFs, highlights and notes from Mendeley's servers. The section shows that in three steps (let Mendeley sync; import it in Zotero; Import from Zotero here) and a built-in prompt that walks an agent through it, asking the user to do the one step that needs their Mendeley login. The agent skill says the same.
+- **Agent native.** Both are commands with one JSON answer, `paperbank zotero import [--from DIR] [--linked-base DIR]` and `paperbank zotero export --out FILE.zip [<id>...]`, and MCP tools, `zotero_import` and `zotero_export`; the skill (`skills/paperbank/SKILL.md`) says when and how to use them. Every refusal names what was missing and the command that fixes it (`no_zotero`, `missing_extra`, `import_running`, `no_export`). Settings, Ask your agent, shows one short prompt each for import, Mendeley and export, with a copy button.
 
 ## Never
 
@@ -39,6 +42,7 @@
 - Zotero's data directory: https://www.zotero.org/support/zotero_data
 - Zotero's RIS translator (`L1` as an attachment path, `N1` as a note): https://github.com/zotero/translators/blob/master/RIS.js
 - Moving to Zotero, importing a RIS file with its files: https://www.zotero.org/support/kb/importing
+- Zotero's Mendeley import (online, with annotations): https://www.zotero.org/support/kb/mendeley_import; the local route needs Mendeley Desktop 1.18, from before the database was encrypted: https://www.zotero.org/support/kb/mendeley_local_import
 
 ## Checks
 
