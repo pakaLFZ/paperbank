@@ -74,6 +74,20 @@ export const tuning = {
     opacity: 0.92,
     /** The least distance between two kept points of a stroke, as a part of the page's width. */
     step: 0.0008,
+    /** The largest share of a fast stroke's wander off a line across or down the page that is held back (penSteady.ts); 0 turns the pull off. */
+    steadyMost: 0.65,
+    /** Pointer speed in CSS px per ms below which a stroke is drawn exactly as moved. */
+    steadySlow: 0.3,
+    /** Pointer speed in CSS px per ms from which the pull is at its full share. */
+    steadyFast: 1,
+    /** Lean off the axis, in degrees, up to which the pull is at its full share. */
+    steadyHeldDegrees: 7,
+    /** Lean off the axis, in degrees, from which there is no pull. */
+    steadyFreeDegrees: 20,
+    /** Time constant in ms of the stroke's remembered direction and speed. */
+    steadyMemoryMs: 50,
+    /** Time constant in ms of the line a fast stroke is held to: where it has run lately. */
+    steadyLineMs: 120,
   },
 };
 

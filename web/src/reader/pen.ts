@@ -1,8 +1,9 @@
 import { tuning } from "../settings/registry";
 import { clampPoint, type Point } from "./geometry";
+import { steadier } from "./penSteady";
 
 /*
- * The line under the pen. It is drawn on one canvas that covers the window, segment by segment, straight from the pointer's raw samples: no React render, no layout, and nothing else on the page is painted again while the pen moves. The canvas asks the browser for its low-latency path (desynchronized), and the pointer's samples are taken as they arrive (pointerrawupdate) where the browser offers that, instead of once a frame.
+ * The line under the pen, a fast stroke near a line across or down the page held a little nearer it (penSteady.ts). It is drawn on one canvas that covers the window, segment by segment, straight from the pointer's raw samples: no React render, no layout, and nothing else on the page is painted again while the pen moves. The canvas asks the browser for its low-latency path (desynchronized), and the pointer's samples are taken as they arrive (pointerrawupdate) where the browser offers that, instead of once a frame.
  */
 
 export type Pen = {
@@ -34,6 +35,7 @@ export function createPen(canvasOf: () => HTMLCanvasElement | null, onDown: () =
     const path: Point[] = [];
     const pointer = event.pointerId;
     const stop = new AbortController();
+    const steady = steadier(() => tuning.pen);
 
     const style = () => {
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -53,7 +55,8 @@ export function createPen(canvasOf: () => HTMLCanvasElement | null, onDown: () =
       ctx.clearRect(0, 0, canvas.width, canvas.height);
     };
     const add = (sample: PointerEvent) => {
-      const point = clampPoint([(sample.clientX - box.left) / box.width, (sample.clientY - box.top) / box.height]);
+      const [x, y] = steady(sample.clientX - box.left, sample.clientY - box.top, sample.timeStamp);
+      const point = clampPoint([x / box.width, y / box.height]);
       point[0] = Math.round(point[0] * 100000) / 100000;
       point[1] = Math.round(point[1] * 100000) / 100000;
       const last = path[path.length - 1];

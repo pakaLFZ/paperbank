@@ -8,13 +8,12 @@ import { OverMarks, UnderMarks } from "./Marks";
 import type { Pen } from "./pen";
 import { textSizeKey, textSizeStep } from "./TextMark";
 import type { Tool } from "./Toolbar";
-import { tuning } from "../settings/registry";
 
 /* The eraser's cursor: an empty circle whose centre is the pointer's tip, drawn dark over a white halo so it shows on light and dark pages. */
 const ERASER_CURSOR = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='8' fill='none' stroke='white' stroke-width='3'/%3E%3Ccircle cx='10' cy='10' r='8' fill='none' stroke='%23222' stroke-width='1.2'/%3E%3C/svg%3E") 10 10, cell`;
 
-/* The pen's pointer: a dot of the pen's own colour, as wide as the line it draws (pen.ts draws tuning.pen.width of the page's width, 0.3 %; the surface is a size container, so 0.3cqw). It follows the pointer by a transform written straight to it. */
-const PEN_DOT: React.CSSProperties = { left: 0, top: 0, width: `${tuning.pen.width * 100}cqw`, height: `${tuning.pen.width * 100}cqw`, borderRadius: "50%", display: "none" };
+/* The pen's pointer: Lucide's mouse-pointer-2 arrow, filled black with a white border (stroked under the fill), so it shows on light and dark pages and on any ink; its tip is the pen's tip (the hotspot). The system draws it, so it never lags the pointer. */
+const PEN_CURSOR = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='2 2 21 21'%3E%3Cpath d='M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z' fill='%23000' stroke='white' stroke-width='2.4' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E") 3 3, default`;
 
 export type Host = { under: HTMLElement; over: HTMLElement };
 export type TextDraft = { page: number; point: Point; text: string; size: number };
@@ -49,7 +48,6 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
   onReshape: (note: Note, anchor: Anchor) => void;
 }) {
   const surface = useRef<HTMLDivElement>(null);
-  const dot = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ from: Point; to: Point } | null>(null);
   const [erasing, setErasing] = useState(false);
   const drawing = tool === "pen" || tool === "eraser" || tool === "region" || tool === "text" || tool === "note";
@@ -74,12 +72,6 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
     }
   };
   const move = (event: React.PointerEvent) => {
-    if (dot.current) {
-      const box = event.currentTarget.getBoundingClientRect();
-      const scale = box.width / (event.currentTarget as HTMLElement).offsetWidth;
-      dot.current.style.display = "block";
-      dot.current.style.transform = `translate(${(event.clientX - box.left) / scale}px, ${(event.clientY - box.top) / scale}px) translate(-50%, -50%)`;
-    }
     if (!drag && !erasing) return;
     const point = clampPoint(toPage(pageEl(), event.clientX, event.clientY));
     if (erasing) onErase(page, point, aspect);
@@ -123,13 +115,11 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
             <div
               ref={surface}
               className="pb-surface absolute inset-0 touch-none select-none"
-              style={{ pointerEvents: "auto", cursor: tool === "text" ? "text" : tool === "eraser" ? ERASER_CURSOR : tool === "pen" ? "none" : "crosshair" }}
+              style={{ pointerEvents: "auto", cursor: tool === "text" ? "text" : tool === "eraser" ? ERASER_CURSOR : tool === "pen" ? PEN_CURSOR : "crosshair" }}
               onPointerDown={down}
               onPointerMove={move}
               onPointerUp={up}
-              onPointerLeave={() => dot.current && (dot.current.style.display = "none")}
             >
-              {tool === "pen" ? <div ref={dot} className="pointer-events-none absolute" style={{ ...PEN_DOT, background: color }} /> : null}
               {drag ? (
                 <div
                   className="pointer-events-none absolute"
