@@ -76,5 +76,24 @@ pub fn open(app: &AppHandle, banks: &[&Bank], start: Option<&str>) -> tauri::Res
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
         .traffic_light_position(tauri::LogicalPosition::new(TRAFFIC_LIGHTS.0, TRAFFIC_LIGHTS.1));
-    builder.build()
+    let window = builder.build()?;
+    #[cfg(windows)]
+    pinch_reaches_page(&window);
+    Ok(window)
+}
+
+/// Windows: Tauri turns WebView2's pinch zoom off along with its zoom keys, and WebView2 then tells the page nothing of
+/// a touchpad pinch. With pinch zoom on (the zoom keys still off), a pinch reaches the page as Ctrl + wheel, which the
+/// reader takes as its zoom and the page holds back everywhere else (web/src/ui/desktop.ts), so the window never zooms.
+#[cfg(windows)]
+fn pinch_reaches_page(window: &WebviewWindow) {
+    let _ = window.with_webview(|webview| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings5;
+        use windows_core::Interface;
+        let Ok(core) = webview.controller().CoreWebView2() else { return };
+        let Ok(settings) = core.Settings() else { return };
+        if let Ok(settings) = settings.cast::<ICoreWebView2Settings5>() {
+            let _ = settings.SetIsPinchZoomEnabled(true);
+        }
+    });
 }

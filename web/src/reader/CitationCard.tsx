@@ -1,15 +1,21 @@
 import { AppWindow, Check, Copy } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { DESKTOP, type Reference } from "../api";
 import { readHref } from "../nav";
-import { citedWork } from "../ui/citations";
-import { IconButton, MENU_ROW } from "../ui/controls";
+import { citation, citedWork } from "../ui/citations";
+import { IconButton } from "../ui/controls";
 import { newWindow } from "../ui/desktop";
 
 export type CardPlace = { x: number; y: number; below: boolean; room: number };
-export const CARD_WIDTH = 420;
+export const CARD_WIDTH = 380;
 
-/** What a citation points to: a paper in the library, opened in a new window; any other, its citation and DOI. */
+const SMALL = "size-7";
+
+/**
+ * What a citation points to, kept minimal: the words first, then one quiet row of small icon buttons. A paper in the
+ * library shows its title and byline, with Copy citation and Open in new window; any other shows its citation, its DOI
+ * as a link, and Copy citation.
+ */
 export function CitationCard({ reference, place, onEnter, onLeave }: {
   reference: Reference;
   place: CardPlace;
@@ -22,12 +28,45 @@ export function CitationCard({ reference, place, onEnter, onLeave }: {
       aria-label={reference.paper ? "Cited paper, in your library" : "Cited reference"}
       onMouseEnter={onEnter}
       onMouseLeave={onLeave}
-      className="glass fixed z-40 flex flex-col overflow-y-auto rounded-[var(--radius-card)] p-1 animate-[rise_160ms_var(--ease)]"
+      className="glass fixed z-40 flex flex-col overflow-y-auto rounded-[var(--radius-card)] px-3 pb-1.5 pt-2.5 animate-[rise_160ms_var(--ease)]"
       style={{ left: place.x, top: place.y, width: CARD_WIDTH, maxHeight: place.room, transform: place.below ? undefined : "translateY(-100%)" }}
     >
       {reference.paper ? <InLibrary paper={reference.paper} /> : <Elsewhere reference={reference} />}
     </div>
   );
+}
+
+/** The foot of the card: what stands on its left, then its buttons at the right edge. */
+function Foot({ children, buttons }: { children?: ReactNode; buttons: ReactNode }) {
+  return (
+    <div className="-mr-1.5 mt-1.5 flex items-center gap-0.5">
+      <div className="min-w-0 flex-1 truncate text-[11px] text-[var(--color-ink-faint)]">{children}</div>
+      {buttons}
+    </div>
+  );
+}
+
+function CopyButton({ text }: { text: () => Promise<string> | string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () =>
+    void Promise.resolve(text())
+      .then((words) => navigator.clipboard.writeText(words))
+      .then(() => {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1200);
+      });
+  return (
+    <IconButton label={copied ? "Copied" : "Copy citation"} onClick={copy} className={SMALL}>
+      {copied ? <Check size={14} strokeWidth={1.8} /> : <Copy size={14} strokeWidth={1.6} />}
+    </IconButton>
+  );
+}
+
+/** "Smith", "Smith and Jones" or "Smith et al.", from authors written "Given Family; Given Family". */
+function byline(authors: string | null | undefined): string {
+  const names = (authors ?? "").split("; ").filter(Boolean).map((name) => (name.includes(",") ? name.split(",")[0] : name.split(" ").pop() ?? name).trim());
+  if (names.length > 2) return `${names[0]} et al.`;
+  return names.join(" and ");
 }
 
 function InLibrary({ paper }: { paper: NonNullable<Reference["paper"]> }) {
@@ -36,26 +75,34 @@ function InLibrary({ paper }: { paper: NonNullable<Reference["paper"]> }) {
     if (DESKTOP) newWindow(href);
     else window.open(href, "_blank", "noopener");
   };
-  const published = [paper.year, paper.container].filter(Boolean).join(" · ");
+  const meta = [byline(paper.authors), paper.year, paper.container].filter(Boolean).join(" · ");
+  const words = () =>
+    citation(paper.id).then(
+      (found) => found.text ?? `${meta}. ${paper.title}.`,
+      () => `${meta}. ${paper.title}.`,
+    );
   return (
     <>
-      <div className="flex flex-col gap-1 px-2.5 pb-2 pt-2">
-        <p className="text-[12px] text-[var(--color-ink-faint)]">In your library · {paper.label}</p>
-        <p className="font-[family-name:var(--font-read)] text-[15px] leading-snug text-[var(--color-ink)]">{paper.title}</p>
-        {paper.authors ? <p className="line-clamp-2 text-[12px] leading-snug text-[var(--color-ink-muted)]">{paper.authors.split("; ").join(", ")}</p> : null}
-        {published ? <p className="text-[12px] text-[var(--color-ink-faint)]">{published}</p> : null}
-      </div>
-      <button type="button" onClick={open} className={MENU_ROW}>
-        <AppWindow size={15} strokeWidth={1.6} />
-        Open in new window
-      </button>
+      <p className="text-[14px] leading-snug text-[var(--color-ink)]">{paper.title}</p>
+      {meta ? <p className="mt-0.5 truncate text-[12px] text-[var(--color-ink-muted)]">{meta}</p> : null}
+      <Foot
+        buttons={
+          <>
+            <CopyButton text={words} />
+            <IconButton label="Open in new window" onClick={open} className={SMALL}>
+              <AppWindow size={14} strokeWidth={1.6} />
+            </IconButton>
+          </>
+        }
+      >
+        In your library
+      </Foot>
     </>
   );
 }
 
 function Elsewhere({ reference }: { reference: Reference }) {
   const [formatted, setFormatted] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   useEffect(() => {
     setFormatted(null);
     if (!reference.doi) return;
@@ -69,31 +116,21 @@ function Elsewhere({ reference }: { reference: Reference }) {
     };
   }, [reference.doi]);
   const text = formatted ?? reference.text;
-  const copy = () =>
-    void navigator.clipboard.writeText(text).then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1200);
-    });
   return (
-    <div className="flex flex-col gap-1">
-      <p className="select-text px-2.5 pt-2 font-[family-name:var(--font-read)] text-[14px] leading-relaxed text-[var(--color-ink)]">{text}</p>
-      <div className="flex items-center gap-2 pl-2.5">
+    <>
+      <p className="select-text text-[13.5px] leading-relaxed text-[var(--color-ink)]">{text}</p>
+      <Foot buttons={<CopyButton text={() => text} />}>
         {reference.doi ? (
           <a
             href={`https://doi.org/${reference.doi}`}
             target="_blank"
             rel="noreferrer"
-            className="min-w-0 flex-1 truncate font-[family-name:var(--font-mono)] text-[12px] text-[var(--color-ink-muted)] underline decoration-[var(--color-line)] underline-offset-2 hover:text-[var(--color-ink)]"
+            className="hover:text-[var(--color-ink)] hover:underline"
           >
-            https://doi.org/{reference.doi}
+            doi.org/{reference.doi}
           </a>
-        ) : (
-          <span className="flex-1" />
-        )}
-        <IconButton label={copied ? "Copied" : "Copy citation"} onClick={copy}>
-          {copied ? <Check size={15} strokeWidth={1.8} /> : <Copy size={15} strokeWidth={1.6} />}
-        </IconButton>
-      </div>
-    </div>
+        ) : null}
+      </Foot>
+    </>
   );
 }

@@ -105,3 +105,12 @@ export function watchMaximised(onChange: (maximised: boolean) => void): () => vo
     stop?.();
   };
 }
+
+/**
+ * Windows app: a touchpad pinch reaches the page as Ctrl + wheel (window.rs turns WebView2's pinch zoom on for it).
+ * The reader and the Topics map zoom by it; anywhere else it is held back, so the whole window never zooms.
+ */
+export function holdWindowZoom(): void {
+  if (PLATFORM !== "windows") return;
+  window.addEventListener("wheel", (event) => event.ctrlKey && event.preventDefault(), { passive: false });
+}

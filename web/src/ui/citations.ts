@@ -30,13 +30,30 @@ export function prefetchCitation(paper: string): void {
   void citation(paper).catch(() => undefined);
 }
 
-/* A cited paper that is not in the library, by its DOI: the registry's record in the chosen style, asked for once. */
+/*
+ * A cited paper that is not in the library, by its DOI: the registry's citation of it in the chosen style (Settings),
+ * asked of doi.org by content negotiation from the reader itself, once per DOI.
+ */
 const works = new Map<string, Promise<string>>();
+let style: Promise<string> | null = null;
+
+function chosenStyle(): Promise<string> {
+  if (!style) {
+    style = api.settings().then((found) => found.cite_style);
+    style.catch(() => (style = null));
+  }
+  return style;
+}
 
 export function citedWork(doi: string): Promise<string> {
   let pending = works.get(doi);
   if (!pending) {
-    pending = api.citedWork(doi).then((found) => found.citation.text);
+    pending = chosenStyle().then(async (chosen) => {
+      const answer = await fetch(`https://doi.org/${doi}`, { headers: { Accept: `text/x-bibliography; style=${chosen}` } });
+      const text = answer.ok ? (await answer.text()).replace(/<[^>]+>/g, "").trim() : "";
+      if (!text) throw new Error(`no citation for ${doi}`);
+      return text;
+    });
     pending.catch(() => works.delete(doi));
     works.set(doi, pending);
   }
@@ -47,4 +64,5 @@ export function forgetCitations(): void {
   asked.clear();
   answered.clear();
   works.clear();
+  style = null;
 }

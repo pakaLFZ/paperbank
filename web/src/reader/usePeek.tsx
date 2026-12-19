@@ -1,7 +1,8 @@
 import { CornerUpLeft } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, type Reference } from "../api";
+import type { Reference } from "../api";
+import { citedReference, prepareCitations } from "./citedLookup";
 import { CARD_WIDTH, CitationCard, type CardPlace } from "./CitationCard";
 import { entryAt, labelOf, linkNumber, mayCite, numberAt, warm } from "./citations";
 import { isInternal, linkAt } from "./links";
@@ -52,6 +53,8 @@ export function usePeek(container: React.RefObject<HTMLDivElement | null>, pdf: 
     carded.current = null;
   };
 
+  useEffect(() => prepareCitations(paper), [paper]);
+
   useEffect(() => {
     const element = container.current;
     if (!element || !pdf) return;
@@ -90,8 +93,8 @@ export function usePeek(container: React.RefObject<HTMLDivElement | null>, pdf: 
             reference = await lookup(href, async () => {
               const n = linkNumber(link);
               const text = await entryAt(pdf, target);
-              const read = text && (n === null || labelOf(text) === null || labelOf(text) === n) ? (await api.cited(paper, { text })).reference : null;
-              return read ?? (n === null ? null : (await api.cited(paper, { n })).reference);
+              const read = text && (n === null || labelOf(text) === null || labelOf(text) === n) ? await citedReference(paper, { text }) : null;
+              return read ?? (n === null ? null : await citedReference(paper, { n }));
             });
             if (token !== hoverToken.current) return;
           }
@@ -107,7 +110,7 @@ export function usePeek(container: React.RefObject<HTMLDivElement | null>, pdf: 
           }
         } else if (cards && pointed.n !== null) {
           const n = pointed.n;
-          reference = await lookup(`n:${n}`, async () => (await api.cited(paper, { n })).reference);
+          reference = await lookup(`n:${n}`, () => citedReference(paper, { n }));
         }
         if (!reference || token !== hoverToken.current) return;
         carded.current = pointed;

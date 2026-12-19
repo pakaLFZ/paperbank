@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build",
+    "test": "node --test \"src/**/*.test.mjs\"",
     "dev": "vite",
     "desktop:dev": "cd .. && tauri dev",
     "desktop:build": "cd .. && tauri build --no-bundle",
