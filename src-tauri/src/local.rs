@@ -3,6 +3,7 @@
 //! paperbank config the user keeps for the command line. The root is made with `paperbank init` the first time.
 
 use crate::banks::{Bank, State};
+use crate::install;
 use crate::connection::Local;
 use crate::process;
 use crate::tunnel::ping;
@@ -63,10 +64,22 @@ impl LocalServer {
         Ok(path)
     }
 
+    /// The paperbank to run: the one the device names, or the app's own (install.rs) when it names the default.
+    fn program(&self) -> Result<String, String> {
+        if self.local.paperbank != "paperbank" {
+            return Ok(self.local.paperbank.clone());
+        }
+        let report = |step: &str| self.bank.set(State::Installing { step: step.to_string() });
+        let program = install::ensure(&self.folder, &report)?;
+        self.bank.set(State::Connecting);
+        Ok(program.to_string_lossy().to_string())
+    }
+
     fn launch(&self) -> Result<u64, String> {
         let config = self.config()?;
+        let program = self.program()?;
         if !Path::new(&self.local.root).join("library").is_dir() {
-            let made = process::command(&self.local.paperbank)
+            let made = process::command(&program)
                 .args(["init", "--root", &self.local.root])
                 .env("PAPERBANK_CONFIG", &config)
                 .output()
@@ -77,7 +90,7 @@ impl LocalServer {
         }
         let log_path = self.folder.join("local-serve.log");
         let log = File::create(&log_path).map_err(|e| e.to_string())?;
-        let mut child = process::command(&self.local.paperbank)
+        let mut child = process::command(&program)
             .args(["serve", "--port", &self.bank.port.to_string()])
             .env("PAPERBANK_CONFIG", &config)
             .stdout(Stdio::from(log.try_clone().map_err(|e| e.to_string())?))
@@ -102,7 +115,7 @@ impl LocalServer {
 
     fn missing(&self, error: std::io::Error) -> String {
         format!(
-            "cannot run \"{}\" ({error}). Install paperbank on this computer: pip install \"paperbank[pymupdf,cite]\", or set \"local\".\"paperbank\" in connection.json to its full path.",
+            "cannot run \"{}\" ({error}). Set this device's paperbank program in Settings, Devices to its full path, or to \"paperbank\" for the app's own.",
             self.local.paperbank
         )
     }

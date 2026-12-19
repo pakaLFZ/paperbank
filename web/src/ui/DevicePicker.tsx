@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { BANK, BANKS, bankStates, cameBack, deviceName, kindOf, retryBank, switchBank, type Bank, type BankState } from "./banks";
 import { MENU_ROW } from "./controls";
 
-const DOT = { ready: "bg-[#3f8a7e]", connecting: "bg-[var(--color-ink-faint)]", updating: "bg-[var(--color-ink-faint)]", failed: "bg-[var(--color-danger)]" } as const;
-const WORDS = { ready: "connected", connecting: "connecting", updating: "updating paperbank", failed: "not connected" } as const;
+const DOT = { ready: "bg-[#3f8a7e]", connecting: "bg-[var(--color-ink-faint)]", updating: "bg-[var(--color-ink-faint)]", installing: "bg-[var(--color-ink-faint)]", failed: "bg-[var(--color-danger)]" } as const;
+const WORDS = { ready: "connected", connecting: "connecting", updating: "updating paperbank", installing: "setting up paperbank", failed: "not connected" } as const;
 
 export function DeviceIcon({ bank }: { bank: Bank }) {
   return kindOf(bank) === "local" ? <Laptop size={15} strokeWidth={1.6} /> : <Cloud size={15} strokeWidth={1.6} />;
@@ -33,7 +33,7 @@ export function DevicePicker() {
           if (down && here === "ready") cameBack();
           if (here) down = here !== "ready";
           setStates(found);
-          return found.some((each) => each.state === "connecting" || each.state === "updating");
+          return found.some((each) => each.state === "connecting" || each.state === "updating" || each.state === "installing");
         }, () => false)
         .then((connecting) => (timer = window.setTimeout(read.current, connecting ? 700 : 5000)));
     };

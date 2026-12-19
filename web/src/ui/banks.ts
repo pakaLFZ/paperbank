@@ -9,7 +9,7 @@ import { DESKTOP } from "../api";
 import { kept } from "../settings/registry";
 
 export type Bank = { key: string; label: string; kind?: "ssh" | "local"; server: string; place: string };
-export type BankState = Bank & { state: "connecting" | "updating" | "ready" | "failed"; reader?: number; error?: string };
+export type BankState = Bank & { state: "connecting" | "updating" | "installing" | "ready" | "failed"; reader?: number; error?: string; step?: string };
 
 const given = window as { __PAPERBANK_BANKS__?: Bank[]; __PAPERBANK_BANK__?: string };
 

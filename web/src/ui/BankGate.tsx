@@ -59,7 +59,7 @@ export function BankGate({ children }: { children: ReactNode }) {
             />
           </>
         ) : (
-          <Spinner label={state?.state === "updating" ? `Updating paperbank on ${name}` : `Connecting to ${name}`} />
+          <Spinner label={state?.state === "installing" ? `Setting up paperbank on ${name} the first time (about a minute): ${state.step ?? ""}` : state?.state === "updating" ? `Updating paperbank on ${name}` : `Connecting to ${name}`} />
         )}
       </div>
     </div>

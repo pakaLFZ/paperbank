@@ -11,6 +11,7 @@ use std::sync::Mutex;
 pub enum State {
     Connecting,
     Updating,
+    Installing { step: String },
     Ready { reader: u64 },
     Failed { error: String },
 }

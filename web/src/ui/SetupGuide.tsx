@@ -26,7 +26,7 @@ const ADVICE: Record<Step, string> = {
   hostkey: "This computer does not know the host's key yet, so ssh refused to log in. Fetch the key, check its fingerprint with the host's administrator or another computer you trust, then trust it.",
   serve: "The login worked, but the host did not start its paperbank reader. paperbank must be installed there and on the login shell's PATH; the start command is run through bash -lc.",
   ssh: "The ssh program could not be run. Leave it empty to use ssh from PATH, or choose the program.",
-  program: "The paperbank program could not be run. An app started from the Dock or Finder has no shell PATH, so choose the program itself, such as ~/.local/bin/paperbank.",
+  program: "The paperbank program could not be run. Leave it as paperbank to use the app's own (set up on first launch), or choose the program itself, such as ~/.local/bin/paperbank: an app started from the Dock or Finder has no shell PATH.",
   root: "The local paperbank did not start its reader. Check the library folder; a new folder is made into a library the first time.",
 };
 

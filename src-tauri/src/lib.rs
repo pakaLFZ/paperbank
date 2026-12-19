@@ -6,6 +6,7 @@
 //! trusts the Cloud host's key for the guide (`host_key_known`, `host_key_scan`, `host_key_trust`). The library is reached
 //! only through the servers' HTTP routes, as in a browser; commands are for the shell alone (spec/app/desktop.md).
 
+mod install;
 mod banks;
 mod connection;
 mod hostkey;

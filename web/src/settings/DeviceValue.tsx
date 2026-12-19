@@ -18,7 +18,7 @@ export const SSH_FIELDS: Field[] = [
 ];
 export const LOCAL_FIELDS: Field[] = [
   { key: "root", label: "Library folder", pick: "folder" },
-  { key: "paperbank", label: "paperbank program", hint: 'pip install "paperbank[pymupdf,cite]"', pick: "file" },
+  { key: "paperbank", label: "paperbank program", hint: "paperbank: the app's own, set up on first launch; or the full path of another", pick: "file" },
 ];
 export const SSH_PROGRAM: Field = { key: "ssh", label: "ssh program", hint: "empty: ssh from PATH", pick: "file", placeholder: "ssh" };
 export const field = (fields: Field[], key: string) => fields.find((each) => each.key === key) as Field;
