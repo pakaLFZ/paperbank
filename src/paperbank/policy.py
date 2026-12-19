@@ -61,9 +61,13 @@ DEFAULT_POLICY = {
     "quote_max_words": 25,
     "quote_fuzzy_min": 0.9,
     "analysis_schema": "paperbank.analysis/1",
+    "cited_match_words_min": 5,
+    "cited_title_words_min": 4,
 }
 
-REQUIRED = set(DEFAULT_POLICY)
+# Keys added after libraries were made: a policy file written before them takes their default here, so the file, and its digest, stay as they were.
+LATER = ("cited_match_words_min", "cited_title_words_min")
+REQUIRED = set(DEFAULT_POLICY) - set(LATER)
 
 
 def canonical(policy: dict) -> bytes:
@@ -72,6 +76,10 @@ def canonical(policy: dict) -> bytes:
 
 def digest(policy: dict) -> str:
     return hashlib.sha256(canonical(policy)).hexdigest()
+
+
+def setting(policy: dict, key: str):
+    return policy.get(key, DEFAULT_POLICY[key])
 
 
 def check(policy: dict) -> dict:

@@ -12,6 +12,8 @@
                                          its notes deleted
   GET    /api/cite/<id>?style=           {bibtex, ris, text, style}: the citation from the stored CSL record, text in
                                          the chosen style (Settings) unless ?style= names another; null without [cite]
+  GET    /api/cited/<id>?text=&n=&label=  what a citation in the paper points to; GET /api/cited-work?doi=&style= the
+                                         registry's citation of a cited DOI (citedroutes.py)
   GET    /api/settings                   {cite_style, cite_styles: [{key, label, example}]}: each example is one built-in
                                          paper (Vaswani et al. 2017) in that style
   PATCH  /api/settings                   {cite_style}
@@ -367,6 +369,9 @@ def route(handler, method: str, path: str, args: dict, body: dict, conn, notes: 
     if method == "GET" and path == "/api/topics":
         handler.json({"folders": folders(conn, notes), "papers": library(conn, notes, "", store)["papers"]})
         return True
+    if method == "GET" and path.startswith("/api/cited"):
+        from .citedroutes import cited_routes
+        return cited_routes(handler, path, args, conn, notes, store, ids)
     if method == "GET" and path.startswith("/api/cite/"):
         style = args.get("style") or notes.setting("cite_style", citestyles.DEFAULT)
         handler.json(cite(conn, resolve_prefix(path.rsplit("/", 1)[1], ids), style))

@@ -8,7 +8,19 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 
 type Ref = { num: number; gen: number };
 
-export async function resolveTarget(pdf: PDFDocumentProxy, hash: string): Promise<{ page: number; top: number | null } | null> {
+export type Target = { page: number; top: number | null; left: number | null };
+
+/** Where a destination array puts the view on its page, in PDF units: its top, and its left edge when it names one. */
+export function spot(dest: unknown[]): { top: number | null; left: number | null } {
+  const mode = (dest[1] as { name?: string } | undefined)?.name;
+  const number = (value: unknown) => (typeof value === "number" ? value : null);
+  if (mode === "XYZ") return { top: number(dest[3]), left: number(dest[2]) };
+  if (mode === "FitH" || mode === "FitBH") return { top: number(dest[2]), left: null };
+  if (mode === "FitR") return { top: number(dest[5]), left: number(dest[2]) };
+  return { top: null, left: null };
+}
+
+export async function resolveTarget(pdf: PDFDocumentProxy, hash: string): Promise<Target | null> {
   let text: string;
   try {
     text = unescape(hash.replace(/^#/, ""));
@@ -28,12 +40,7 @@ export async function resolveTarget(pdf: PDFDocumentProxy, hash: string): Promis
   if (!dest || !dest.length) return null;
   const target = dest[0];
   const index = typeof target === "number" ? target : await pdf.getPageIndex(target as Ref);
-  const mode = (dest[1] as { name?: string } | undefined)?.name;
-  let top: number | null = null;
-  if (mode === "XYZ" && typeof dest[3] === "number") top = dest[3];
-  if ((mode === "FitH" || mode === "FitBH") && typeof dest[2] === "number") top = dest[2];
-  if (mode === "FitR" && typeof dest[5] === "number") top = dest[5];
-  return { page: index + 1, top };
+  return { page: index + 1, ...spot(dest) };
 }
 
 const cache = new Map<string, string>();

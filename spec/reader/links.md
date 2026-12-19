@@ -11,7 +11,7 @@
   - **Open link**: an internal link jumps to its place in the paper (the Back chip returns, as before); an outside link opens in a new tab.
   - **Copy link**: an outside link copies its address; an internal link copies the reader's address of the page it points to (`/read/<paper>?page=N`, absolute).
 - The menu closes on a choice, Esc, a press elsewhere, or a scroll. A right click away from links keeps the browser's own menu.
-- Pointing at a link still tints it and, for an internal link, still shows the peek of where it leads.
+- Pointing at a link still tints it and, for an internal link, still shows the peek of where it leads; a citation whose reference is read shows its card instead (`citations.md`).
 
 ## Never
 

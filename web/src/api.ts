@@ -23,6 +23,18 @@ export type CiteStyle = { key: string; label: string; example: string | null };
 
 export type Settings = { cite_style: string; cite_styles: CiteStyle[] };
 
+/** What a citation in a paper points to (GET /api/cited): its entry's words, its DOI, and the library paper it is, if any. */
+export type Reference = {
+  n: number | null;
+  label: string | null;
+  text: string;
+  doi: string | null;
+  by: "doi" | "title" | null;
+  paper: Pick<Paper, "id" | "label" | "title" | "authors" | "year" | "container"> | null;
+  citation: { text: string | null; style: string } | null;
+  source: "pdf" | "registry";
+};
+
 export type Dropped = { id: string; name: string; status: "waiting" | "filing" | "added" | "review" | "duplicate" | "error"; reason: string | null };
 
 export type PageHit = { id: string; page: number; snippet: string; title: string; year: number | null };
@@ -190,6 +202,9 @@ export const api = {
   invitations: () => call<{ invitations: Invitation[] }>("GET", "/api/invitations?pending=1"),
   answer: (id: string, answer: "followed" | "declined") => call<Invitation>("POST", `/api/invitations/${id}`, { answer }),
   cite: (paper: string) => call<Citation>("GET", `/api/cite/${paper}`),
+  cited: (paper: string, entry: { text?: string; n?: number; label?: string }) =>
+    call<{ reference: Reference | null }>("GET", `/api/cited/${paper}${query(entry)}`),
+  citedWork: (doi: string) => call<{ doi: string; citation: { text: string; style: string } }>("GET", `/api/cited-work${query({ doi })}`),
   settings: () => call<Settings>("GET", "/api/settings"),
   saveSettings: (changes: Partial<Pick<Settings, "cite_style">>) => call<Settings>("PATCH", "/api/settings", changes),
   inbox: () => call<{ running: boolean; files: Dropped[] }>("GET", "/api/inbox"),

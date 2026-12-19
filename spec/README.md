@@ -19,6 +19,7 @@ The standing rules of the repository (identity is the PDF's sha256, the PDF is n
 | | `rendering.md` | Smooth scroll and zoom; page pictures, a paper opening on its picture, zoom as a picture; one page or two pages side by side |
 | | `page-numbers-and-scrollbar.md` | Big faint page numbers float left of each page, rest just above the window's foot, move with a zoom in real time and fade out where there is no room; one capsule scrollbar is drawn just right of the pages, no horizontal one |
 | | `links.md` | Links in the paper take no click; right click opens a menu with Open link and Copy link |
+| | `citations.md` | Pointing at a citation shows its reference as a card: a paper in the library opens in a new window, any other shows its citation and DOI |
 | | `agent-highlights.md` | `paperbank notes highlight`: an agent highlights a paper's key sentences, found by their words in the PDF |
 | | `agent-attention.md` | `paperbank viewing`: what the reader has open and selected; `paperbank invite`: a notification that, on Show me, scrolls the reader to a sentence and lights it up for a moment |
 | `comments/` | `mentions.md` | `@` in a comment searches the library and links a paper |

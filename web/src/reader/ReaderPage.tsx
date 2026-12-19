@@ -129,7 +129,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   const inkTimer = useRef<number | undefined>(undefined);
   const inkOpen = useRef<{ id: string; page: number; paths: number[][][]; color: string } | null>(null);
   const touched = useRef(new Map<string, number>());
-  const peek = usePeek(container, view?.pdf ?? null);
+  const peek = usePeek(container, view?.pdf ?? null, route.paper, tool);
   const linkMenu = useLinkMenu(container, view?.pdf ?? null, route.paper);
 
   /* While the pen is down nothing else may take the page's thread: pdf.js stops drawing pages, and lists, answers and pictures wait until it lifts. pdf.js goes on once the pen has been up for a moment, so a run of quick strokes is one hold. */

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .policy import DEFAULT_POLICY
+from .policy import DEFAULT_POLICY, REQUIRED
 from .query import KEYS
 
 STR = {"type": ["string", "null"]}
@@ -100,7 +100,7 @@ QUERY = {
                    "supporting-information; tags: {all,any}; study_type; measurement: {quantity,unit}; analysed: bool",
 }
 
-POLICY = {"$id": "paperbank.policy/1", "type": "object", "required": sorted(DEFAULT_POLICY),
+POLICY = {"$id": "paperbank.policy/1", "type": "object", "required": sorted(REQUIRED),
           "default": DEFAULT_POLICY}
 
 REF = {"type": "object", "description": '{"paper": <library id prefix>} or {"doi": <doi>}, plus optional pages and note',
