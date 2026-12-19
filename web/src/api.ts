@@ -12,6 +12,7 @@ export type Paper = {
   read?: { page: number; at: string } | null;
   noted?: string | null;
   pinned?: string | null;
+  added?: string | null;
 };
 
 export type Folder = { key: string; label: string; papers: string[]; folders: Folder[] };

@@ -4,6 +4,7 @@ import { amend, cached, remember, type Found } from "./libraryCache";
 import { onFiled } from "./inbox";
 import { PaperRow, readSoon, rowDelay } from "./PaperRow";
 import { DropSheet, Uploads } from "./Uploads";
+import { SortMenu, sortPapers, useSort } from "./SortMenu";
 import { go, linkClick, readHref } from "../nav";
 import { SearchField, TopBar } from "../ui/TopBar";
 import { Snippet } from "../ui/Snippet";
@@ -16,6 +17,7 @@ export function LibraryPage({ initial }: { initial: string }) {
   const [found, setFound] = useState<Found | null>(() => cached(initial));
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(() => !cached(initial));
+  const [sort, setSort] = useSort();
 
   useEffect(() => {
     document.title = "Library";
@@ -62,7 +64,8 @@ export function LibraryPage({ initial }: { initial: string }) {
   const update = (changed: Paper) =>
     change((was) => ({ ...was, papers: was.papers.map((each) => (each.id === changed.id ? { ...each, ...changed } : each)) }));
   const pinned = q ? [] : (found?.papers ?? []).filter((paper) => paper.pinned).sort((a, b) => (b.pinned ?? "").localeCompare(a.pinned ?? ""));
-  const rest = (found?.papers ?? []).filter((paper) => q || !paper.pinned);
+  const listed = (found?.papers ?? []).filter((paper) => q || !paper.pinned);
+  const rest = useMemo(() => (q ? listed : sortPapers(listed, sort)), [found, q, sort]);
   const paging = useAutoPage(rest.length, q);
   const row = (paper: Paper, order: number) => (
     <PaperRow
@@ -95,7 +98,14 @@ export function LibraryPage({ initial }: { initial: string }) {
         ) : null}
         {rest.length > 0 ? (
           <section className={pinned.length > 0 ? "mt-8" : "mt-6"}>
-            {q || pinned.length > 0 ? <h2 className="mb-1 px-3 text-[12px] font-medium text-[var(--color-ink-faint)]">Papers</h2> : null}
+            {q ? (
+              <h2 className="mb-1 px-3 text-[12px] font-medium text-[var(--color-ink-faint)]">Papers</h2>
+            ) : (
+              <div className="mb-1 flex items-center justify-between pl-3">
+                <h2 className="text-[12px] font-medium text-[var(--color-ink-faint)]">Papers</h2>
+                <SortMenu sort={sort} onChange={setSort} />
+              </div>
+            )}
             <ul>{rest.slice(0, paging.shown).map((paper, i) => row(paper, pinned.length + i))}</ul>
             {paging.shown < rest.length ? <div ref={paging.marker}><Spinner label="More papers" className="mt-4" /></div> : null}
           </section>

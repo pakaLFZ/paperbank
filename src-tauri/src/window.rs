@@ -11,8 +11,10 @@ use tauri::{AppHandle, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 /// Windows opened so far: the first is "main", the others "reader-1", "reader-2", ... (capabilities/default.json).
 static OPENED: AtomicUsize = AtomicUsize::new(0);
 
-/// The script run before the page: the banks, the chosen bank's server, and on the first load only, the start address.
-fn init_script(banks: &[&Bank], start: Option<&str>) -> String {
+/// The script run before the page: the banks, the chosen bank's server, and on the first load only, the start address;
+/// the app's first window with no start address goes back to the place the reader left (`paperbank.lastPlace`, kept by
+/// web/src/ui/Navigator.tsx).
+fn init_script(banks: &[&Bank], start: Option<&str>, first: bool) -> String {
     let list: Vec<serde_json::Value> = banks
         .iter()
         .map(|b| serde_json::json!({"key": b.key, "label": b.label, "server": b.server(), "place": b.place.lock().unwrap().clone()}))
@@ -23,6 +25,13 @@ fn init_script(banks: &[&Bank], start: Option<&str>) -> String {
          window.__PAPERBANK_BANKS__ = banks; window.__PAPERBANK_BANK__ = bank.key; window.__PAPERBANK_SERVER__ = bank.server; }})();",
         serde_json::Value::Array(list)
     );
+    if start.is_none() && first {
+        script.push_str(
+            "if (window.top === window && !sessionStorage.getItem('pb.started')) { sessionStorage.setItem('pb.started', '1'); \
+             var place = null; try { place = localStorage.getItem('paperbank.lastPlace'); } catch (e) {} \
+             if (place && place.charAt(0) === '/' && place.charAt(1) !== '/') history.replaceState(null, '', place); }",
+        );
+    }
     if let Some(path) = start {
         let path = serde_json::to_string(path).unwrap_or_default();
         script.push_str(&format!(
@@ -43,7 +52,7 @@ pub fn open(app: &AppHandle, banks: &[&Bank], start: Option<&str>) -> tauri::Res
         .title("paperbank")
         .inner_size(920.0, 620.0)
         .min_inner_size(400.0, 320.0)
-        .initialization_script(init_script(banks, start))
+        .initialization_script(init_script(banks, start, n == 0))
         .disable_drag_drop_handler()
         .on_navigation(move |url| {
             if links::in_app(url) {

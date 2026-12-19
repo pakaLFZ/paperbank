@@ -130,6 +130,24 @@ fn start_local(app: &AppHandle) {
     }
 }
 
+const NEW_WINDOW: &str = "new-window";
+
+/// macOS's menu bar: the system's own menus, with New Window (Cmd+N) first in File.
+#[cfg(target_os = "macos")]
+fn menu_with_new_window(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem, MenuItemKind};
+    let menu = Menu::default(app)?;
+    let item = MenuItem::with_id(app, NEW_WINDOW, "New Window", true, Some("CmdOrCtrl+N"))?;
+    for entry in menu.items()? {
+        if let MenuItemKind::Submenu(sub) = entry {
+            if sub.text()? == "File" {
+                sub.prepend(&item)?;
+            }
+        }
+    }
+    Ok(menu)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut builder = tauri::Builder::default();
@@ -149,6 +167,11 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![bank_states, bank_retry, connection_get, connection_set, host_key_known, host_key_scan, host_key_trust, new_window])
+        .on_menu_event(|app, event| {
+            if event.id() == NEW_WINDOW {
+                open_window(app, None);
+            }
+        })
         .on_window_event(|window, event| {
             if let WindowEvent::Focused(true) = event {
                 links::set_lead(window.label());
@@ -179,6 +202,8 @@ pub fn run() {
                 (Arc::clone(&shell.cloud), Arc::clone(&shell.local))
             };
             links::set_lead(window::open(&handle, &[&*cloud, &*local], start.as_deref())?.label());
+            #[cfg(target_os = "macos")]
+            app.set_menu(menu_with_new_window(&handle)?)?;
             Ok(())
         })
         .build(tauri::generate_context!())

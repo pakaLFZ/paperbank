@@ -1,7 +1,7 @@
 """The reader's HTTP side, mounted in `paperbank serve`: the web app, the library listing and the notes.
 
-  GET    /api/library?q=<words>          papers (all, last read first; or matching title, authors, abstract) and
-                                         page hits from the full text
+  GET    /api/library?q=<words>          papers (all, last read first; or matching title, authors, abstract), each with
+                                         `added` (when it was filed here) and `read`, and page hits from the full text
   GET    /api/paper/<id>                 one paper's summary, CSL record and reading position
   PATCH  /api/paper/<id>                 {title?, pinned?}: show the paper under this title (notes.db; "" brings back
                                          the registry's; record.json is never touched); pin it or take the pin off
@@ -60,6 +60,7 @@ from pathlib import Path
 from urllib.parse import quote, unquote
 
 from .. import citeformat, citestyles, transfer
+from ..added import added_at
 from .. import index as index_mod
 from .. import search as search_mod
 from ..identity import resolve_prefix
@@ -104,7 +105,7 @@ def retitle(papers: list[dict], titles: dict[str, str]) -> list[dict]:
     return papers
 
 
-def library(conn, notes: Notes, q: str) -> dict:
+def library(conn, notes: Notes, q: str, store) -> dict:
     reading = notes.reading()
     noted = notes.papers_with_notes()
     titles = notes.titles()
@@ -138,6 +139,7 @@ def library(conn, notes: Notes, q: str) -> dict:
         paper["read"] = reading.get(paper["id"])
         paper["noted"] = noted.get(paper["id"])
         paper["pinned"] = pins.get(paper["id"])
+        paper["added"] = added_at(store.locate(paper["id"]))
     if not q.strip():
         papers.sort(key=lambda p: p["pinned"] or "", reverse=True)
     return {"papers": papers, "pages": pages}
@@ -345,7 +347,7 @@ def route(handler, method: str, path: str, args: dict, body: dict, conn, notes: 
         handler.json({**moved, "apps": apps(handler.server.server_address[1])})
         return True
     if method == "GET" and path == "/api/library":
-        handler.json(library(conn, notes, args.get("q", "")))
+        handler.json(library(conn, notes, args.get("q", ""), store))
         return True
     if path.startswith("/api/paper/"):
         paper = resolve_prefix(path.rsplit("/", 1)[1], ids)
@@ -363,7 +365,7 @@ def route(handler, method: str, path: str, args: dict, body: dict, conn, notes: 
         handler.json(summary)
         return True
     if method == "GET" and path == "/api/topics":
-        handler.json({"folders": folders(conn, notes), "papers": library(conn, notes, "")["papers"]})
+        handler.json({"folders": folders(conn, notes), "papers": library(conn, notes, "", store)["papers"]})
         return True
     if method == "GET" and path.startswith("/api/cite/"):
         style = args.get("style") or notes.setting("cite_style", citestyles.DEFAULT)

@@ -21,6 +21,18 @@ if (DESKTOP) {
   document.documentElement.dataset.desktop = PLATFORM;
 }
 
+/* macOS hides the traffic lights in full screen, so the row's left end comes back to the window's edge then, matching the right end. */
+if (PLATFORM === "macos") {
+  void appWindow().then(async (window) => {
+    const fit = async () => {
+      const full = await window.isFullscreen();
+      document.documentElement.style.setProperty("--pb-caption-left", `${full ? 0 : CAPTION_LEFT}px`);
+    };
+    await fit();
+    await window.onResized(() => void fit());
+  });
+}
+
 type AppWindow = Awaited<ReturnType<typeof appWindow>>;
 
 /** The app's window; loaded only in the desktop app, so the browser build never calls Tauri. */

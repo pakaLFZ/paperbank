@@ -40,7 +40,7 @@ def cmd_topics(args) -> dict:
         set_merge(notes, args.unmerge, [])
     conn = index_mod.connect(store.index_path, readonly=True)
     try:
-        listed = routes.library(conn, notes, "")["papers"]
+        listed = routes.library(conn, notes, "", store)["papers"]
         titles = {}
         for paper in listed:
             titles[paper["id"]] = paper["title"]

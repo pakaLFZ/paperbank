@@ -30,6 +30,7 @@ import { pageChrome, type PageChrome } from "./pageChrome";
 import { rightDragPans } from "./pan";
 import { middleDragCopies } from "./clipShot";
 import { useViewer } from "./useViewer";
+import { keep, recall, restore } from "./viewMemory";
 import { pageDiv } from "./viewer";
 import { gestureZoom, type GestureZoom } from "./zoom";
 
@@ -87,7 +88,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   const bars = useRef<HTMLDivElement>(null);
   const chrome = useRef<PageChrome | null>(null);
   const [two, setTwo] = useState(() => stored(TWO_PAGES, false));
-  const { view, hosts, current, ready, error, zoomed, refit } = useViewer(container, route.paper, two);
+  const { view, hosts, current, ready, error, zoomed, refit, fitting } = useViewer(container, route.paper, two);
   const [paper, setPaper] = useState<Paper | null>(null);
   /* The title shown before the server answers: the one kept from the last time this paper was seen (paperTitles.ts). */
   const shown = paper ?? titleOf(route.paper);
@@ -208,10 +209,41 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   useEffect(() => {
     if (!view || !ready) return;
     const note = route.note ? notes.find((n) => n.id === route.note) : null;
-    if (route.pageNumber && !note) view.viewer.currentPageNumber = route.pageNumber;
+    const left = route.note || route.find ? null : recall(route.paper);
+    if (left && (!route.pageNumber || route.pageNumber === left.page)) {
+      if (!left.fit) zoomed();
+      restore(view, left);
+    } else if (route.pageNumber && !note) view.viewer.currentPageNumber = route.pageNumber;
     if (route.find) view.bus.dispatch("find", { source: null, type: "", query: route.find, caseSensitive: false, entireWord: false, highlightAll: true, findPrevious: false, matchDiacritics: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, ready]);
+
+  /* How the paper is shown is kept a moment after each scroll or zoom settles, and when the page goes. */
+  useEffect(() => {
+    if (!view || !ready) return;
+    const paper = route.paper;
+    const container = view.viewer.container;
+    let timer: number | undefined;
+    const soon = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => keep(paper, view, fitting()), 400);
+    };
+    const now = () => keep(paper, view, fitting());
+    const settle = window.setTimeout(() => {
+      container.addEventListener("scroll", soon, { passive: true });
+      view.bus.on("scalechanged", soon);
+    }, 300);
+    window.addEventListener("pagehide", now);
+    return () => {
+      window.clearTimeout(settle);
+      window.clearTimeout(timer);
+      container.removeEventListener("scroll", soon);
+      view.bus.off("scalechanged", soon);
+      window.removeEventListener("pagehide", now);
+      now();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, ready, route.paper]);
 
   const scrollToNote = useCallback(
     (note: Note) => {

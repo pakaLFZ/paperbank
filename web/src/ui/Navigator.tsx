@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { DESKTOP, onNoteEvent } from "../api";
 import { go } from "../nav";
-import { leads, newWindow, withWindow } from "./desktop";
+import { PLATFORM, leads, newWindow, withWindow } from "./desktop";
 
 declare global {
   interface Window {
@@ -27,8 +27,11 @@ function follow(path: string): void {
 /**
  * The desktop app goes where an agent sends it: `paperbank open <id> [--page N] [--note ID]` with the app connected
  * is a "navigate" event on the server's stream, and the window used last follows it and comes to the front (the
- * other windows stay where they are). Ctrl+N (Cmd+N) opens another window on the Library. In a browser it does nothing.
+ * other windows stay where they are). Ctrl+N opens another window on the Library; on macOS File > New Window (Cmd+N) in the menu bar does (src-tauri/src/lib.rs). In a browser it does nothing.
  */
+/** Where the window used last stands (path and query); the app's first window starts there (src-tauri/src/window.rs). */
+const PLACE = "paperbank.lastPlace";
+
 export function Navigator() {
   useEffect(() => {
     if (!DESKTOP) return;
@@ -37,15 +40,28 @@ export function Navigator() {
       if (event.kind === "navigate" && event.message && leads()) follow(event.message);
     });
     const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "n") {
+      if (PLATFORM !== "macos" && (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "n") {
         event.preventDefault();
         newWindow();
       }
     };
     window.addEventListener("keydown", onKey);
+    const place = () => {
+      if (!document.hasFocus()) return;
+      try {
+        localStorage.setItem(PLACE, location.pathname + location.search);
+      } catch {
+        /* the app then starts at the Library */
+      }
+    };
+    if (document.hasFocus()) place();
+    window.addEventListener("popstate", place);
+    window.addEventListener("focus", place);
     return () => {
       stop();
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("popstate", place);
+      window.removeEventListener("focus", place);
       delete window.__PAPERBANK_GO__;
     };
   }, []);

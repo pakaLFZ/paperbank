@@ -122,5 +122,7 @@ export function useViewer(container: React.RefObject<HTMLDivElement | null>, pap
     if (view) fit(view);
   };
 
-  return { view, hosts, current, ready, error, zoomed, refit };
+  const fitting = () => autoFit.current;
+
+  return { view, hosts, current, ready, error, zoomed, refit, fitting };
 }
