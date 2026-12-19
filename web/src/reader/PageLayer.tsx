@@ -12,8 +12,8 @@ import type { Tool } from "./Toolbar";
 /* The eraser's cursor: an empty circle whose centre is the pointer's tip, drawn dark over a white halo so it shows on light and dark pages. */
 const ERASER_CURSOR = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='8' fill='none' stroke='white' stroke-width='3'/%3E%3Ccircle cx='10' cy='10' r='8' fill='none' stroke='%23222' stroke-width='1.2'/%3E%3C/svg%3E") 10 10, cell`;
 
-/* The pen's pointer: Lucide's mouse-pointer-2 arrow, filled black with a white border (stroked under the fill), so it shows on light and dark pages and on any ink; its tip is the pen's tip (the hotspot). The system draws it, so it never lags the pointer. */
-const PEN_CURSOR = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='2 2 21 21'%3E%3Cpath d='M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z' fill='%23000' stroke='white' stroke-width='1.6' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E") 2 3, default`;
+/* The pen's pointer: the system's own arrow, as the user asked. */
+const PEN_CURSOR = "default";
 
 export type Host = { under: HTMLElement; over: HTMLElement };
 export type TextDraft = { page: number; point: Point; text: string; size: number };
