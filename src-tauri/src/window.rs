@@ -6,6 +6,7 @@
 use crate::banks::Bank;
 use crate::links;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use tauri::{AppHandle, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 /// Where macOS's traffic lights stand (tao's inset: x of the close button, y below which it ends), so their centres
@@ -20,10 +21,10 @@ static OPENED: AtomicUsize = AtomicUsize::new(0);
 /// The script run before the page: the banks, the chosen bank's server, and on the first load only, the start address;
 /// the app's first window with no start address goes back to the place the reader left (`paperbank.lastPlace`, kept by
 /// web/src/ui/Navigator.tsx).
-fn init_script(banks: &[&Bank], start: Option<&str>, first: bool) -> String {
+fn init_script(banks: &[Arc<Bank>], start: Option<&str>, first: bool) -> String {
     let list: Vec<serde_json::Value> = banks
         .iter()
-        .map(|b| serde_json::json!({"key": b.key, "label": b.label, "server": b.server(), "place": b.place.lock().unwrap().clone()}))
+        .map(|b| serde_json::json!({"key": b.key, "label": *b.label.lock().unwrap(), "kind": *b.kind.lock().unwrap(), "server": b.server(), "place": b.place.lock().unwrap().clone()}))
         .collect();
     let mut script = format!(
         "(function () {{ var banks = {}; var chosen = null; try {{ chosen = localStorage.getItem('paperbank.bank'); }} catch (e) {{}} \
@@ -49,7 +50,7 @@ fn init_script(banks: &[&Bank], start: Option<&str>, first: bool) -> String {
 
 /// Make a reader window, opening at `start` (a deep link's or a link's address) when given. Any number can be open; they
 /// share the app's banks. The first stands in the middle of the screen, the others where the system puts a new window.
-pub fn open(app: &AppHandle, banks: &[&Bank], start: Option<&str>) -> tauri::Result<WebviewWindow> {
+pub fn open(app: &AppHandle, banks: &[Arc<Bank>], start: Option<&str>) -> tauri::Result<WebviewWindow> {
     let n = OPENED.fetch_add(1, Ordering::SeqCst);
     let label = if n == 0 { "main".to_string() } else { format!("reader-{n}") };
     let on_nav = app.clone();

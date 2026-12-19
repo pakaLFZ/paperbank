@@ -1,4 +1,4 @@
-import { AppWindow, BookOpen, Download, Ellipsis, Eye, EyeOff, FileDown, FileText, Gauge, Moon, Printer, Search, Settings, Sun } from "lucide-react";
+import { AppWindow, BookOpen, Download, Ellipsis, Eye, EyeOff, FileDown, FileText, Moon, Printer, Search, Settings, Sun } from "lucide-react";
 import { DESKTOP } from "../api";
 import { newWindow } from "../ui/desktop";
 import { Popover } from "radix-ui";
@@ -9,7 +9,7 @@ import { IconButton, Kbd, MENU_ROW, useTheme } from "../ui/controls";
 import { printPdf } from "./printPdf";
 
 /** The three-dot menu of the reader's top-right row (spec/reader/panels.md): everything that is not a tool, one row each, its icon beside its words. */
-export function MoreMenu({ paper, marksShown, onMarks, two, onTwo, onFind, onExportPdf, onExportMarkdown, onBench }: {
+export function MoreMenu({ paper, marksShown, onMarks, two, onTwo, onFind, onExportPdf, onExportMarkdown }: {
   paper: string;
   marksShown: boolean;
   onMarks: () => void;
@@ -18,7 +18,6 @@ export function MoreMenu({ paper, marksShown, onMarks, two, onTwo, onFind, onExp
   onFind: () => void;
   onExportPdf: () => void;
   onExportMarkdown: () => void;
-  onBench: () => void;
 }) {
   const [dark, toggleTheme] = useTheme();
   return (
@@ -80,12 +79,6 @@ export function MoreMenu({ paper, marksShown, onMarks, two, onTwo, onFind, onExp
             <button type="button" className={MENU_ROW} onClick={() => void printPdf(paper)}>
               <Printer size={15} strokeWidth={1.6} />
               Print
-            </button>
-          </Popover.Close>
-          <Popover.Close asChild>
-            <button type="button" className={MENU_ROW} onClick={onBench}>
-              <Gauge size={15} strokeWidth={1.6} />
-              Measure zoom
             </button>
           </Popover.Close>
           <Popover.Close asChild>

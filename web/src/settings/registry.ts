@@ -84,13 +84,15 @@ type Kept = { key: string; holds: string; chosen: boolean; prefix?: boolean; ses
 /** Every key the app keeps in the browser's or app's storage (localStorage, or sessionStorage where `session`). `chosen`: the reader set it in the interface (a preference); otherwise the app remembers it by itself. */
 export const kept = {
   theme: { key: "paperbank.theme", holds: '"light" or "dark"; absent, the system\'s setting is followed (also read by index.html before the app starts)', chosen: true },
-  bank: { key: "paperbank.bank", holds: "which device's library this window reads: \"local\" or \"cloud\" (desktop app; read at start by src-tauri/src/window.rs)", chosen: true },
+  bank: { key: "paperbank.bank", holds: "which device's library this window reads, by the device's id in connection.json (\"cloud\" and \"local\" for the first two) (desktop app; read at start by src-tauri/src/window.rs and ui/bootBanks.ts)", chosen: true },
   librarySort: { key: "paperbank.librarySort", holds: 'the Library\'s order, {"by": "read" | "added" | "name", "reverse": boolean}', chosen: true },
   straightPans: { key: "paperbank.straightPans", holds: 'Settings, "Keep pans straight": "1" or "0"; absent, on', chosen: true },
   centreZoomOut: { key: "paperbank.centreZoomOut", holds: 'Settings, "Centre pages when zoomed out": "1" or "0"; absent, on', chosen: true },
   marksShown: { key: "paperbank.marksShown", holds: 'the reader shows marks and comments: "1" or "0"; absent, on', chosen: true },
   twoPages: { key: "paperbank.twoPages", holds: 'the reader shows two pages side by side: "1" or "0"; absent, off', chosen: true },
   textSize: { key: "paperbank.textSize", holds: "the size a new box of words starts at, as a part of the page's width", chosen: true },
+  appTextSize: { key: "paperbank.appTextSize", holds: 'Settings, "Text size": the whole app\'s size in the desktop app, "0.9", "1", "1.1", "1.25" or "1.5"; absent, 1', chosen: true },
+  settingsOpen: { key: "paperbank.settingsOpen", holds: "which folded sections of Settings are open, as a JSON list of their names", chosen: true },
   color: { key: "paperbank.color", holds: "the marker colour in use, as a JSON string", chosen: true },
   recentColors: { key: "paperbank.recentColors", holds: "the colours last used, newest first, as a JSON list", chosen: true },
   tuning: { key: "paperbank.tuning", holds: 'numbers of `tuning` to use instead of the built-in ones, {"zoom.glideMs": 60}', chosen: false },

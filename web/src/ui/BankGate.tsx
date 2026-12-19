@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { DESKTOP, server } from "../api";
-import { BANK, OTHER, bankStates, deviceName, switchBank, type BankState } from "./banks";
+import { BANK, OTHERS, bankStates, deviceName, switchBank, type BankState } from "./banks";
 import { SetupGuide } from "./SetupGuide";
 import { Spinner } from "./Spinner";
 
@@ -15,7 +15,7 @@ async function pingHere(): Promise<boolean> {
 /**
  * In the desktop app the window opens before its bank answers (an ssh login, a local server starting). Until the
  * chosen bank's server answers, this shows what is happening there, and on a failure the reason with a guide that fixes
- * every setting it can come from (SetupGuide), and the way to the other bank. In a browser it shows the page at once.
+ * every setting it can come from (SetupGuide), and the way to the other devices. In a browser it shows the page at once.
  */
 export function BankGate({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(!DESKTOP);
@@ -51,13 +51,11 @@ export function BankGate({ children }: { children: ReactNode }) {
               key={state.error}
               bank={state.key}
               error={state.error ?? ""}
-              other={
-                OTHER ? (
-                  <button type="button" onClick={() => OTHER && switchBank(OTHER.key)} className="h-8 rounded-[var(--radius-control)] px-3 text-[13px] text-[var(--color-ink-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-ink)]">
-                    Open {deviceName(OTHER)} instead
-                  </button>
-                ) : null
-              }
+              other={OTHERS.slice(0, 3).map((other) => (
+                <button key={other.key} type="button" onClick={() => switchBank(other.key)} className="h-8 rounded-[var(--radius-control)] px-3 text-[13px] text-[var(--color-ink-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-ink)]">
+                  Open {deviceName(other)} instead
+                </button>
+              ))}
             />
           </>
         ) : (

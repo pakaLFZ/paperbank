@@ -1,4 +1,5 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import { figureIn, type FigureRef } from "./figures";
 import { spot, type Target } from "./peek";
 
 /*
@@ -165,8 +166,8 @@ export function labelOf(text: string): number | null {
   return found ? Number(found[1]) : null;
 }
 
-/** The bracketed number a link is drawn over ("[12]", or the 3 of "[3–6]"), read from the page's text layer, since the link itself holds no words; null when its words are not a bracketed number. */
-export function linkNumber(link: HTMLElement): number | null {
+/** The words on a link's line (the link itself holds none, so they are read from the page's text layer) and where the link's own characters are in them. */
+function linkWords(link: HTMLElement): { text: string; first: number; last: number } | null {
   const box = link.getBoundingClientRect();
   const layer = link.closest(".page")?.querySelector(".textLayer");
   if (!layer) return null;
@@ -190,13 +191,57 @@ export function linkNumber(link: HTMLElement): number | null {
     }
     if (first < 0) continue;
     const { text, start } = aroundSpan(span);
-    return bracketedIn(text, start + first, start + last + 1)?.n ?? null;
+    return { text, first: start + first, last: start + last + 1 };
   }
   return null;
 }
 
+/** The bracketed number a link is drawn over ("[12]", or the 3 of "[3–6]") and every number of its group (3, 4, 5, 6); null when its words are not a bracketed number. */
+export function linkGroup(link: HTMLElement): { n: number; group: number[] } | null {
+  const words = linkWords(link);
+  if (!words) return null;
+  const found = bracketedIn(words.text, words.first, words.last) ?? bareIn(words.text, words.first, words.last);
+  return found ? { n: found.n, group: found.group } : null;
+}
+
+/** A citation group printed without brackets, as superscripts are ("41,42,15", "3–6"): the run of numbers, commas and dashes around a link's characters, when the link covers a number. */
+function bareIn(text: string, from: number, to: number): { n: number; group: number[] } | null {
+  const own = /^\d{1,3}$/.exec(text.slice(from, to).trim());
+  if (!own) return null;
+  let start = from;
+  let end = to;
+  while (start > 0 && /[\d,;\u2013\u2014\u2009 -]/.test(text[start - 1])) start--;
+  while (end < text.length && /[\d,;\u2013\u2014\u2009 -]/.test(text[end])) end++;
+  const run = text.slice(start, end).trim().replace(/^[,;\u2013\u2014-]+|[,;\u2013\u2014-]+$/g, "");
+  const group = /^\d{1,3}(?:\s*[,;\u2013\u2014-]\s*\d{1,3})*$/.test(run) ? groupOf(run) : [Number(own[0])];
+  return { n: Number(own[0]), group: group.includes(Number(own[0])) ? group : [Number(own[0])] };
+}
+
+export function linkNumber(link: HTMLElement): number | null {
+  return linkGroup(link)?.n ?? null;
+}
+
+/** The figure a link to a figure names, with its panel letter when one follows ("Fig. 1a": the link may cover "1" alone). */
+export function linkFigure(link: HTMLElement, toFigure: boolean): FigureRef | null {
+  const words = linkWords(link);
+  return words ? figureIn(words.text, words.first, words.last, toFigure) : null;
+}
+
+/** A mention of a figure under the pointer ("Fig. 1a", "Figure 2(b)") that is not a link. */
+export function figureAt(target: EventTarget | null, x: number, y: number): { ref: FigureRef; span: Element; rect: DOMRect } | null {
+  const span = (target as HTMLElement | null)?.closest?.(".textLayer span");
+  if (!span || !span.textContent) return null;
+  const caret = caretAt(x, y);
+  if (!caret || !span.contains(caret.node) || caret.node.nodeType !== Node.TEXT_NODE) return null;
+  const { text, start } = aroundSpan(span);
+  const at = start + offsetIn(span, caret.node) + caret.offset;
+  const found = figureIn(text, at, at, false);
+  if (!found) return null;
+  return { ref: { n: found.n, panel: found.panel }, span, rect: span.getBoundingClientRect() };
+}
+
 /** A bracketed citation number under the pointer ("[12]", "[3, 7]", "[3–5]"): the number pointed at and where it is drawn. */
-export function numberAt(target: EventTarget | null, x: number, y: number): { n: number; span: Element; rect: DOMRect } | null {
+export function numberAt(target: EventTarget | null, x: number, y: number): { n: number; group: number[]; span: Element; rect: DOMRect } | null {
   const span = (target as HTMLElement | null)?.closest?.(".textLayer span");
   if (!span || !span.textContent || !/[[\]\d]/.test(span.textContent)) return null;
   const caret = caretAt(x, y);
@@ -212,7 +257,7 @@ export function numberAt(target: EventTarget | null, x: number, y: number): { n:
     range.setEnd(caret.node, found.to - nodeStart);
     rect = range.getBoundingClientRect();
   }
-  return { n: found.n, span, rect };
+  return { n: found.n, group: found.group, span, rect };
 }
 
 /** A text-layer span's words with up to three spans either side on its line, and where the span's own words start in them. */
@@ -230,7 +275,7 @@ function aroundSpan(span: Element): { text: string; start: number } {
 }
 
 /** The number of a bracketed group that covers the characters from `from` to `to`, the one nearest their middle. */
-function bracketedIn(text: string, from: number, to: number): { n: number; from: number; to: number } | null {
+function bracketedIn(text: string, from: number, to: number): { n: number; from: number; to: number; group: number[] } | null {
   const middle = (from + to) / 2;
   for (const group of text.matchAll(BRACKETED)) {
     const start = group.index ?? 0;
@@ -241,9 +286,21 @@ function bracketedIn(text: string, from: number, to: number): { n: number; from:
       const found = { n: Number(number[0]), from: at, to: at + number[0].length };
       if (!best || Math.abs(middle - (found.from + found.to) / 2) < Math.abs(middle - (best.from + best.to) / 2)) best = found;
     }
-    return best;
+    return best ? { ...best, group: groupOf(group[0]) } : null;
   }
   return null;
+}
+
+/** Every number of a bracketed group, a range written out ("[3, 7–9]": 3, 7, 8, 9), at most 60. */
+function groupOf(words: string): number[] {
+  const numbers: number[] = [];
+  for (const part of words.replace(/[[\]]/g, "").split(/[,;]/)) {
+    const [a, b] = part.split(/[\u2013\u2014-]/).map((each) => Number(each.trim()));
+    if (!Number.isFinite(a)) continue;
+    const end = Number.isFinite(b) && b > a && b - a <= 60 ? b : a;
+    for (let k = a; k <= end && numbers.length < 60; k++) if (!numbers.includes(k)) numbers.push(k);
+  }
+  return numbers;
 }
 
 function offsetIn(span: Element, node: Node): number {
@@ -258,4 +315,55 @@ function caretAt(x: number, y: number): { node: Node; offset: number } | null {
   if (position) return { node: position.offsetNode, offset: position.offset };
   const range = (document as { caretRangeFromPoint?: (x: number, y: number) => Range | null }).caretRangeFromPoint?.(x, y);
   return range ? { node: range.startContainer, offset: range.startOffset } : null;
+}
+
+const numbered = new WeakMap<PDFDocumentProxy, Promise<Map<number, Target>>>();
+
+/** Where each numbered entry of the reference list begins: the destinations of the document (named ones, and every link's, since pdf.js lists no names for many PDFs) whose entries print a number; read once per document. */
+function numberedEntries(pdf: PDFDocumentProxy): Promise<Map<number, Target>> {
+  let found = numbered.get(pdf);
+  if (!found) {
+    found = (async () => {
+      const out = new Map<number, Target>();
+      const seen = new Set<string>();
+      for (const dest of await allDestinations(pdf)) {
+        const place = dest[0];
+        const index = typeof place === "number" ? place : await pdf.getPageIndex(place as { num: number; gen: number }).catch(() => -1);
+        if (index < 0) continue;
+        const target = { page: index + 1, ...spot(dest) };
+        const key = `${target.page}:${target.top}:${target.left}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const label = labelOf((await entryAt(pdf, target)) ?? "");
+        if (label !== null && !out.has(label)) out.set(label, target);
+      }
+      return out;
+    })();
+    numbered.set(pdf, found);
+  }
+  return found;
+}
+
+/** The words of reference entry `n` of a numbered list, read from the PDF; null when no entry prints that number. */
+export async function entryNumbered(pdf: PDFDocumentProxy, n: number): Promise<string | null> {
+  const known = await numberedEntries(pdf);
+  const target = known.get(n) ?? (await printedLabel(pdf, known, n));
+  return target ? entryAt(pdf, target) : null;
+}
+
+/** Entry `n` when no link leads to it (the 13 of "[12–14]"): the line printed under its number, looked for from the nearest entry before it that a link leads to, on its page and the two after, column by column. */
+async function printedLabel(pdf: PDFDocumentProxy, known: Map<number, Target>, n: number): Promise<Target | null> {
+  let before: Target | null = null;
+  let best = -1;
+  for (const [label, target] of known) if (label < n && label > best) [best, before] = [label, target];
+  if (!before) return null;
+  const printed = new RegExp(`^\\[?${n}[\\].]?(?:\\s|$)`);
+  for (let page = before.page; page <= Math.min(before.page + 2, pdf.numPages); page++) {
+    const { items, middle } = await pageText(pdf, page);
+    for (const half of [items.filter((item) => item.x + item.w <= middle + 6), items.filter((item) => item.x >= middle - 6), items]) {
+      const line = lines(half).find((each) => printed.test(each.text) && (page > before.page || before.top === null || each.y < before.top));
+      if (line) return { page, top: line.y + line.h, left: line.x };
+    }
+  }
+  return null;
 }

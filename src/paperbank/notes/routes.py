@@ -12,9 +12,10 @@
                                          its notes deleted
   GET    /api/cite/<id>?style=           {bibtex, ris, text, style}: the citation from the stored CSL record, text in
                                          the chosen style (Settings) unless ?style= names another; null without [cite]
-  GET    /api/settings                   {cite_style, cite_styles: [{key, label, example}]}: each example is one built-in
+  GET    /api/settings                   {cite_style, cite_styles: [{key, label, example}], ingest_jobs}: each example is one built-in
                                          paper (Vaswani et al. 2017) in that style
-  PATCH  /api/settings                   {cite_style}
+  PATCH  /api/settings                   {cite_style?, ingest_jobs?}: ingest_jobs (1-16) is how many dropped papers are read and
+                                         looked up at once while filing (dropin.py)
   POST   /api/inbox                      raw bytes of a dropped PDF (header X-Filename): into inbox/, then ingest
   GET    /api/inbox                      {running, files}: each dropped PDF's progress (dropin.py)
   GET    /api/notes?q=&paper=&color=&kind=&tag=&deleted=1&commented=1&limit=&offset=
@@ -67,7 +68,7 @@ from ..identity import resolve_prefix
 from ..refusal import Refusal
 from . import attention, shape
 from .db import READER, Notes
-from .dropin import dropin_for
+from .dropin import dropin_for, filing_jobs_shown, set_filing_jobs
 from .folders import folders
 
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -375,7 +376,9 @@ def route(handler, method: str, path: str, args: dict, body: dict, conn, notes: 
         if method == "PATCH" and "cite_style" in body:
             citestyles.path(str(body["cite_style"]))
             notes.set_setting("cite_style", str(body["cite_style"]))
-        handler.json(settings(notes))
+        if method == "PATCH" and "ingest_jobs" in body:
+            set_filing_jobs(notes, body["ingest_jobs"])
+        handler.json({**settings(notes), "ingest_jobs": filing_jobs_shown(store, notes)})
         return True
     if method == "GET" and path == "/api/inbox":
         handler.json(dropin_for(store).state())

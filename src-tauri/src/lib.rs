@@ -1,6 +1,6 @@
-//! paperbank desktop: the reader of a paperbank library in its own window, for two banks at once: Cloud, a library on an
-//! ssh host (its `paperbank serve` forwarded here over ssh), and Local, a library on this machine (a local
-//! `paperbank serve`). The window opens at once; each bank connects in the background on its own fixed loopback port,
+//! paperbank desktop: the reader of paperbank libraries in its own windows, for any number of devices at once (Settings,
+//! Devices): a library on an ssh host (its `paperbank serve` forwarded here over ssh) or a library in a folder on this
+//! machine (a local `paperbank serve`). The window opens at once; each device's bank connects in the background on its own fixed loopback port,
 //! and the page shows how each stands (`bank_states`), asks for another try (`bank_retry`) and reads and saves the
 //! connection settings from its Settings page and its setup guide (`connection_get`, `connection_set`), and checks and
 //! trusts the Cloud host's key for the guide (`host_key_known`, `host_key_scan`, `host_key_trust`). The library is reached
@@ -17,23 +17,44 @@ mod tunnel;
 mod window;
 
 use banks::{Bank, State};
+use connection::{Device, Place};
 use local::LocalServer;
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tunnel::Tunnel;
 
-/// What the app holds while it runs.
+/// One device while the app runs: its bank, the settings it was started with, and its ssh forward or local server.
+struct Running {
+    bank: Arc<Bank>,
+    device: Option<Device>,
+    tunnel: Option<Arc<Tunnel>>,
+    server: Option<Arc<LocalServer>>,
+}
+
+impl Running {
+    fn stop(&mut self) {
+        if let Some(tunnel) = self.tunnel.take() {
+            tunnel.close();
+        }
+        if let Some(server) = self.server.take() {
+            server.close();
+        }
+    }
+}
+
+/// What the app holds while it runs: the devices, in the order connection.json lists them.
 struct Shell {
-    cloud: Arc<Bank>,
-    local: Arc<Bank>,
-    tunnel: Mutex<Option<Arc<Tunnel>>>,
-    server: Mutex<Option<Arc<LocalServer>>>,
+    devices: Mutex<Vec<Running>>,
+}
+
+fn banks_of(app: &AppHandle) -> Vec<Arc<Bank>> {
+    app.state::<Shell>().devices.lock().unwrap().iter().map(|running| Arc::clone(&running.bank)).collect()
 }
 
 #[tauri::command]
-fn bank_states(shell: tauri::State<'_, Shell>) -> Vec<banks::View> {
-    vec![shell.cloud.view(), shell.local.view()]
+fn bank_states(app: AppHandle) -> Vec<banks::View> {
+    banks_of(&app).iter().map(|bank| bank.view()).collect()
 }
 
 /// The settings file as it stands, for the Settings page's Device section.
@@ -42,17 +63,12 @@ fn connection_get(app: AppHandle) -> Result<connection::Settings, String> {
     connection::load_raw(&app)
 }
 
-/// Save the Settings page's Device section and reconnect each bank whose settings changed.
+/// Save the Settings page's Devices section: a device added is started, one removed is stopped, one changed is
+/// reconnected; the others are left as they are.
 #[tauri::command]
 fn connection_set(app: AppHandle, settings: connection::Settings) -> Result<(), String> {
-    let before = connection::load_raw(&app).unwrap_or_default();
     connection::save(&app, &settings)?;
-    if before.cloud != settings.cloud {
-        start_cloud(&app);
-    }
-    if before.local != settings.local {
-        start_local(&app);
-    }
+    sync_devices(&app, false);
     Ok(())
 }
 
@@ -76,10 +92,17 @@ fn host_key_trust(app: AppHandle, host: String, lines: Vec<String>) -> Result<()
 
 #[tauri::command]
 fn bank_retry(app: AppHandle, key: String) {
-    match key.as_str() {
-        "cloud" => start_cloud(&app),
-        "local" => start_local(&app),
-        _ => {}
+    let settings = connection::load(&app);
+    let shell = app.state::<Shell>();
+    let mut devices = shell.devices.lock().unwrap();
+    if let Some(running) = devices.iter_mut().find(|running| running.bank.key == key) {
+        match &settings {
+            Ok(found) => match found.devices.iter().find(|device| device.id == key) {
+                Some(device) => start(&app, running, device.clone()),
+                None => running.bank.set(State::Failed { error: "This device is no longer in Settings, Devices.".into() }),
+            },
+            Err(error) => running.bank.set(State::Failed { error: error.clone() }),
+        }
     }
 }
 
@@ -94,40 +117,70 @@ fn new_window(app: AppHandle, path: Option<String>) {
 pub(crate) fn open_window(app: &AppHandle, start: Option<String>) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let (cloud, local) = {
-            let shell = app.state::<Shell>();
-            (Arc::clone(&shell.cloud), Arc::clone(&shell.local))
-        };
-        if let Ok(window) = window::open(&app, &[&*cloud, &*local], start.as_deref()) {
+        let banks = banks_of(&app);
+        if let Ok(window) = window::open(&app, &banks, start.as_deref()) {
             let _ = window.set_focus();
         }
     });
 }
 
-fn start_cloud(app: &AppHandle) {
-    let shell = app.state::<Shell>();
-    let old = shell.tunnel.lock().unwrap().take();
-    if let Some(old) = old {
-        old.close();
+/// (Re)connect one device with these settings.
+fn start(app: &AppHandle, running: &mut Running, device: Device) {
+    running.stop();
+    running.bank.name(&device.name, device.kind());
+    running.bank.set(State::Connecting);
+    match &device.place {
+        Place::Ssh(cloud) => match connection::ssh_ready(app, cloud) {
+            Ok(cloud) => running.tunnel = Some(Tunnel::start(Arc::clone(&running.bank), cloud)),
+            Err(error) => running.bank.set(State::Failed { error }),
+        },
+        Place::Local(local) => match connection::device_folder(app, &device.id) {
+            Ok(folder) => running.server = Some(LocalServer::start(Arc::clone(&running.bank), local.clone(), folder)),
+            Err(error) => running.bank.set(State::Failed { error }),
+        },
     }
-    shell.cloud.set(State::Connecting);
-    match connection::load(app).and_then(|s| connection::cloud(app, &s)) {
-        Ok(cloud) => *shell.tunnel.lock().unwrap() = Some(Tunnel::start(Arc::clone(&shell.cloud), cloud)),
-        Err(error) => shell.cloud.set(State::Failed { error }),
-    }
+    running.device = Some(device);
 }
 
-fn start_local(app: &AppHandle) {
+/// Bring the running devices in line with connection.json: start the new ones, stop the removed ones, reconnect the
+/// changed ones (all of them when `all`). Each device keeps its bank, and so its loopback port, for the app's life.
+fn sync_devices(app: &AppHandle, all: bool) {
     let shell = app.state::<Shell>();
-    let old = shell.server.lock().unwrap().take();
-    if let Some(old) = old {
-        old.close();
+    let mut devices = shell.devices.lock().unwrap();
+    let settings = match connection::load(app) {
+        Ok(found) => found,
+        Err(error) => {
+            for running in devices.iter() {
+                running.bank.set(State::Failed { error: error.clone() });
+            }
+            if devices.is_empty() {
+                if let Ok(bank) = Bank::new("local", "", "local") {
+                    bank.set(State::Failed { error });
+                    devices.push(Running { bank: Arc::new(bank), device: None, tunnel: None, server: None });
+                }
+            }
+            return;
+        }
+    };
+    let mut kept: Vec<Running> = Vec::new();
+    let mut old: Vec<Running> = std::mem::take(&mut *devices);
+    for device in settings.devices {
+        let mut running = match old.iter().position(|running| running.bank.key == device.id) {
+            Some(index) => old.remove(index),
+            None => match Bank::new(&device.id, &device.name, device.kind()) {
+                Ok(bank) => Running { bank: Arc::new(bank), device: None, tunnel: None, server: None },
+                Err(_) => continue,
+            },
+        };
+        if all || running.device.as_ref() != Some(&device) {
+            start(app, &mut running, device);
+        }
+        kept.push(running);
     }
-    shell.local.set(State::Connecting);
-    match connection::load(app).and_then(|s| Ok((s, connection::folder(app)?))) {
-        Ok((settings, folder)) => *shell.server.lock().unwrap() = Some(LocalServer::start(Arc::clone(&shell.local), settings.local, folder)),
-        Err(error) => shell.local.set(State::Failed { error }),
+    for mut gone in old {
+        gone.stop();
     }
+    *devices = kept;
 }
 
 const NEW_WINDOW: &str = "new-window";
@@ -178,16 +231,9 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            let shell = Shell {
-                cloud: Arc::new(Bank::new("cloud", "Cloud")?),
-                local: Arc::new(Bank::new("local", "Local")?),
-                tunnel: Mutex::new(None),
-                server: Mutex::new(None),
-            };
-            app.manage(shell);
+            app.manage(Shell { devices: Mutex::new(Vec::new()) });
             let handle = app.handle().clone();
-            start_cloud(&handle);
-            start_local(&handle);
+            sync_devices(&handle, true);
             #[cfg(any(windows, target_os = "linux"))]
             let _ = app.deep_link().register("paperbank");
             let start = app.deep_link().get_current().ok().flatten().and_then(|urls| urls.iter().find_map(links::deep_path));
@@ -197,11 +243,7 @@ pub fn run() {
                     links::go(&deep, &path);
                 }
             });
-            let (cloud, local) = {
-                let shell = handle.state::<Shell>();
-                (Arc::clone(&shell.cloud), Arc::clone(&shell.local))
-            };
-            links::set_lead(window::open(&handle, &[&*cloud, &*local], start.as_deref())?.label());
+            links::set_lead(window::open(&handle, &banks_of(&handle), start.as_deref())?.label());
             #[cfg(target_os = "macos")]
             app.set_menu(menu_with_new_window(&handle)?)?;
             Ok(())
@@ -211,13 +253,8 @@ pub fn run() {
     app.run(|app, event| {
         if let RunEvent::Exit = event {
             let shell = app.state::<Shell>();
-            let tunnel = shell.tunnel.lock().unwrap().take();
-            let server = shell.server.lock().unwrap().take();
-            if let Some(tunnel) = tunnel {
-                tunnel.close();
-            }
-            if let Some(server) = server {
-                server.close();
+            for running in shell.devices.lock().unwrap().iter_mut() {
+                running.stop();
             }
         }
     });

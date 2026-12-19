@@ -2,10 +2,11 @@ import clsx from "clsx";
 import { ArrowLeft, Search, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { go, linkClick } from "../nav";
+import { AddPaperButton } from "./AddPaperButton";
 import { DevicePicker } from "./DevicePicker";
 import { IconButton, Kbd, SettingsButton, ThemeButton } from "./controls";
 
-/** The top row of the Library, Topics, Notes and Settings, laid out as the reader's: 40 px of matte glass the page scrolls under, its 32 px buttons 8 px from the window's edges. The places on the left; at the right end, together: the library's device, the theme and Settings, then (in the desktop app) the window buttons. In the desktop app it is the window's title row: empty parts drag the window. Settings shows a way back first. */
+/** The top row of the Library, Topics, Notes and Settings, laid out as the reader's: 40 px of matte glass the page scrolls under, its 32 px buttons 8 px from the window's edges. The places on the left; then "Add paper" in the same words (not on Settings); at the right end, together: the library's device, the theme and Settings, then (in the desktop app) the window buttons. In the desktop app it is the window's title row: empty parts drag the window. Settings shows a way back first. */
 export function TopBar({ place, children }: { place: "library" | "topics" | "notes" | "settings"; children?: ReactNode }) {
   const tabs = [
     { key: "library", label: "Library", href: "/" },
@@ -35,6 +36,7 @@ export function TopBar({ place, children }: { place: "library" | "topics" | "not
             {tab.label}
           </a>
         ))}
+        {place !== "settings" ? <AddPaperButton onLibrary={place === "library"} /> : null}
       </nav>
       <div data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />
       {children}

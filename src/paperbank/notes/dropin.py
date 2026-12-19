@@ -118,7 +118,8 @@ class Dropin:
                 self.analyse(added)
 
     def ingest(self, batch: list[str]) -> list[dict]:
-        done = subprocess.run([*CLI, "ingest"], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
+        jobs = filing_jobs(self.store)
+        done = subprocess.run([*CLI, "ingest", *(["--file-jobs", str(jobs)] if jobs else [])], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
                               env=utf8_env())
         try:
             envelope = json.loads(done.stdout)
@@ -150,6 +151,34 @@ class Dropin:
         with log.open("w", encoding="utf-8") as out:
             subprocess.Popen([*CLI, "analyse", *papers], stdin=subprocess.DEVNULL, stdout=out,
                              stderr=subprocess.STDOUT, **detached())
+
+
+FILING_JOBS_MAX = 16
+
+
+def filing_jobs(store, notes=None) -> int | None:
+    """Papers read and looked up at once while dropped papers are filed (Settings, "Filing workers"; kept in notes.db as
+    `ingest_jobs`); None: the config's `ingest_jobs`."""
+    from .db import Notes
+
+    value = (notes or Notes(store.root / "notes")).setting("ingest_jobs", "")
+    return int(value) if value.isdigit() and 1 <= int(value) <= FILING_JOBS_MAX else None
+
+
+def filing_jobs_shown(store, notes) -> int:
+    """The filing workers in force: the chosen number, else the config's."""
+    try:
+        default = int(config_mod.load().get("ingest_jobs") or 1)
+    except Refusal:
+        default = 1
+    return filing_jobs(store, notes) or default
+
+
+def set_filing_jobs(notes, value) -> None:
+    if not isinstance(value, int) or not 1 <= value <= FILING_JOBS_MAX:
+        raise Refusal("bad_value", f"ingest_jobs as a whole number from 1 to {FILING_JOBS_MAX} (got {value!r})",
+                      'PATCH /api/settings {"ingest_jobs": 4}')
+    notes.set_setting("ingest_jobs", str(value))
 
 
 DROPINS: dict[str, Dropin] = {}

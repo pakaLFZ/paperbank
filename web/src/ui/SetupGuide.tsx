@@ -1,17 +1,18 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { CLOUD, LOCAL, Value, type Field } from "../settings/DeviceSettings";
-import { connectionGet, connectionSet, hostKeyKnown, hostKeyScan, hostKeyTrust, retryBank, type Connection, type HostKey } from "./banks";
+import { field, LOCAL_FIELDS, SSH_FIELDS, SSH_PROGRAM, Value, type Field } from "../settings/DeviceValue";
+import { connectionGet, connectionSet, hostKeyKnown, hostKeyScan, hostKeyTrust, retryBank, type Connection, type Device, type HostKey } from "./banks";
 
 type Step = "network" | "login" | "key" | "hostkey" | "serve" | "ssh" | "program" | "root";
 
-const SSH: Field = { part: "cloud", key: "ssh", label: "ssh program", hint: "empty: ssh from PATH", pick: "file", placeholder: "ssh" };
-const field = (fields: Field[], key: string) => fields.find((each) => each.key === key) as Field;
+const CLOUD = SSH_FIELDS;
+const LOCAL = LOCAL_FIELDS;
+const SSH = SSH_PROGRAM;
 
 /** Which step a failure points at, from the words ssh, the shell or paperbank used (spec/app/desktop.md). */
-function failedStep(bank: string, error: string): Step {
-  if (bank === "local") return /cannot run/.test(error) ? "program" : "root";
+function failedStep(kind: Device["kind"], error: string): Step {
+  if (kind === "local") return /cannot run/.test(error) ? "program" : "root";
   if (/cannot run ssh/.test(error)) return "ssh";
-  if (/Fill in "cloud"/.test(error)) return "login";
+  if (/Fill in the host|Fill in "cloud"/.test(error)) return "login";
   if (/No key file|Permission denied/.test(error)) return "key";
   if (/Host key verification failed|host key is known|HOST IDENTIFICATION HAS CHANGED/i.test(error)) return "hostkey";
   if (/Could not resolve hostname|timed out|No route|Network is unreachable|Connection refused|Connection closed/i.test(error)) return "network";
@@ -117,7 +118,7 @@ function HostKeyStep({ host }: { host: string }) {
 }
 
 /**
- * Shown when a bank fails to connect: the reason, then every step that bank needs, in order and editable in place, with
+ * Shown when a device fails to connect: the reason, then every step that device needs, in order and editable in place, with
  * the step the error points at marked. Try again connects the bank again as it is set; Save and connect writes connection.json first.
  */
 export function SetupGuide({ bank, error, other }: { bank: string; error: string; other: ReactNode }) {
@@ -129,21 +130,27 @@ export function SetupGuide({ bank, error, other }: { bank: string; error: string
     connectionGet().then(setForm, (reason) => setProblem(String(reason)));
   }, []);
 
-  const failed = failedStep(bank, error);
-  const read = (each: Field) => (form ? String((form[each.part] as Record<string, unknown>)[each.key] ?? "") : "");
-  const write = (each: Field, value: string) => form && setForm({ ...form, [each.part]: { ...form[each.part], [each.key]: value } });
+  const device = form?.devices.find((each) => each.id === bank) ?? null;
+  const failed = failedStep(device?.kind ?? (bank === "local" ? "local" : "ssh"), error);
+  const read = (each: Field) => (device ? String((device as Record<string, unknown>)[each.key] ?? "") : "");
+  const write = (each: Field, value: string) =>
+    form && setForm({ devices: form.devices.map((one) => (one.id === bank ? ({ ...one, [each.key]: value } as Device) : one)) });
   const row = (each: Field) => <Value key={each.key} field={each} value={read(each)} editing onChange={(value) => write(each, value)} />;
   const advice = (step: Step) => (failed === step ? <Note>{ADVICE[step]}</Note> : null);
 
   const connect = () => {
     if (!form) return;
-    const settings: Connection = { ...form, cloud: { ...form.cloud, ssh: form.cloud.ssh?.trim() ? form.cloud.ssh.trim() : null } };
+    const settings: Connection = {
+      devices: form.devices.map((one) => (one.kind === "ssh" ? { ...one, ssh: one.ssh?.trim() ? one.ssh.trim() : null } : one)),
+    };
     setSaving(true);
     setProblem("");
     connectionGet()
       .then(async (before) => {
         await connectionSet(settings);
-        if (JSON.stringify(before[bank as "cloud" | "local"]) === JSON.stringify(settings[bank as "cloud" | "local"])) await retryBank(bank);
+        const was = before.devices.find((one) => one.id === bank);
+        const now = settings.devices.find((one) => one.id === bank);
+        if (JSON.stringify(was) === JSON.stringify(now)) await retryBank(bank);
       })
       .catch((reason) => setProblem(String(reason)))
       .finally(() => setSaving(false));
@@ -152,7 +159,7 @@ export function SetupGuide({ bank, error, other }: { bank: string; error: string
   return (
     <div className="flex flex-col gap-2">
       <p className="whitespace-pre-wrap break-words rounded-[var(--radius-control)] bg-[var(--color-surface)] px-3 py-2 font-[family-name:var(--font-mono)] text-[12px] leading-relaxed text-[var(--color-ink-muted)] shadow-[var(--card-lift)]">{error.trim()}</p>
-      {form && bank === "cloud" ? (
+      {device?.kind === "ssh" ? (
         <>
           <StepBox number="1" title="Network" failed={failed === "network"}>
             <Note>The host must be reachable from this computer: on its network, or through its VPN.</Note>
@@ -169,7 +176,7 @@ export function SetupGuide({ bank, error, other }: { bank: string; error: string
           </StepBox>
           <StepBox number="4" title="Host key" failed={failed === "hostkey"}>
             {advice("hostkey")}
-            <HostKeyStep host={form.cloud.host} />
+            <HostKeyStep host={device.host} />
           </StepBox>
           <StepBox number="5" title="paperbank on the host" failed={failed === "serve"}>
             {advice("serve")}
@@ -181,7 +188,7 @@ export function SetupGuide({ bank, error, other }: { bank: string; error: string
           </StepBox>
         </>
       ) : null}
-      {form && bank === "local" ? (
+      {device?.kind === "local" ? (
         <>
           <StepBox number="1" title="paperbank program" failed={failed === "program"}>
             {advice("program")}

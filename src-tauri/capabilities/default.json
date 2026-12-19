@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Every reader window (main, reader-1, reader-2, ...): the window itself (buttons, dragging, coming to the front) and the system's file picker for Settings. The library is reached through the server, never through invoke.",
+  "description": "Every reader window (main, reader-1, reader-2, ...): the window itself (buttons, dragging, coming to the front) the system's file picker for Settings, and the webview's zoom for Settings' text size. The library is reached through the server, never through invoke.",
   "windows": [
     "main",
     "reader-*"
@@ -15,6 +15,7 @@
     "core:window:allow-start-dragging",
     "core:window:allow-unminimize",
     "core:window:allow-set-focus",
+    "core:webview:allow-set-webview-zoom",
     "dialog:allow-open"
   ]
 }

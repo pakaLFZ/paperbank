@@ -45,6 +45,8 @@ def cmd_init(args) -> dict:
 
 def cmd_ingest(args) -> dict:
     cfg, store = open_store()
+    if getattr(args, "file_jobs", None):
+        cfg = {**cfg, "ingest_jobs": max(1, args.file_jobs)}
     with store.lock():
         results = Ingest(store, cfg).run(dry_run=args.dry_run)
     counts: dict[str, int] = {}

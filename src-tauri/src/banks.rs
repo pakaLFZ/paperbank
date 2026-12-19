@@ -1,6 +1,6 @@
-//! The banks the window can show, each on a loopback port fixed for the app's life, and how each one stands now.
-//! The page reads the states through `bank_states` and asks for another try through `bank_retry`; the library itself is
-//! only ever reached through the bank's HTTP server.
+//! The banks the window can show, one per device, each on a loopback port fixed for the app's life, and how each one
+//! stands now. The page reads the states through `bank_states` and asks for another try through `bank_retry`; the
+//! library itself is only ever reached through the bank's HTTP server.
 
 use serde::Serialize;
 use std::net::TcpListener;
@@ -15,9 +15,13 @@ pub enum State {
 }
 
 pub struct Bank {
-    pub key: &'static str,
-    pub label: &'static str,
+    /// The device's id in connection.json; never changes while the app runs.
+    pub key: String,
     pub port: u16,
+    /// The device's name as the user gave it ("" for the default name the page makes).
+    pub label: Mutex<String>,
+    /// "ssh" or "local".
+    pub kind: Mutex<&'static str>,
     pub place: Mutex<String>,
     state: Mutex<State>,
 }
@@ -25,8 +29,9 @@ pub struct Bank {
 /// What the page is told about one bank.
 #[derive(Serialize)]
 pub struct View {
-    key: &'static str,
-    label: &'static str,
+    key: String,
+    label: String,
+    kind: &'static str,
     server: String,
     place: String,
     #[serde(flatten)]
@@ -34,8 +39,15 @@ pub struct View {
 }
 
 impl Bank {
-    pub fn new(key: &'static str, label: &'static str) -> Result<Bank, String> {
-        Ok(Bank { key, label, port: free_port()?, place: Mutex::new(String::new()), state: Mutex::new(State::Connecting) })
+    pub fn new(key: &str, label: &str, kind: &'static str) -> Result<Bank, String> {
+        Ok(Bank {
+            key: key.to_string(),
+            port: free_port()?,
+            label: Mutex::new(label.to_string()),
+            kind: Mutex::new(kind),
+            place: Mutex::new(String::new()),
+            state: Mutex::new(State::Connecting),
+        })
     }
 
     pub fn server(&self) -> String {
@@ -50,8 +62,20 @@ impl Bank {
         *self.place.lock().unwrap() = place;
     }
 
+    pub fn name(&self, label: &str, kind: &'static str) {
+        *self.label.lock().unwrap() = label.to_string();
+        *self.kind.lock().unwrap() = kind;
+    }
+
     pub fn view(&self) -> View {
-        View { key: self.key, label: self.label, server: self.server(), place: self.place.lock().unwrap().clone(), state: self.state.lock().unwrap().clone() }
+        View {
+            key: self.key.clone(),
+            label: self.label.lock().unwrap().clone(),
+            kind: *self.kind.lock().unwrap(),
+            server: self.server(),
+            place: self.place.lock().unwrap().clone(),
+            state: self.state.lock().unwrap().clone(),
+        }
     }
 }
 

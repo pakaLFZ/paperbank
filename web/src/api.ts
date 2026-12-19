@@ -21,7 +21,8 @@ export type Citation = { bibtex: string; ris: string; text: string | null; style
 
 export type CiteStyle = { key: string; label: string; example: string | null };
 
-export type Settings = { cite_style: string; cite_styles: CiteStyle[] };
+/** The library's settings; `ingest_jobs` (papers read and looked up at once while filing) is absent from servers older than it. */
+export type Settings = { cite_style: string; cite_styles: CiteStyle[]; ingest_jobs?: number };
 
 /** What a citation in a paper points to (worked out in the reader, reader/citedLookup.ts): its entry's words, its DOI, and the library paper it is, if any. */
 export type Reference = {
@@ -203,7 +204,7 @@ export const api = {
   answer: (id: string, answer: "followed" | "declined") => call<Invitation>("POST", `/api/invitations/${id}`, { answer }),
   cite: (paper: string) => call<Citation>("GET", `/api/cite/${paper}`),
   settings: () => call<Settings>("GET", "/api/settings"),
-  saveSettings: (changes: Partial<Pick<Settings, "cite_style">>) => call<Settings>("PATCH", "/api/settings", changes),
+  saveSettings: (changes: Partial<Pick<Settings, "cite_style" | "ingest_jobs">>) => call<Settings>("PATCH", "/api/settings", changes),
   inbox: () => call<{ running: boolean; files: Dropped[] }>("GET", "/api/inbox"),
   rename: (paper: string, title: string) => call<Paper>("PATCH", `/api/paper/${paper}`, { title }),
   pin: (paper: string, pinned: boolean) => call<Paper>("PATCH", `/api/paper/${paper}`, { pinned }),

@@ -69,6 +69,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--dry-run", action="store_true")
     s.add_argument("--analyse", action="store_true", help="run `analyse --pending` after filing")
     s.add_argument("--jobs", type=int, help="analysis sessions at once with --analyse (default: pi.jobs)")
+    s.add_argument("--file-jobs", type=int, help="papers read and looked up at once while filing (default: ingest_jobs in the config)")
     s.set_defaults(run=library.cmd_ingest)
 
     s = sub.add_parser("show", help="record, analysis and tags of one paper")

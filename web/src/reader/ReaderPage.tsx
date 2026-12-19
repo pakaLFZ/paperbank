@@ -99,7 +99,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   }, [view]);
   useEffect(() => chrome.current?.panes(left, right), [view, left, right]);
 
-  /* The zoom benchmark (bench/zoom.ts, spec/reader/benchmark.md): from the three-dot menu, by `?bench=zoom` on the address once the paper has had time to draw, or by window.paperbank.bench(). */
+  /* The zoom benchmark (bench/zoom.ts, spec/reader/benchmark.md): a developer's tool with no place in the menus: by `?bench=zoom` on the address once the paper has had time to draw, or by window.paperbank.bench(). */
   const measuring = useRef(false);
   const measure = useCallback(async () => {
     const element = container.current;
@@ -774,7 +774,6 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
           onFind={() => setFinding((was) => (was === null ? "" : null))}
           onExportPdf={() => void exportPdf()}
           onExportMarkdown={() => void exportMarkdown()}
-          onBench={() => void measure()}
         />
         <IconButton label={right ? "Hide notes" : "Notes"} onClick={() => setRight(!right)}>
           <PanelRight size={16} strokeWidth={1.6} />

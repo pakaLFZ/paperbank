@@ -1,6 +1,7 @@
-//! The two banks the app shows: Cloud, a library on an ssh host, and Local, a library on this machine.
-//! Read from `connection.json` in the app's config folder; a missing file is written as a template, and every error
-//! names the file, so the fix is always "fill in this file".
+//! The devices the app shows, any number, each a paperbank library: on an ssh host (`"kind": "ssh"`) or in a folder on
+//! this machine (`"kind": "local"`). Read from `connection.json` in the app's config folder as `{"devices": [...]}`; a
+//! file in the older form `{"cloud": {...}, "local": {...}}` is read as the two devices "cloud" and "local". A missing
+//! file is written as a template, and every error names the file, so the fix is always "fill in this file".
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -43,12 +44,87 @@ impl Default for Local {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+/// Where a device's library is.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Place {
+    Ssh(Cloud),
+    Local(Local),
+}
+
+/// One device: its id (fixed once made; the page keeps the chosen device and each device's place by it), the name the
+/// user gave it ("" for the default name), and where its library is.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Device {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(flatten)]
+    pub place: Place,
+}
+
+impl Device {
+    pub fn kind(&self) -> &'static str {
+        match self.place {
+            Place::Ssh(_) => "ssh",
+            Place::Local(_) => "local",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
+    pub devices: Vec<Device>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            devices: vec![
+                Device { id: "cloud".into(), name: String::new(), place: Place::Ssh(Cloud::default()) },
+                Device { id: "local".into(), name: String::new(), place: Place::Local(Local::default()) },
+            ],
+        }
+    }
+}
+
+/// The older form of the file: one ssh host and this machine's library.
+#[derive(Deserialize)]
+struct Pair {
     #[serde(default)]
-    pub cloud: Cloud,
+    cloud: Cloud,
     #[serde(default)]
-    pub local: Local,
+    local: Local,
+}
+
+/// The settings from the file's words, in either form.
+pub fn parse(text: &str) -> Result<Settings, String> {
+    let value: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    if value.get("devices").is_some() {
+        return serde_json::from_value(value).map_err(|e| e.to_string());
+    }
+    let pair: Pair = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    Ok(Settings {
+        devices: vec![
+            Device { id: "cloud".into(), name: String::new(), place: Place::Ssh(pair.cloud) },
+            Device { id: "local".into(), name: String::new(), place: Place::Local(pair.local) },
+        ],
+    })
+}
+
+/// Settings fit to save: at least one device, each with an id of its own made of letters, digits, - and _.
+pub fn check(settings: &Settings) -> Result<(), String> {
+    if settings.devices.is_empty() {
+        return Err("keep at least one device".into());
+    }
+    let mut seen = std::collections::HashSet::new();
+    for device in &settings.devices {
+        let fine = !device.id.is_empty() && device.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        if !fine || !seen.insert(device.id.clone()) {
+            return Err(format!("each device needs an id of its own (letters, digits, - or _): {:?}", device.id));
+        }
+    }
+    Ok(())
 }
 
 fn default_key() -> String {
@@ -81,11 +157,12 @@ pub fn load_raw(app: &AppHandle) -> Result<Settings, String> {
         write_template(&path)?;
     }
     let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    serde_json::from_str(&text).map_err(|e| format!("{} is not valid: {e}", path.display()))
+    parse(&text).map_err(|e| format!("{} is not valid: {e}", path.display()))
 }
 
 /// Write the settings the Settings page gives.
 pub fn save(app: &AppHandle, settings: &Settings) -> Result<(), String> {
+    check(settings)?;
     let path = file(app)?;
     let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
     std::fs::write(&path, text).map_err(|e| format!("cannot write {}: {e}", path.display()))
@@ -94,22 +171,64 @@ pub fn save(app: &AppHandle, settings: &Settings) -> Result<(), String> {
 /// The settings ready to use: paths with ~ expanded. An unreadable file is an error naming it.
 pub fn load(app: &AppHandle) -> Result<Settings, String> {
     let mut found = load_raw(app)?;
-    found.cloud.key = expand_home(&found.cloud.key, app);
-    found.local.root = expand_home(&found.local.root, app);
+    for device in &mut found.devices {
+        match &mut device.place {
+            Place::Ssh(cloud) => cloud.key = expand_home(&cloud.key, app),
+            Place::Local(local) => local.root = expand_home(&local.root, app),
+        }
+    }
     Ok(found)
 }
 
-/// The cloud settings, checked: host and user given, key file present.
-pub fn cloud(app: &AppHandle, settings: &Settings) -> Result<Cloud, String> {
+/// An ssh device's settings, checked: host and user given, key file present.
+pub fn ssh_ready(app: &AppHandle, cloud: &Cloud) -> Result<Cloud, String> {
     let path = file(app)?;
-    let cloud = settings.cloud.clone();
     if cloud.host.trim().is_empty() || cloud.user.trim().is_empty() {
-        return Err(format!("Fill in \"cloud\": host, user and key of your paperbank library's ssh host in\n{}\nthen press Retry.", path.display()));
+        return Err(format!("Fill in the host, user and key of this device's ssh host (Settings, Devices, or\n{})\nthen press Retry.", path.display()));
     }
     if !Path::new(&cloud.key).is_file() {
-        return Err(format!("No key file at {}.\nSet \"cloud\".\"key\" in\n{}\nthen press Retry.", cloud.key, path.display()));
+        return Err(format!("No key file at {}.\nSet this device's key (Settings, Devices, or\n{})\nthen press Retry.", cloud.key, path.display()));
     }
-    Ok(cloud)
+    Ok(cloud.clone())
+}
+
+/// Where a local device's server keeps its own files: the app's config folder for the first ("local"), a folder of its
+/// own under devices/ for any other.
+pub fn device_folder(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
+    let base = folder(app)?;
+    Ok(if id == "local" { base } else { base.join("devices").join(id) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_older_file_is_read_as_two_devices() {
+        let read = parse(r#"{"cloud": {"host": "h.example.org", "user": "me"}, "local": {"root": "~/papers"}}"#).unwrap();
+        assert_eq!(read.devices.len(), 2);
+        assert_eq!(read.devices[0].id, "cloud");
+        assert!(matches!(&read.devices[0].place, Place::Ssh(c) if c.host == "h.example.org" && c.key == "~/.ssh/id_ed25519"));
+        assert!(matches!(&read.devices[1].place, Place::Local(l) if l.root == "~/papers" && l.paperbank == "paperbank"));
+    }
+
+    #[test]
+    fn a_device_list_reads_and_writes_back_the_same() {
+        let text = r#"{"devices": [{"id": "fornax", "name": "Fornax", "kind": "ssh", "host": "f", "user": "u"}, {"id": "lab", "kind": "local", "root": "D:/lab"}]}"#;
+        let read = parse(text).unwrap();
+        assert_eq!(read.devices[1].kind(), "local");
+        assert_eq!(parse(&serde_json::to_string(&read).unwrap()).unwrap(), read);
+        assert!(check(&read).is_ok());
+    }
+
+    #[test]
+    fn ids_must_be_their_own() {
+        let mut two = Settings::default();
+        two.devices[1].id = "cloud".into();
+        assert!(check(&two).is_err());
+        assert!(check(&Settings { devices: vec![] }).is_err());
+        assert!(parse(r#"{"devices": [{"id": "x", "kind": "ftp"}]}"#).is_err());
+    }
 }
 
 fn write_template(path: &Path) -> Result<(), String> {

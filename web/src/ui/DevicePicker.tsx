@@ -2,19 +2,20 @@ import clsx from "clsx";
 import { Check, ChevronDown, Cloud, Laptop } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
-import { BANK, BANKS, bankStates, cameBack, deviceName, retryBank, switchBank, type Bank, type BankState } from "./banks";
+import { BANK, BANKS, bankStates, cameBack, deviceName, kindOf, retryBank, switchBank, type Bank, type BankState } from "./banks";
 import { MENU_ROW } from "./controls";
 
 const DOT = { ready: "bg-[#3f8a7e]", connecting: "bg-[var(--color-ink-faint)]", failed: "bg-[var(--color-danger)]" } as const;
 const WORDS = { ready: "connected", connecting: "connecting", failed: "not connected" } as const;
 
-function DeviceIcon({ bank }: { bank: Bank }) {
-  return bank.key === "local" ? <Laptop size={15} strokeWidth={1.6} /> : <Cloud size={15} strokeWidth={1.6} />;
+export function DeviceIcon({ bank }: { bank: Bank }) {
+  return kindOf(bank) === "local" ? <Laptop size={15} strokeWidth={1.6} /> : <Cloud size={15} strokeWidth={1.6} />;
 }
 
 /**
  * The desktop app's library chooser, in the top row: the device whose library the window shows ("This device", or
- * "Cloud (fornax)" after the ssh host), and a menu of both with how each stands. Choosing the other reloads on its server.
+ * "Cloud (fornax)" after the ssh host, or the name given it), and a menu of every device with how each stands. Choosing
+ * another reloads on its server.
  * A device that is not connected carries a Reconnect button; while one is connecting its state is asked for more often.
  */
 export function DevicePicker() {
