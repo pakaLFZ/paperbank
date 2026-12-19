@@ -81,6 +81,14 @@ Reference managers were built for a person clicking. Chat-with-PDF tools answer 
 
 ![The reader in dark mode with the contents pane and a note open](docs/images/dark.png)
 
+**New: Zotero and Mendeley.** Bring a Zotero library in with every highlight, comment, drawing and note on the same spot, bring Mendeley in through Zotero, or send papers out to Zotero with their marks. From Settings with a progress bar, or by your agent with the prompt built into Settings.
+
+<p align="center"><img src="docs/images/zotero-settings.png" width="640" alt="Settings, Zotero and Mendeley: import from Zotero, the steps for Mendeley, export to Zotero with its progress bar, and a prompt for each to give an agent"></p>
+
+Marks made in Zotero, as they land in paperbank: an underline and a highlight, each on the words it was made on.
+
+![A page in paperbank with an underline and a highlight that were made in Zotero](docs/images/zotero-marks.png)
+
 <sub>The papers shown are open-access arXiv preprints under CC BY 4.0, among them Valeeva et al., [A fast summation method for the DFT-D3 dispersion correction](https://arxiv.org/abs/2607.15103).</sub>
 
 ## How it compares
