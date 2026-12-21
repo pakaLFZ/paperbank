@@ -89,8 +89,8 @@ def resolve(pages: list[str], head_raw: str, source_name: str, cfg: dict, policy
         if score >= policy["title_match_min"]:
             best["confirmed"] = True
             return best
-    for arxiv in doi_mod.arxiv_ids(head):
-        got = resolver.csl_for_arxiv(arxiv)
+    for arxiv in doi_mod.arxiv_candidates(head, source_name):
+        got = resolver.csl_for_doi(doi_mod.arxiv_doi(arxiv), mailto) or resolver.csl_for_arxiv(arxiv)
         if got and title_match(csl_mod.first(got[1].get("title")) or "", head) >= policy["title_match_min"]:
             return {**best, "raw": got[0], "item": got[1], "method": "arxiv", "confirmed": True, "title_match": 1.0}
     query = " ".join(first.replace("#", " ").split())[:400]

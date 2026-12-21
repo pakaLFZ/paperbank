@@ -7,6 +7,7 @@ import re
 DOI_IN_TEXT = re.compile(r"\b10\.\d{4,9}/[^\s\"<>{}|\\^`]+", re.IGNORECASE)
 DOI_IN_FILENAME = re.compile(r"10\.\d{4,9}[_/][A-Za-z0-9._;()\-]+")
 ARXIV_ID = re.compile(r"\barxiv[:\s]*(\d{4}\.\d{4,5})(v\d+)?", re.IGNORECASE)
+ARXIV_FILENAME = re.compile(r"^(?:arxiv[_.\-\s]*)?(\d{4}\.\d{4,5})(?:v\d+)?(?:\s*\(\d+\))?\.pdf$", re.IGNORECASE)
 TRAILING = ".,;:'\"”’"
 
 
@@ -61,6 +62,30 @@ def arxiv_ids(text: str) -> list[str]:
     for match in ARXIV_ID.finditer(text):
         if match.group(1) not in found:
             found.append(match.group(1))
+    return found
+
+
+def arxiv_from_filename(name: str) -> str | None:
+    """The arXiv id of a file named as arXiv serves it, or None.
+
+    Accepts "2610.36647v1.pdf", a browser copy "2610.36647v1 (1).pdf" and "arXiv_2610.36647.pdf"; any other
+    name gives None, so a journal's file name never reads as an arXiv id.
+    """
+    match = ARXIV_FILENAME.match(name.replace("\\", "/").rsplit("/", 1)[-1].strip())
+    return match.group(1) if match else None
+
+
+def arxiv_doi(arxiv_id: str) -> str:
+    """The DOI arXiv registers with DataCite for a new-style id, normalised: 10.48550/arxiv.<id>."""
+    return f"10.48550/arxiv.{arxiv_id}"
+
+
+def arxiv_candidates(text: str, name: str) -> list[str]:
+    """arXiv ids printed in `text` (the margin stamp) in order, then the one in file `name` if not already found."""
+    found = arxiv_ids(text)
+    named = arxiv_from_filename(name or "")
+    if named and named not in found:
+        found.append(named)
     return found
 
 

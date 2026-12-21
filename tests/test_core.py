@@ -16,6 +16,16 @@ def test_doi_joined_across_hyphenated_line_break():
     assert doi.candidates("DOI: 10.1021/jacs.3c-\n12217 next") == ["10.1021/jacs.3c12217"]
 
 
+def test_arxiv_id_from_file_name_and_its_doi():
+    assert doi.arxiv_from_filename("2610.36647v1.pdf") == "2610.36647"
+    assert doi.arxiv_from_filename("2611.32739v1 (1).pdf") == "2611.32739"
+    assert doi.arxiv_from_filename("arXiv_1703.06114.PDF") == "1703.06114"
+    assert doi.arxiv_from_filename("8041_1_online.pdf") is None
+    assert doi.arxiv_from_filename("PhysRev.36.430.pdf") is None
+    assert doi.arxiv_doi("2610.36647") == "10.48550/arxiv.2610.36647"
+    assert doi.arxiv_candidates("arXiv:2611.32739v2 [cond-mat]", "2610.36647v1.pdf") == ["2611.32739", "2610.36647"]
+
+
 def test_si_suffix_maps_to_article():
     found = doi.without_si_suffix(["10.1021/acs.inorgchem.8b01408.s001", "10.1021/acs.inorgchem.8b01408"],
                                   policy.DEFAULT_POLICY["si_doi_suffixes"])

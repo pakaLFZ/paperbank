@@ -216,3 +216,37 @@ def test_review_resolve_supplement_of_files_the_supplement(lib, drop):
     assert si["kind"] == "supporting-information" and si["parent"] == paper["id"]
     code, body = run("show", paper["id"][:12])
     assert [s["id"] for s in body["data"]["supplements"]] == [si["id"]]
+
+
+ROTORS_TITLE = "Designing Geared Molecular Rotors in Flexible Metal-Organic Frameworks"
+ROTORS = {"title": ROTORS_TITLE, "type": "article", "DOI": "10.48550/arXiv.2610.36647",
+          "author": [{"family": "Stracke", "given": "Konstantin"}], "issued": {"date-parts": [[2026]]},
+          "publisher": "arXiv", "source": "DataCite"}
+
+
+def arxiv_registry(monkeypatch):
+    from conftest import REGISTRY
+    from paperbank import resolver
+    monkeypatch.setitem(REGISTRY, "10.48550/arxiv.2610.36647", ROTORS)
+    monkeypatch.setattr(resolver, "csl_for_arxiv", lambda arxiv_id: None)
+
+
+def test_arxiv_preprint_filed_by_its_datacite_doi_from_the_stamp(lib, drop, monkeypatch):
+    arxiv_registry(monkeypatch)
+    drop("preprint", [f"{ROTORS_TITLE}\nK. Stracke\narXiv:2610.36647v1 [cond-mat.mtrl-sci] 3 Oct 2026"])
+    [r] = ingest()
+    assert r["action"] == "added" and r["doi"] == "10.48550/arxiv.2610.36647"
+
+
+def test_arxiv_preprint_filed_by_its_file_name_without_a_stamp(lib, drop, monkeypatch):
+    arxiv_registry(monkeypatch)
+    drop("2610.36647v1", [f"{ROTORS_TITLE}\nK. Stracke"])
+    [r] = ingest()
+    assert r["action"] == "added" and r["doi"] == "10.48550/arxiv.2610.36647"
+
+
+def test_arxiv_file_name_whose_record_title_differs_goes_to_review(lib, drop, monkeypatch):
+    arxiv_registry(monkeypatch)
+    drop("2610.36647v1", ["Some other paper about grain boundaries in copper"])
+    [r] = ingest()
+    assert r["action"] == "review"
