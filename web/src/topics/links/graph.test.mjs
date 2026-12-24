@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 registerHooks({ resolve: (name, context, next) => next(name.startsWith(".") && !/\.\w+$/.test(name) ? `${name}.ts` : name, context) });
 globalThis.window = { location: { search: "" } };
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-const { build, grouping, matching, yearPlace, yearPlaces } = await import("./graph.ts");
+const { build, grouping, matching, tones, yearPlace, yearPlaces } = await import("./graph.ts");
 const { DEFAULTS, differing, read } = await import("./options.ts");
 const { springs } = await import("./physics.ts");
 
@@ -31,6 +31,13 @@ test("a paper cited more is larger, and one paper's links stand alone around it"
   const alone = graph({ around: "a1" });
   assert.deepEqual(alone.dots.map((dot) => dot.id), ["a1", "b2"]);
   assert.deepEqual(alone.byId.get("a1").place, { x: 0, y: 0 });
+});
+
+test("a group keeps its colour when another grows past it", () => {
+  const [a, b] = [{ papers: ["3", "1"] }, { papers: ["2", "4"] }];
+  assert.deepEqual(tones([a, b]), [1, 2]);
+  assert.deepEqual(tones([{ papers: [...b.papers, "5"] }, a]), [2, 1]);
+  assert.deepEqual(tones(Array.from({ length: 10 }, (_, n) => ({ papers: [String(n)] }))).slice(7), [8, 0, 0]);
 });
 
 test("the same map settles the same way, and a placed paper stays where it was put", () => {

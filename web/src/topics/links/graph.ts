@@ -45,6 +45,13 @@ export function grouping(by: "clusters" | "folders" | "none", map: LinksMap, fol
   return [...found].sort((a, b) => b.papers.length - a.papers.length);
 }
 
+/** The colour of each group: the largest have one of their own, dealt by a paper they hold and not by size, so a group that grows past another does not trade colours with it. */
+export function tones(groups: { papers: string[] }[]): number[] {
+  const first = (group: { papers: string[] }) => group.papers.reduce((a, b) => (b < a ? b : a), "~");
+  const coloured = groups.slice(0, TONES).map(first).sort();
+  return groups.map((group, n) => (n < TONES ? coloured.indexOf(first(group)) + 1 : 0));
+}
+
 /** Two numbers from 0 to 1 that a paper always has, so the same library starts from the same places. */
 function scatter(id: string): [number, number] {
   return [Number.parseInt(id.slice(0, 6), 16) / 0xffffff || 0, Number.parseInt(id.slice(6, 12), 16) / 0xffffff || 0];
@@ -91,6 +98,7 @@ export function build({ map, papers, groups, unlinked, sized, selected, around, 
   } else if (unlinked) for (const id of papers.keys()) if (papers.get(id)?.kind !== "supporting-information") shown.add(id);
   if (selected && papers.has(selected)) shown.add(selected);
 
+  const toned = tones(groups);
   const groupOf = new Map<string, number>();
   groups.forEach((group, n) => group.papers.forEach((id) => groupOf.set(id, n)));
   const dots: Dot[] = [];
@@ -122,7 +130,7 @@ export function build({ map, papers, groups, unlinked, sized, selected, around, 
     lines: links.map((link) => ({ source: byId.get(link.from)!, target: byId.get(link.to)!, link })),
     groups: groups.map((group, n) => {
       const inside = dots.filter((dot) => dot.group === n);
-      return { key: group.key, label: inside.length >= LEAST_GROUP ? group.label : "", tone: n < TONES ? n + 1 : 0, dots: inside };
+      return { key: group.key, label: inside.length >= LEAST_GROUP ? group.label : "", tone: toned[n], dots: inside };
     }),
     byId,
     near,
