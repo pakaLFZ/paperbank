@@ -63,7 +63,7 @@ paperbank is one library for both of you. You read and mark up papers in a fast 
 | | Duplicates and supplements | Byte-identical copies and confirmed same-DOI copies are removed; an accepted manuscript gives way to its publisher version; Supporting Information is linked to its article. |
 | | Documents without a DOI | Manuals, theses and reports are filed by stating their title, authors and year, once. |
 | **Finding** | One search box | Titles, authors and the full text at once, with the page of every hit. `--exact` finds formulas and codes such as `Al(HCOO)3`. |
-| | Topics | The library sorted into folders by topic automatically, shown as a mind map, an outline or folders. Pins stay on top. |
+| | Topics | The library sorted into folders by topic automatically, shown as a mind map, an outline or folders. File papers in folders of your own, or let your agent classify them; the rest stays automatic. Pins stay on top. |
 | | Beyond the library | Search OpenAlex, walk citations forwards and backwards, and keep lists of papers to fetch. |
 | **Reading** | Smooth at every step | A paper opens on a picture of its page at once; zoom and pinch follow the fingers frame by frame and sharpen once they lift; pans keep straight down a column; pages are drawn just ahead of where you scroll. |
 | | Maximum page | The page runs edge to edge under one thin row of glass that is also the window's title bar; contents and notes slide in as panes and fold away; one or two pages side by side; find in the paper; dark mode. |
@@ -97,7 +97,7 @@ paperbank is one library for both of you. You read and mark up papers in a fast 
 
 ![The Notes page: highlighted quotes as cards with their comments and references](docs/images/notes.png)
 
-**Topics.** Folders made from the papers themselves, shown as a mind map.
+**Topics.** Folders made from the papers themselves, or by you and your agent, shown as a mind map.
 
 ![The Topics map: the library in the middle, topic folders branching out to their papers](docs/images/topics.png)
 

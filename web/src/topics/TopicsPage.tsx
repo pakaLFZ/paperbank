@@ -1,6 +1,6 @@
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, type Folder, type Paper } from "../api";
+import { api, onNoteEvent, type Folder, type Paper } from "../api";
 import { onFiled } from "../library/inbox";
 import { onBack } from "../ui/banks";
 import { go, topicsHref, type Route, type TopicView } from "../nav";
@@ -14,6 +14,8 @@ import { Scroller } from "../ui/Scroller";
 import { kept } from "../settings/registry";
 
 const OPEN_KEY = kept.topicsOpen.key;
+/* An agent filing papers one by one writes many events; the page asks once they pause this long. */
+const SETTLE_MS = 300;
 const VIEWS: { value: TopicView; label: string }[] = [
   { value: "map", label: "Map" },
   { value: "outline", label: "Outline" },
@@ -35,7 +37,7 @@ export function TopicsPage({ route }: { route: Extract<Route, { page: "topics" }
   const [open, setOpen] = useState<string[]>(remembered);
 
   const load = useCallback(() => {
-    api.topics().then(
+    return api.topics().then(
       (found) => setShelf({ folders: found.folders, papers: new Map(found.papers.map((paper) => [paper.id, paper])) }),
       (reason: Error) => setError(reason.message),
     );
@@ -45,7 +47,19 @@ export function TopicsPage({ route }: { route: Extract<Route, { page: "topics" }
     document.title = "Topics";
     load();
   }, [load]);
-  useEffect(() => onFiled(load), [load]);
+  useEffect(() => onFiled(() => void load()), [load]);
+  useEffect(() => {
+    let timer: number | undefined;
+    const stop = onNoteEvent((event) => {
+      if (event.kind !== "folders") return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(load, SETTLE_MS);
+    });
+    return () => {
+      window.clearTimeout(timer);
+      stop();
+    };
+  }, [load]);
   useEffect(() => {
     if (!error) return;
     return onBack(() => {
@@ -120,6 +134,7 @@ export function TopicsPage({ route }: { route: Extract<Route, { page: "topics" }
                   onOpen={(key) => go(topicsHref("folders", key))}
                   onChanged={changed}
                   onRemoved={removed}
+                  onReload={load}
                 />
               )}
             </main>

@@ -3,7 +3,7 @@ copy, and `paperbank export` / `paperbank import`).
 
 A bundle is an uncompressed tar:
   papers/<sha256>/...       every file of the paper's library folder (paper.pdf, record.json, pages.txt, analysis.json ...)
-  notes.json                {"notes", "messages", "titles", "pins", "reading"}: the rows of these papers in notes.db
+  notes.json                {"notes", "messages", "titles", "pins", "filed", "reading"}: the rows of these papers in notes.db
   shots/<note id>.png       the pictures of area notes
   files/<sha256>/<name>     files attached to those notes' comments and replies
 
@@ -26,7 +26,7 @@ from .store import Store, read_json
 
 PAPER = re.compile(r"[0-9a-f]{64}")
 ATTACHED = re.compile(r"/files/([0-9a-f]{64})/([^)\s\"'<>]+)")
-TABLES = {"notes": "paper", "titles": "paper", "pins": "paper", "reading": "paper"}
+TABLES = {"notes": "paper", "titles": "paper", "pins": "paper", "filed": "paper", "reading": "paper"}
 
 
 def add_bytes(tar: tarfile.TarFile, name: str, data: bytes) -> None:
@@ -104,10 +104,10 @@ def file_paper(store: Store, paper: str, files: dict[str, bytes]) -> bool:
 
 
 def merge_notes(notes, held: dict, author: str) -> dict:
-    """Add the notes, replies, titles, pins and reading positions this library lacks; keep every row it has."""
+    """Add the notes, replies, titles, pins, topic folders and reading positions this library lacks; keep every row it has."""
     counts = {}
     with notes.conn:
-        for table in ("notes", "messages", "titles", "pins", "reading"):
+        for table in ("notes", "messages", "titles", "pins", "filed", "reading"):
             added = 0
             for row in held.get(table) or []:
                 columns = ",".join(row)

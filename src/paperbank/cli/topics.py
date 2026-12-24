@@ -1,6 +1,6 @@
 """paperbank topics and paperbank pin: the Topics page and the pins of the reader, for agents.
 
-  topics                  the library grouped by topic, two levels, as the Topics page shows it: folders with their papers' ids and titles
+  topics                  the library as the Topics page shows it: hand-made folders first (`paperbank folder`; these carry a path), then the rest grouped by topic, two levels, with their papers' ids and titles
   topics --merge NAME WORD [WORD...]   words and phrases that mean one topic: they count as one word, and every top folder about it becomes one folder NAME
   topics --unmerge NAME
   pin <id> [--off]        pin a paper (it leads the Library and the Topics page's Pinned folder); --off takes the pin off
@@ -24,11 +24,14 @@ def titled(folder: dict, titles: dict[str, str]) -> dict:
     inner = []
     for each in folder["folders"]:
         inner.append(titled(each, titles))
-    return {
+    shown = {
         "label": folder["label"],
         "papers": papers,
         "folders": inner,
     }
+    if "path" in folder:
+        shown["path"] = folder["path"]
+    return shown
 
 
 def cmd_topics(args) -> dict:

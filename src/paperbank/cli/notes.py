@@ -56,7 +56,7 @@ def watch(notes: Notes, after: int | None, once: bool) -> dict:
     while True:
         for event in notes.events(seq):
             seq = event["seq"]
-            if event["author"] != READER or event["kind"] in ("invite", "answer"):
+            if event["author"] != READER or event["kind"] in ("invite", "answer", "folders"):
                 continue
             print(json.dumps(watch_line(notes, event), ensure_ascii=False), flush=True)
             printed += 1

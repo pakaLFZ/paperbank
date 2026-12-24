@@ -1,11 +1,12 @@
-"""The Topics page's data: every library paper grouped by topic (topics.py) from what index.db holds of it, with the reader's merged topics, kept until the library, its tags, a title or a merge changes."""
+"""The Topics page's data: the hand-made folders first (filing.py), then every paper filed nowhere, grouped by topic (topics.py) from what index.db holds of it, with the reader's merged topics; the grouping is kept until those papers, their tags, a title or a merge changes."""
 
 from __future__ import annotations
 
 import hashlib
 import json
 
-from .. import topics
+from .. import filing, topics
+from .filing import filed
 
 KEPT: dict[str, list[dict]] = {}
 MERGES = "topic_merges"
@@ -54,9 +55,13 @@ def set_merge(notes, name: str, words: list[str]) -> dict[str, list[str]]:
 
 def folders(conn, notes) -> list[dict]:
     docs = documents(conn, notes.titles())
+    placed = filed(notes)
+    rest = [doc for doc in docs if doc["id"] not in placed]
     merged = merges(notes)
-    key = hashlib.sha256(json.dumps([docs, merged], sort_keys=True).encode()).hexdigest()
-    if key not in KEPT:
+    key = hashlib.sha256(json.dumps([rest, merged], sort_keys=True).encode()).hexdigest()
+    grouped = KEPT.get(key)
+    if grouped is None:
+        grouped = topics.folders(rest, merged)
         KEPT.clear()
-        KEPT[key] = topics.folders(docs, merged)
-    return KEPT[key]
+        KEPT[key] = grouped
+    return filing.tree(placed, docs) + grouped

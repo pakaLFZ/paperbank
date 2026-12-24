@@ -49,6 +49,11 @@ TOOLS = [
     tool("notes_highlight", "Highlight a paper's sentences, each exactly as read printed it; a comment says why they matter.",
          {"paper": S, "sentences": {"type": "array", "items": S}, "page": I, "comment": S}, ("paper", "sentences")),
     tool("notes_export", "A paper's notes as Markdown with references.", {"paper": S}, ("paper",)),
+    tool("folder_list", "The user's own topic folders with their papers, and `unfiled`: the papers filed nowhere yet (id, title, year, tags), which the Topics page sorts automatically.", {}),
+    tool("folder_file", "File papers in a topic folder, made as needed; levels are joined by '/', e.g. Batteries/Cathodes. A paper already filed moves.",
+         {"folder": S, "ids": {"type": "array", "items": S}}, ("folder", "ids")),
+    tool("folder_apply", "Classify many papers at once: tree is {\"Batteries\": {\"Cathodes\": [ids]}, \"Reviews\": [ids]}; replace=true first drops every earlier filing, the user's own included.",
+         {"tree": {"type": "object"}, "replace": B}, ("tree",)),
     tool("zotero_import", "File every PDF of the user's Zotero library into paperbank with its highlights, comments, drawings and notes; Zotero is only read. folder: Zotero's data directory on this machine (default ~/Zotero). Importing again adds nothing twice.",
          {"folder": S}),
     tool("zotero_export", "Write papers (all when ids is empty) with their marks and notes into a zip Zotero imports: unzip, then in Zotero File, Import..., paperbank.ris.",
@@ -106,6 +111,14 @@ def command(name: str, a: dict) -> list[str]:
         flag(argv, "--comment", a.get("comment"))
     elif name == "notes_export":
         argv = ["notes", "export", a["paper"]]
+    elif name == "folder_list":
+        argv = ["folder", "list"]
+    elif name == "folder_file":
+        argv = ["folder", "file", a["folder"], *a["ids"]]
+    elif name == "folder_apply":
+        a["tree"]
+        argv = ["folder", "apply", "-"]
+        flag(argv, "--replace", a.get("replace"))
     elif name == "zotero_import":
         argv = ["zotero", "import"]
         flag(argv, "--from", a.get("folder"))
@@ -119,13 +132,18 @@ def command(name: str, a: dict) -> list[str]:
     return argv
 
 
+def piped(name: str, a: dict) -> str:
+    """What the CLI reads on stdin: a whole library's tree is longer than a command line may be."""
+    return json.dumps(a["tree"]) if name == "folder_apply" else ""
+
+
 def call(name: str, arguments: dict) -> dict:
     """Run the CLI for one tool call; its envelope is the answer, and a refusal or a failed run is an error result."""
     try:
         argv = command(name, arguments)
     except KeyError as missing:
         return {"content": [{"type": "text", "text": f"missing argument or unknown tool: {missing}"}], "isError": True}
-    done = subprocess.run([sys.executable, "-m", "paperbank.cli.main", *argv], stdin=subprocess.DEVNULL,
+    done = subprocess.run([sys.executable, "-m", "paperbank.cli.main", *argv], input=piped(name, arguments),
                           capture_output=True, text=True, encoding="utf-8", env=utf8_env(), timeout=TIMEOUT_S)
     text = done.stdout.strip() or done.stderr.strip() or f"exit {done.returncode}"
     return {"content": [{"type": "text", "text": text}], "isError": done.returncode != 0}

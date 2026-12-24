@@ -27,7 +27,7 @@ The standing rules of the repository (identity is the PDF's sha256, the PDF is n
 | | `attachments.md` | Files attached to a comment, images previewed |
 | `library/` | `layout.md` | The Library and Notes pages share one column and one search-field width |
 | | `paper-actions.md` | Cite in the reader's top row; delete, rename and cite on a library row, shown when it is pointed at |
-| | `topics-and-pins.md` | The Topics page: the library sorted into folders by topic, shown as a map, an outline or folders; pinned papers lead the Library |
+| | `topics-and-pins.md` | The Topics page: folders made by hand or by an agent, then the rest sorted by topic, shown as a map, an outline or folders; pinned papers lead the Library |
 | | `search.md` | The Library search field matches the last word typed as a word's start, so "Bench" finds "Benchmarks" |
 | | `arxiv-filing.md` | An arXiv preprint files under its DataCite DOI (10.48550/arxiv.<id>), its id read from the margin stamp or the file name, after the title check |
 | | `drop-to-add.md` | PDFs and folders dropped on the Library are uploaded as rows with a grey progress fill, ingested, filed without a DOI when none is found, and analysed |

@@ -15,7 +15,8 @@ export type Paper = {
   added?: string | null;
 };
 
-export type Folder = { key: string; label: string; papers: string[]; folders: Folder[] };
+/** A Topics folder; `path` ("Batteries/Cathodes") only on one a person or an agent made, which can be renamed and removed. */
+export type Folder = { key: string; label: string; papers: string[]; folders: Folder[]; path?: string };
 
 export type Citation = { bibtex: string; ris: string; text: string | null; style: string };
 
@@ -223,6 +224,11 @@ export const api = {
   rename: (paper: string, title: string) => call<Paper>("PATCH", `/api/paper/${paper}`, { title }),
   pin: (paper: string, pinned: boolean) => call<Paper>("PATCH", `/api/paper/${paper}`, { pinned }),
   topics: () => call<{ folders: Folder[]; papers: Paper[] }>("GET", "/api/topics"),
+  foldersFor: (paper: string) => call<{ folders: string[]; folder: string | null }>("GET", `/api/folders${query({ paper })}`),
+  /** An empty folder gives the papers back to the automatic sorting. */
+  file: (papers: string[], folder: string) => call<{ papers: string[] }>("POST", "/api/folders", { papers, folder }),
+  renameFolder: (folder: string, to: string) => call<{ folder: string; key: string }>("PATCH", "/api/folders", { folder, to }),
+  removeFolder: (folder: string) => call<{ folder: string }>("DELETE", `/api/folders${query({ folder })}`),
   removePaper: (paper: string, notes: boolean) =>
     call<{ removed: boolean; notes_deleted: number }>("DELETE", `/api/paper/${paper}${query({ notes })}`),
 };

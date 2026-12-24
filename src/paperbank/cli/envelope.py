@@ -32,7 +32,7 @@ def refuse(command: str, refusal: Refusal, fmt: str) -> int:
     return 2
 
 
-def read_query(text: str | None) -> object:
+def read_query(text: str | None, fix: str = "paperbank schema query") -> object:
     if text is None:
         return {}
     if text == "-":
@@ -43,5 +43,5 @@ def read_query(text: str | None) -> object:
     try:
         return json.loads(text)
     except json.JSONDecodeError as err:
-        raise Refusal("bad_json", f"valid JSON ({err.msg} at char {err.pos})", "paperbank schema query",
+        raise Refusal("bad_json", f"valid JSON ({err.msg} at char {err.pos})", fix,
                       given=text[:200]) from None

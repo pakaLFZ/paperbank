@@ -9,6 +9,7 @@ import { preload } from "../reader/viewer";
 import { CiteButton } from "../ui/CiteButton";
 import { IconButton } from "../ui/controls";
 import { CopyButton } from "./CopyButton";
+import { FileButton } from "./FileButton";
 
 /* Rows fade in one after another from the top as a list appears: each waits a little longer than the one above, the
    count starting again every 50 rows (each page of the Library's auto paging), so a long list never waits long. */
@@ -34,7 +35,7 @@ export function readSoon(paper: string, page: number | null) {
   };
 }
 
-/** A paper in the library; pointed at, it offers delete, pin, rename, cite and (in the desktop app) copy to the other bank at its right end. */
+/** A paper in the library; pointed at, it offers delete, pin, file in a folder, rename, cite and (in the desktop app) copy to the other bank at its right end. */
 export function PaperRow({ paper, order = 0, appear = true, onRenamed, onRemoved, onPinned }: {
   paper: Paper;
   order?: number;
@@ -81,8 +82,8 @@ export function PaperRow({ paper, order = 0, appear = true, onRenamed, onRemoved
           className={clsx(
             "shrink-0 text-[13px] text-[var(--color-ink-faint)]",
             held
-              ? "invisible min-w-[172px]"
-              : "group-focus-within:invisible group-focus-within:min-w-[172px] group-hover:invisible group-hover:min-w-[172px]",
+              ? "invisible min-w-[206px]"
+              : "group-focus-within:invisible group-focus-within:min-w-[206px] group-hover:invisible group-hover:min-w-[206px]",
           )}
         >
           {paper.label}
@@ -96,6 +97,7 @@ export function PaperRow({ paper, order = 0, appear = true, onRenamed, onRemoved
       >
         <DeleteButton paper={paper} onOpenChange={setHeld} onRemoved={onRemoved} />
         <PinButton paper={paper} onPinned={onPinned} />
+        {paper.kind === "supporting-information" ? null : <FileButton paper={paper.id} onOpenChange={setHeld} />}
         <IconButton label="Rename" onClick={() => setRenaming(true)}>
           <Pencil size={15} strokeWidth={1.6} />
         </IconButton>

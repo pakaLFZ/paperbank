@@ -88,6 +88,20 @@ pass each one exactly as `read` printed it (whole sentences; spacing and punctua
 in the reader at once. Add `--comment` to say why a sentence matters: a commented highlight is listed as a note. A
 sentence found nowhere or in several places is refused and nothing is written; fix it with `--page N` or more words.
 
+## Classify the library (the Topics page and its mind map)
+
+The Topics page sorts papers into folders automatically. Folders made here come first and replace that for the papers in them:
+
+    paperbank folder list                                  # hand-made folders, and `unfiled`: papers filed nowhere (id, title, year, tags)
+    paperbank folder file 'Batteries/Cathodes' <id>...     # made as needed; levels joined by "/"; a filed paper moves
+    paperbank folder apply @tree.json                      # many at once: {"Batteries": {"Cathodes": ["<id>"], "": ["<id>"]}, "Reviews": ["<id>"]}
+    paperbank folder rename 'Batteries' 'Energy/Batteries'
+    paperbank folder unfile <id>...                        # back to the automatic sorting; `folder remove PATH` does so for a whole folder
+
+To classify a library: read `folder list`, settle the folders with the user, then write one tree and `apply` it (all of it is
+filed, or none when an id is wrong). `""` holds a folder's own papers. Automatic folders (in `paperbank topics`, those with no
+`path`) cannot be renamed. `apply --replace` drops every earlier filing, the user's own included: only when the user asks.
+
 ## Zotero, both ways
 
     paperbank zotero import [--from ~/Zotero]          # every PDF of the user's Zotero library, with its highlights, comments, drawings and notes
