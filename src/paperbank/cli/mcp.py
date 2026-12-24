@@ -20,6 +20,7 @@ TIMEOUT_S = 1800
 S = {"type": "string"}
 I = {"type": "integer"}
 B = {"type": "boolean"}
+PAIR = {"type": "object", "properties": {"from": S, "to": S, "label": S}, "required": ["from", "to"]}
 
 
 def tool(name: str, description: str, properties: dict, required: tuple = ()) -> dict:
@@ -54,6 +55,12 @@ TOOLS = [
          {"folder": S, "ids": {"type": "array", "items": S}}, ("folder", "ids")),
     tool("folder_apply", "Classify many papers at once: tree is {\"Batteries\": {\"Cathodes\": [ids]}, \"Reviews\": [ids]}; replace=true first drops every earlier filing, the user's own included.",
          {"tree": {"type": "object"}, "replace": B}, ("tree",)),
+    tool("links_list", "Which library papers cite each other: every link (from cites to) with how it was found (list, text with the page, or hand), the clusters, and the papers linked to none; with id, one paper's links.", {"id": S}),
+    tool("links_missing", "Works the library cites but does not hold, the most cited first (doi, title, author, year, cited_by); with id, only those one paper cites. To get them: paperbank request add, then request open.", {"id": S, "limit": I}),
+    tool("links_add", "Join two library papers on the Links map (from cites, or builds on, to), or put a label on a link that was found. label: a few words on why.",
+         {"from": S, "to": S, "label": S}, ("from", "to")),
+    tool("links_apply", "Edit the Links map, many changes at once, all or none: link joins or labels pairs, cut takes hand-made links away and hides wrongly found ones, clear brings a hidden one back, place puts papers at [x, y] (0, 0 is the middle; about 60 is one link's length) or, with null, lets them move. The answer's undo takes it back.",
+         {"link": {"type": "array", "items": PAIR}, "cut": {"type": "array", "items": PAIR}, "clear": {"type": "array", "items": PAIR}, "place": {"type": "object"}}),
     tool("zotero_import", "File every PDF of the user's Zotero library into paperbank with its highlights, comments, drawings and notes; Zotero is only read. folder: Zotero's data directory on this machine (default ~/Zotero). Importing again adds nothing twice.",
          {"folder": S}),
     tool("zotero_export", "Write papers (all when ids is empty) with their marks and notes into a zip Zotero imports: unzip, then in Zotero File, Import..., paperbank.ris.",
@@ -119,6 +126,16 @@ def command(name: str, a: dict) -> list[str]:
         a["tree"]
         argv = ["folder", "apply", "-"]
         flag(argv, "--replace", a.get("replace"))
+    elif name == "links_list":
+        argv = ["links", "list", *([a["id"]] if a.get("id") else [])]
+    elif name == "links_missing":
+        argv = ["links", "missing", *([a["id"]] if a.get("id") else [])]
+        flag(argv, "--limit", a.get("limit"))
+    elif name == "links_add":
+        argv = ["links", "add", a["from"], a["to"]]
+        flag(argv, "--label", a.get("label"))
+    elif name == "links_apply":
+        argv = ["links", "apply", "-"]
     elif name == "zotero_import":
         argv = ["zotero", "import"]
         flag(argv, "--from", a.get("folder"))
@@ -133,7 +150,9 @@ def command(name: str, a: dict) -> list[str]:
 
 
 def piped(name: str, a: dict) -> str:
-    """What the CLI reads on stdin: a whole library's tree is longer than a command line may be."""
+    """What the CLI reads on stdin: a whole library's tree, or its links, are longer than a command line may be."""
+    if name == "links_apply":
+        return json.dumps(a)
     return json.dumps(a["tree"]) if name == "folder_apply" else ""
 
 

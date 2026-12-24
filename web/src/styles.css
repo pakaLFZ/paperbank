@@ -47,6 +47,16 @@
   --gutter: 12px;
   --panel-w: 360px;
   --rail-w: 264px;
+  /* The groups of the Links map, the only colour besides the reader's marks: eight told apart in this order also by colour-blind readers, and the grey of all others. */
+  --tone-0: #a3a3a3;
+  --tone-1: #2f6bab;
+  --tone-2: #d08c3a;
+  --tone-3: #1f9683;
+  --tone-4: #c0563e;
+  --tone-5: #8566b5;
+  --tone-6: #8d9c35;
+  --tone-7: #58a6d6;
+  --tone-8: #c76a90;
   color-scheme: light;
 }
 
@@ -69,6 +79,15 @@
   --glass-lift: rgb(0 0 0 / 0.25) 0 4px 6px 0, rgb(0 0 0 / 0.3) 0 0 2px 0, rgb(0 0 0 / 0.45) 0 18px 48px -12px;
   --card-lift: rgb(0 0 0 / 0.3) 0 1px 2px, rgb(0 0 0 / 0.35) 0 10px 28px -14px;
   --sheet-lift: rgb(0 0 0 / 0.35) 0 1px 2px, rgb(0 0 0 / 0.4) 0 14px 36px -18px;
+  --tone-0: #707074;
+  --tone-1: #5b93cf;
+  --tone-2: #cc8e40;
+  --tone-3: #2fa592;
+  --tone-4: #cc6a53;
+  --tone-5: #9a7cc8;
+  --tone-6: #93a245;
+  --tone-7: #52a6d8;
+  --tone-8: #c97598;
   color-scheme: dark;
 }
 
@@ -692,6 +711,79 @@
   color: var(--color-ink);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pb-switch {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-ink) 22%, transparent);
+  transition: background var(--dur) var(--ease);
+}
+
+.pb-switch[data-checked] {
+  background: var(--color-ink);
+}
+
+.pb-switch-thumb {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--color-surface);
+  transition: transform var(--dur) var(--ease);
+}
+
+.pb-switch-thumb[data-checked] {
+  transform: translateX(12px);
+}
+
+.pb-slider {
+  min-width: 0;
+  flex: 1;
+}
+
+.pb-slider-control {
+  display: flex;
+  height: 24px;
+  align-items: center;
+  touch-action: none;
+}
+
+.pb-slider-track {
+  position: relative;
+  width: 100%;
+  height: 3px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-ink) 16%, transparent);
+}
+
+.pb-slider-indicator {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-ink-muted);
+}
+
+.pb-slider-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--color-ink);
+  box-shadow: 0 0 0 2px var(--color-raised);
+}
+
+.pb-slider-thumb:has(:focus-visible) {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 3px;
+}
+
+.pb-links canvas:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: -2px;
 }
 
 .pb-map {

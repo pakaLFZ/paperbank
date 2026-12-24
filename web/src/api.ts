@@ -21,6 +21,21 @@ export type Folder = { key: string; label: string; papers: string[]; folders: Fo
 /** One edit of the hand-made folders: papers filed (an empty path: sorted automatically again), folders made and dropped. The server answers each with the edit that takes it back. */
 export type FolderEdit = { file?: Record<string, string>; make?: Record<string, number | null>; drop?: string[] };
 
+/** One link of the Links map: `from` cites `to`. Found in the registry's reference list, in the paper's own text (`page`), or made by hand. */
+export type PaperLink = { from: string; to: string; by: "list" | "text" | "hand"; page: number | null; label: string };
+
+export type Cluster = { key: string; label: string; papers: string[] };
+
+export type LinksMap = { links: PaperLink[]; hidden: PaperLink[]; clusters: Cluster[]; places: Record<string, [number, number]> };
+
+/** A work the library cites and does not hold, as the registry's reference lists tell it; `cited_by`: the library papers citing it. */
+export type MissingWork = { doi: string; title: string; author: string; year: number | null; container: string; cited_by: string[] };
+
+type Pair = { from: string; to: string; label?: string };
+
+/** One edit of the Links map; the server answers each with the edit that takes it back. */
+export type LinksEdit = { link?: Pair[]; cut?: Pair[]; clear?: Pair[]; hide?: Pair[]; place?: Record<string, [number, number] | null> };
+
 export type Citation = { bibtex: string; ris: string; text: string | null; style: string };
 
 export type CiteStyle = { key: string; label: string; example: string | null };
@@ -231,6 +246,9 @@ export const api = {
   editFolders: (edit: FolderEdit) => call<{ undo: FolderEdit }>("POST", "/api/folders", edit),
   renameFolder: (folder: string, to: string) => call<{ folder: string; undo: FolderEdit }>("PATCH", "/api/folders", { folder, to }),
   removeFolder: (folder: string) => call<{ folder: string; undo: FolderEdit }>("DELETE", `/api/folders${query({ folder })}`),
+  links: () => call<LinksMap>("GET", "/api/links"),
+  missingWorks: (paper: string | null) => call<{ works: MissingWork[] }>("GET", `/api/links/missing${query({ paper: paper ?? undefined, limit: 300 })}`),
+  editLinks: (edit: LinksEdit) => call<{ undo: LinksEdit }>("POST", "/api/links", edit),
   removePaper: (paper: string, notes: boolean) =>
     call<{ removed: boolean; notes_deleted: number }>("DELETE", `/api/paper/${paper}${query({ notes })}`),
 };

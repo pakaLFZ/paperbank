@@ -64,6 +64,7 @@ paperbank is one library for both of you. You read and mark up papers in a fast 
 | | Documents without a DOI | Manuals, theses and reports are filed by stating their title, authors and year, once. |
 | **Finding** | One search box | Titles, authors and the full text at once, with the page of every hit. `--exact` finds formulas and codes such as `Al(HCOO)3`. |
 | | Topics | The library sorted into folders by topic automatically, shown as a mind map, an outline or folders. Rename, drag and make folders right on the map, or let your agent classify the papers; the rest stays automatic. Pins stay on top. |
+| | Links | Which of your papers cite each other, found by themselves and drawn as a living graph: named clusters, springs you can tune, arrows, order by year. Join, label or hide links by hand or let your agent do it, and see the works your library cites but does not hold. |
 | | Beyond the library | Search OpenAlex, walk citations forwards and backwards, and keep lists of papers to fetch. |
 | **Reading** | Smooth at every step | A paper opens on a picture of its page at once; zoom and pinch follow the fingers frame by frame and sharpen once they lift; pans keep straight down a column; pages are drawn just ahead of where you scroll. |
 | | Maximum page | The page runs edge to edge under one thin row of glass that is also the window's title bar; contents and notes slide in as panes and fold away; one or two pages side by side; find in the paper; dark mode. |

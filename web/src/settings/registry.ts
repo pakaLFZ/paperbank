@@ -30,6 +30,21 @@ export const tuning = {
     /** "Fit the width" never goes past this scale: a wide screen keeps a readable line. */
     maxFit: 1.6,
   },
+  /** The Links map of the Topics page (topics/links). */
+  links: {
+    /** How far one notch of a mouse wheel zooms, as a power of e: 0.12 is about 13 %. */
+    notchStep: 0.12,
+    /** Time constant, in ms, of the glide of a wheel or key zoom step. */
+    glideMs: 90,
+    /** The same for a trackpad pinch: just enough to even out its events. */
+    pinchGlideMs: 25,
+    /** New papers on the map fade in one after another: ms from one to the next, the most ms for all of them, and ms each takes. */
+    appearEachMs: 14,
+    appearAllMs: 900,
+    appearMs: 260,
+    /** Pinch pixels (Ctrl + wheel, as Chromium sends a pinch) that zoom by a factor of e. */
+    pinchPixelsPerE: 110,
+  },
   draw: {
     /** The most pixels of the canvas of a whole page; past it pdf.js adds a sharp canvas of the visible part. */
     maxCanvasPixels: 2 ** 24,
@@ -114,6 +129,8 @@ export const kept = {
   titles: { key: "paperbank.titles", holds: "short names and titles of papers already seen, so a paper's top row shows at once", chosen: false },
   lastPlace: { key: "paperbank.lastPlace", holds: "the address the app was last on, to start there again", chosen: false },
   leadWindow: { key: "paperbank.leadWindow", holds: "the label of the desktop window that answers \"open this paper\" from outside", chosen: false },
+  linksOptions: { key: "paperbank.linksOptions", holds: "how the Links map is drawn and how its springs pull, as JSON (topics/links/options.ts); only what differs from the built-in choice", chosen: true },
+  linksPane: { key: "paperbank.linksPane", holds: 'the Links map shows its options: "1" or "0"; absent, where the window is wide', chosen: true },
   topicsOpen: { key: "paperbank.topics.open", holds: "the topics unfolded on the Topics page, for this visit only (sessionStorage)", chosen: false, session: true },
   outbox: { key: "paperbank.outbox", holds: "notes not yet saved to the server, sent again when it answers", chosen: false },
 } satisfies Record<string, Kept>;

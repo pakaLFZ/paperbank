@@ -6,6 +6,7 @@
   PATCH  /api/paper/<id>                 {title?, pinned?}: show the paper under this title (notes.db; "" brings back
                                          the registry's; record.json is never touched); pin it or take the pin off
   *      /api/folders                    the hand-made topic folders: list, file, rename, remove (filing.py)
+  *      /api/links                      the Links map: links found and made by hand, clusters, places (links.py)
   GET    /api/topics                     {folders, papers}: hand-made folders, then the rest grouped by topic (folders.py),
                                          and every paper's summary as in /api/library
   DELETE /api/paper/<id>?notes=1         take the paper out of the library: its folder moves to <root>/trash/<id>/
@@ -70,7 +71,7 @@ from .. import index as index_mod
 from .. import search as search_mod
 from ..identity import resolve_prefix
 from ..refusal import Refusal
-from . import attention, filing, shape
+from . import attention, filing, links, shape
 from .db import READER, Notes
 from ..zotero import routes as zotero_routes
 from .dropin import dropin_for, filing_jobs_shown, set_filing_jobs
@@ -374,6 +375,8 @@ def route(handler, method: str, path: str, args: dict, body: dict, conn, notes: 
         return True
     if path == "/api/folders":
         return filing.route(handler, method, args, body, conn, notes)
+    if path.startswith("/api/links"):
+        return links.route(handler, method, path, args, body, conn, notes)
     if method == "GET" and path == "/api/topics":
         handler.json({"folders": folders(conn, notes), "papers": library(conn, notes, "", store)["papers"]})
         return True

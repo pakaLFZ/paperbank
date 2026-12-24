@@ -25,6 +25,7 @@
     "@ui-sdk/react": "0.1.0-beta.24",
     "clsx": "^2.1.1",
     "core-js": "^3.52.0",
+    "d3-force": "^3.0.1",
     "katex": "^0.19.1",
     "lucide-react": "^1.83.0",
     "markdown-it": "^15.0.3",
@@ -37,6 +38,7 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/cli": "^2.13.1",
+    "@types/d3-force": "^3.0.10",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",

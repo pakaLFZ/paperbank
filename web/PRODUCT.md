@@ -25,6 +25,6 @@ The library, the reader and the notes are one place: no export from a reader int
 ## Constraints
 
 - Minimal: no subtitles, no counts beside items, one title line per item (user, 2026-11-28).
-- Chrome follows folio's cavitas material; the reader's own marker colours are the only colour.
+- Chrome follows folio's cavitas material; the reader's own marker colours are the only colour, besides the muted colours of the groups on the Links map (user, 2026-12-25).
 - The PDF is never modified: its sha256 is its identity. Marks live in notes.db; a marked copy is an export.
 - No native `title` tooltips; drawn tooltips only.

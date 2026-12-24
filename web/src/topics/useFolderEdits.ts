@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useMemo } from "react";
 import { api, type Folder, type FolderEdit } from "../api";
-import { dismiss, toast } from "../ui/toast";
+import { toast } from "../ui/toast";
 import { adopt, byPath, claimed, freeName, isOwn, level, pathOf, written, type Adoption } from "./folderEdits";
+import type { Undoable } from "./useUndo";
 
 /** Loads the folders again; `carry` says where automatic folders went, so they stay open. */
 export type Reload = (carry?: Map<string, string>) => Promise<Folder[]>;
@@ -26,19 +27,12 @@ export type FolderEdits = {
 
 type Step = () => Promise<{ undo: FolderEdit }>;
 
-function typing(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && Boolean(target.closest("input, textarea, [contenteditable=true]"));
-}
-
 function joined(above: string, name: string): string {
   return above ? `${above}/${name}` : name;
 }
 
-/** The edits of the Topics page. Each is written at once, says what it did, and can be taken back from its message or by Ctrl+Z; only the last edit's message stands, so edits are always taken back in turn. */
-export function useFolderEdits(folders: Folder[], reload: Reload): FolderEdits {
-  const undos = useRef<(() => void)[]>([]);
-  const message = useRef<number | null>(null);
-
+/** The edits of the Topics page. Each is written at once, says what it did, and can be taken back (useUndo.ts). */
+export function useFolderEdits(folders: Folder[], reload: Reload, undoable: Undoable): FolderEdits {
   const run = useCallback(async (steps: Step[], said: string, carry?: Map<string, string>): Promise<Folder[] | null> => {
     const back: FolderEdit[] = [];
     const takeBack = async () => {
@@ -53,29 +47,9 @@ export function useFolderEdits(folders: Folder[], reload: Reload): FolderEdits {
       return null;
     }
     const found = await reload(carry);
-    const undo = () => {
-      if (undos.current.at(-1) !== undo) return;
-      undos.current.pop();
-      if (message.current !== null) dismiss(message.current);
-      takeBack().catch((reason: Error) => toast(reason.message, "danger"));
-    };
-    undos.current.push(undo);
-    if (message.current !== null) dismiss(message.current);
-    message.current = toast(said, "plain", { label: "Undo", run: undo });
+    undoable(said, takeBack);
     return found;
-  }, [reload]);
-
-  useEffect(() => {
-    const key = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "z" || !(event.ctrlKey || event.metaKey) || event.shiftKey || typing(event.target)) return;
-      const last = undos.current.at(-1);
-      if (!last) return;
-      event.preventDefault();
-      last();
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, []);
+  }, [reload, undoable]);
 
   return useMemo(() => {
     const writing = (adoption: Adoption): Step => () => api.editFolders(adoption.edit);

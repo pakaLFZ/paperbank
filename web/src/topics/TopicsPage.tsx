@@ -11,7 +11,9 @@ import { MapView } from "./MapView";
 import type { Places } from "./mapLayout";
 import { withPinned, travel } from "./model";
 import { OutlineView } from "./OutlineView";
+import { LinksView } from "./links/LinksView";
 import { useFolderEdits } from "./useFolderEdits";
+import { useUndo } from "./useUndo";
 import { Spinner } from "../ui/Spinner";
 import { Scroller } from "../ui/Scroller";
 import { kept } from "../settings/registry";
@@ -22,6 +24,7 @@ const SETTLE_MS = 300;
 const NONE: Folder[] = [];
 const VIEWS: { value: TopicView; label: string }[] = [
   { value: "map", label: "Map" },
+  { value: "links", label: "Links" },
   { value: "outline", label: "Outline" },
   { value: "folders", label: "Folders" },
 ];
@@ -97,7 +100,8 @@ export function TopicsPage({ route }: { route: Extract<Route, { page: "topics" }
     }
   }, [open]);
 
-  const edits = useFolderEdits(shelf?.folders ?? NONE, load);
+  const undoable = useUndo();
+  const edits = useFolderEdits(shelf?.folders ?? NONE, load, undoable);
   const folders = useMemo(() => (shelf ? withPinned(shelf.folders, shelf.papers) : []), [shelf]);
 
   const changed = (paper: Paper) =>
@@ -115,14 +119,19 @@ export function TopicsPage({ route }: { route: Extract<Route, { page: "topics" }
 
   const show = (view: TopicView | null) => {
     if (!view || view === route.view) return;
-    travel(() => go(topicsHref(view, route.at), true));
+    /* Links is a page of its own, with a way back; its `at` is a paper, not a folder. */
+    if (view === "links") return go(topicsHref(view));
+    travel(() => go(topicsHref(view), true));
   };
+
+  if (route.view === "links") return <LinksView folders={shelf?.folders ?? NONE} papers={shelf?.papers ?? null} failed={error} at={route.at} undoable={undoable} />;
 
   const empty = shelf && folders.length === 0;
   return (
     <div className="flex h-full flex-col">
       <TopBar place="topics">
-        <SegmentedControl aria-label="View" value={route.view} onValueChange={(value) => show(value as TopicView | null)} className="pb-segmented">
+        <div className="min-w-0 overflow-x-auto [scrollbar-width:none]">
+        <SegmentedControl aria-label="View" value={route.view} onValueChange={(value) => show(value as TopicView | null)} className="pb-segmented w-max">
           <SegmentedControlIndicator className="pb-segmented-indicator" />
           {VIEWS.map((view) => (
             <SegmentedControlItem key={view.value} value={view.value} className="pb-segmented-item">
@@ -130,6 +139,7 @@ export function TopicsPage({ route }: { route: Extract<Route, { page: "topics" }
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
+        </div>
       </TopBar>
       {error ? <p className="mt-8 text-center text-[var(--color-danger)]">{error}</p> : null}
       <Spinner active={!shelf && !error} label="Loading topics" className="mt-10" />

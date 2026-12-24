@@ -7,12 +7,14 @@ export type Route =
   | { page: "settings" }
   | { page: "read"; paper: string; pageNumber: number | null; note: string | null; find: string | null };
 
-export type TopicView = "map" | "outline" | "folders";
+export type TopicView = "map" | "links" | "outline" | "folders";
+
+const TOPIC_VIEWS: TopicView[] = ["map", "links", "outline", "folders"];
 
 export function topicsHref(view: TopicView, at: string | null = null): string {
   const params = new URLSearchParams();
   if (view !== "map") params.set("view", view);
-  if (view === "folders" && at) params.set("at", at);
+  if ((view === "folders" || view === "links") && at) params.set("at", at);
   const text = params.toString();
   return `/topics${text ? `?${text}` : ""}`;
 }
@@ -32,7 +34,7 @@ export function parse(location: Location): Route {
   if (location.pathname === "/settings") return { page: "settings" };
   if (location.pathname === "/topics") {
     const view = params.get("view");
-    return { page: "topics", view: view === "outline" || view === "folders" ? view : "map", at: params.get("at") };
+    return { page: "topics", view: TOPIC_VIEWS.find((each) => each === view) ?? "map", at: params.get("at") };
   }
   if (location.pathname === "/notes") return { page: "notes", q: params.get("q") ?? "" };
   return { page: "library", q: params.get("q") ?? "" };

@@ -103,6 +103,17 @@ To classify a library: read `folder list`, settle the folders with the user, the
 filed, or none when an id is wrong). `""` holds a folder's own papers. Automatic folders (in `paperbank topics`, those with no
 `path`) cannot be renamed here; file their papers in a folder of the name you want. `apply --replace` drops every earlier filing, the user's own included: only when the user asks.
 
+The Links view of Topics draws which library papers cite each other. Links are found by code, never by you: in the registry's reference lists and in the papers' own text.
+
+    paperbank links list [<id>]                            # every link (from cites to), how it was found (list | text, with the page | hand), clusters, `unlinked` papers; or one paper's
+    paperbank links missing [<id>] --limit 20              # works the library cites and does not hold, the most cited first; then `request add <doi>... --batch NAME`, `request open --batch NAME`
+    paperbank links add <from> <to> --label 'same method'  # join two papers by hand, or label a found link
+    paperbank links remove <from> <to>                     # takes a hand-made link away, hides a wrongly found one; `links restore` brings it back
+    paperbank links place <id> 0 120                       # put a paper on the map (0 0 is the middle, a link is about 60 long); `links free <id>`
+    paperbank links apply @edit.json                       # many at once: {"link": [{"from", "to", "label"}], "cut": [...], "clear": [...], "place": {"<id>": [x, y]}}
+
+A hand-made link says two papers belong together for a reason; put the reason in the label. Every edit answers with `undo`, itself an edit for `links apply`. The same as MCP tools: `links_list`, `links_missing`, `links_add`, `links_apply`.
+
 ## Zotero, both ways
 
     paperbank zotero import [--from ~/Zotero]          # every PDF of the user's Zotero library, with its highlights, comments, drawings and notes

@@ -7,6 +7,7 @@ import json
 import sqlite3
 from pathlib import Path
 
+from . import citescan
 from . import csl as csl_mod
 from . import pages as pages_mod
 from .csl import year
@@ -33,9 +34,9 @@ CREATE TABLE IF NOT EXISTS measurements (id TEXT, quantity TEXT, value TEXT, uni
 CREATE TABLE IF NOT EXISTS refs (id TEXT, doi TEXT);
 CREATE INDEX IF NOT EXISTS refs_doi ON refs(doi);
 CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, digest TEXT);
-"""
+""" + citescan.SCHEMA
 TABLES = ("papers", "papers_fts", "pages_fts", "pages_tri", "tags", "claims", "claims_fts", "measurements",
-          "refs", "files")
+          "refs", "reftext", "textlinks", "citedworks", "files")
 INDEXED_FORM = "csl-tidy/1"
 WATCHED = ("record.json", "pages.txt", "analysis.json", "tags.json", "crossref.json")
 
@@ -136,6 +137,8 @@ def refresh(store: Store, full: bool = False) -> dict:
         removed = [p for p in known if p not in set(present)]
         for paper in removed:
             delete(conn, paper)
+    with conn:
+        citescan.scan(conn, store.paper_dir)
     total = conn.execute("SELECT COUNT(*) FROM papers").fetchone()[0]
     pages = conn.execute("SELECT COALESCE(SUM(total_pages),0) FROM papers").fetchone()[0]
     conn.close()

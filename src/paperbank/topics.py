@@ -278,6 +278,26 @@ def ordered(group: list[int], docs: list[dict]) -> list[str]:
     return ids
 
 
+def names(groups: list[list[str]], docs: list[dict], merges: dict[str, list[str]] | None = None) -> list[str]:
+    """A name for each group of paper ids that something else made (the clusters of the Links map), chosen as a folder's is and no two alike."""
+    docs = sorted(docs, key=lambda d: d["id"])
+    at = {doc["id"]: i for i, doc in enumerate(docs)}
+    known = concepts(merges)
+    spelled = surfaces(docs)
+    spelled.update({slug(name): name for name in merges or {}})
+    named = [naming_terms(doc, known) for doc in docs]
+    df: Counter = Counter()
+    for terms_of_doc in named:
+        df.update(terms_of_doc)
+    out: list[str] = []
+    taken: set[str] = set()
+    for group in groups:
+        name = label([at[paper] for paper in group], named, df, len(docs), taken, spelled)
+        taken.add(name.casefold())
+        out.append(name)
+    return out
+
+
 def split(name: str, key: str, group: list[int], vecs, named, named_df, n, names, docs) -> dict:
     folder = {"key": key, "label": name, "papers": [], "folders": []}
     if len(group) >= SUB_SPLIT_MIN:
