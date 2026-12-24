@@ -1,37 +1,19 @@
 import { Pencil } from "lucide-react";
 import { useState } from "react";
-import { api } from "../api";
+import type { Folder } from "../api";
 import { ConfirmDelete } from "../ui/ConfirmDelete";
 import { IconButton } from "../ui/controls";
-import { toast } from "../ui/toast";
+import type { FolderEdits } from "./useFolderEdits";
 
-/** Rename and remove, beside the path of a hand-made folder. The whole path is edited, so a rename can also move it; removing it gives its papers back to the automatic sorting. */
-export function FolderTools({ path, above, onOpen, onReload }: {
-  path: string;
-  /** The folder it lies in, shown once this one is gone. */
-  above: string | null;
-  onOpen: (key: string | null) => void;
-  onReload: () => Promise<void>;
-}) {
+/** Rename and remove, beside the path of a hand-made folder. The whole path is edited, so a rename can also move it; removing it leaves its papers in the folder above, or, from the top, to the automatic sorting. */
+export function FolderTools({ folder, edits, onRemoved }: { folder: Folder; edits: FolderEdits; onRemoved: () => void }) {
+  const path = folder.path ?? "";
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(path);
-  const failed = (reason: Error) => {
-    toast(reason.message, "danger");
-  };
 
   const rename = () => {
-    if (!value.trim() || value.trim() === path) return setEditing(false);
-    api.renameFolder(path, value).then(async (saved) => {
-      await onReload();
-      setEditing(false);
-      onOpen(saved.key);
-    }, failed);
-  };
-  const remove = () => {
-    api.removeFolder(path).then(async () => {
-      await onReload();
-      onOpen(above);
-    }, failed);
+    setEditing(false);
+    if (value.trim() && value.trim() !== path) void edits.renamePath(path, value);
   };
 
   if (editing) {
@@ -69,7 +51,7 @@ export function FolderTools({ path, above, onOpen, onReload }: {
       >
         <Pencil size={15} strokeWidth={1.6} />
       </IconButton>
-      <ConfirmDelete label="Remove folder" onDelete={remove} />
+      <ConfirmDelete label="Remove folder" onDelete={() => void edits.remove(folder).then(onRemoved)} />
     </span>
   );
 }

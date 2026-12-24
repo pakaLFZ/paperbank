@@ -38,8 +38,26 @@ function item(folder: Folder, depth: number, papers: Map<string, Paper>): Item {
   return { key: folder.key, kind: depth === 1 ? "top" : "sub", label: folder.label, paper: null, children };
 }
 
-/** A two-sided mind map: Library in the middle, top folders dealt right and left in turn (so opening one never moves another across), open folders fanning out their children. */
-export function layout(folders: Folder[], papers: Map<string, Paper>, open: Set<string>, measure: Measure) {
+/** Where each top folder stands: its side, and its turn from the top there. */
+export type Places = Map<string, { side: 1 | -1; turn: number }>;
+
+/** A folder keeps its place for the visit, whatever is opened or edited; a new one goes last on the side with fewer, right first, so a fresh map is dealt right and left in turn. */
+export function deal(folders: Folder[], places: Places): void {
+  let right = folders.filter((folder) => places.get(folder.key)?.side === 1).length;
+  let left = folders.filter((folder) => places.get(folder.key)?.side === -1).length;
+  let turn = 0;
+  for (const place of places.values()) turn = Math.max(turn, place.turn + 1);
+  for (const folder of folders) {
+    if (places.has(folder.key)) continue;
+    const side = right <= left ? 1 : -1;
+    places.set(folder.key, { side, turn: turn++ });
+    if (side === 1) right++;
+    else left++;
+  }
+}
+
+/** A two-sided mind map: Library in the middle, top folders in their places, open folders fanning out their children. */
+export function layout(folders: Folder[], papers: Map<string, Paper>, open: Set<string>, measure: Measure, places: Places) {
   const nodes: MapNode[] = [];
   const links: MapLink[] = [];
   const width = (it: { label: string; kind: Item["kind"] | "root" }) => Math.min(measure(it.label, it.kind), MAX_TEXT[it.kind]) + PAD[it.kind];
@@ -70,9 +88,11 @@ export function layout(folders: Folder[], papers: Map<string, Paper>, open: Set<
 
   const rootW = width({ label: "Library", kind: "root" });
   nodes.push({ key: "", kind: "root", label: "Library", paper: null, depth: 0, side: 1, x: -rootW / 2, y: 0, w: rootW, h: HEIGHT.root, open: true, path: [] });
-  const items = folders.map((folder) => item(folder, 1, papers));
+  const turn = (it: Item) => places.get(it.key)?.turn ?? 0;
+  deal(folders, places);
   const sides: { items: Item[]; total: number }[] = [{ items: [], total: 0 }, { items: [], total: 0 }];
-  items.forEach((it, index) => sides[index % 2].items.push(it));
+  const items = folders.map((folder) => item(folder, 1, papers)).sort((a, b) => turn(a) - turn(b));
+  for (const it of items) sides[places.get(it.key)?.side === -1 ? 1 : 0].items.push(it);
   sides.forEach((group, index) => {
     const side: 1 | -1 = index === 0 ? 1 : -1;
     group.total = 0;

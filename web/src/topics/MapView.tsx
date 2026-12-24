@@ -1,17 +1,21 @@
-import { Button } from "@ui-sdk/react/button";
 import clsx from "clsx";
-import { Scan } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { FolderPlus, Scan } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import type { Folder, Paper } from "../api";
-import { readSoon } from "../library/PaperRow";
-import { linkClick, readHref } from "../nav";
 import { IconButton } from "../ui/controls";
 import { MapLinks } from "./MapLinks";
-import { bounds, box, layout, type MapLink, type MapNode, type Measure } from "./mapLayout";
-import { travelName } from "./model";
+import { holder, isOwn } from "./folderEdits";
+import { bounds, layout, type MapLink, type MapNode, type Measure, type Places } from "./mapLayout";
+import { MapMenu, type Subject } from "./MapMenu";
+import { MapNodeView, type At } from "./MapNodeView";
+import { PINNED, trail } from "./model";
+import type { FolderEdits } from "./useFolderEdits";
+import { useNodeDrag } from "./useNodeDrag";
 
 const MARGIN = 40;
 const LEAVE_MS = 200;
+/* A right press that moves less than this is a click: it opens the menu instead of dragging the map. */
+const CLICK_PX = 5;
 
 function makeMeasure(): Measure {
   const context = document.createElement("canvas").getContext("2d");
@@ -50,10 +54,12 @@ function useLeaving(nodes: MapNode[], links: MapLink[]) {
   return leaving;
 }
 
-export function MapView({ folders, papers, open, onToggle }: {
+export function MapView({ folders, papers, open, places, edits, onToggle }: {
   folders: Folder[];
   papers: Map<string, Paper>;
   open: string[];
+  places: Places;
+  edits: FolderEdits;
   onToggle: (key: string, open: boolean) => void;
 }) {
   const frame = useRef<HTMLDivElement>(null);
@@ -63,10 +69,12 @@ export function MapView({ folders, papers, open, onToggle }: {
   const [dragging, setDragging] = useState(false);
   const fitted = useRef(false);
   const reveal = useRef<string | null>(null);
-  const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
+  const pan = useRef<{ x: number; y: number; cx: number; cy: number; menu: string | null | undefined } | null>(null);
+  const [menu, setMenu] = useState<{ subject: Subject; at: At } | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const measure = useMemo(makeMeasure, []);
   const opened = useMemo(() => new Set(open), [open]);
-  const { nodes, links } = useMemo(() => layout(folders, papers, opened, measure), [folders, papers, opened, measure]);
+  const { nodes, links } = useMemo(() => layout(folders, papers, opened, measure, places), [folders, papers, opened, measure, places]);
   const leaving = useLeaving(nodes, links);
 
   useLayoutEffect(() => {
@@ -92,11 +100,11 @@ export function MapView({ folders, papers, open, onToggle }: {
   }, [fit, nodes, size]);
 
   useEffect(() => {
-    const key = reveal.current;
+    const key = reveal.current ?? renaming;
     reveal.current = null;
     if (!key || !size) return;
     const branch = nodes.filter((node) => node.key === key || node.path.includes(key));
-    if (branch.length < 2) return;
+    if (!branch.length) return;
     const b = bounds(branch);
     setCamera((was) => {
       const left = was.x + b.left * was.k;
@@ -116,7 +124,7 @@ export function MapView({ folders, papers, open, onToggle }: {
       setGlide(true);
       return { ...was, x: was.x + dx, y: was.y + dy };
     });
-  }, [nodes, size]);
+  }, [nodes, size, renaming]);
 
   useEffect(() => {
     const element = frame.current;
@@ -143,23 +151,77 @@ export function MapView({ folders, papers, open, onToggle }: {
     return () => element.removeEventListener("wheel", onWheel);
   }, []);
 
+  const folderAt = (key: string) => trail(folders, key).at(-1) ?? null;
+  const canDrop = (node: MapNode, target: MapNode) => {
+    if (target.key === PINNED || target.key === node.key || target.path.includes(node.key)) return false;
+    if (!node.paper) return target.kind === "root" ? node.path.length > 0 : target.key !== node.path.at(-1);
+    const now = holder(folders.filter((folder) => folder.key !== PINNED), node.paper);
+    return target.kind === "root" ? Boolean(now && isOwn(now)) : target.key !== now?.key;
+  };
+  const onDrop = (node: MapNode, target: MapNode) => {
+    const into = target.kind === "root" ? null : folderAt(target.key);
+    if (node.paper) return into ? edits.movePaper(node.paper, into) : edits.filePaper(node.paper, "");
+    const folder = folderAt(node.key);
+    if (folder) edits.moveFolder(folder, into);
+  };
+  const { drag, press, move, release, cancel, swallowClick } = useNodeDrag({ frame, camera, nodes, canDrop, onDrop });
+
+  const openMenu = (key: string | null, at: At) => {
+    const node = key ? nodes.find((each) => each.key === key) : null;
+    if (!node) return setMenu({ subject: { map: true }, at });
+    if (node.key === PINNED) return;
+    if (node.paper) {
+      const now = holder(folders.filter((folder) => folder.key !== PINNED), node.paper);
+      return setMenu({ subject: { paper: node.paper, own: Boolean(now && isOwn(now)) }, at });
+    }
+    const folder = folderAt(node.key);
+    if (folder) setMenu({ subject: { folder }, at });
+  };
+  const create = async (inside: Folder | null) => {
+    const made = await edits.create(inside);
+    if (!made) return;
+    /* Every folder on the way down to the new one stands open, under the keys they have now. */
+    if (inside) onToggle(made.above, true);
+    setRenaming(made.folder.key);
+  };
+
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     const target = event.target as Element;
-    if (target.closest("[data-map-chrome]")) return;
-    if (event.button !== 2 && (event.button !== 0 || target.closest("[data-map-node]"))) return;
+    if (target.closest("[data-map-chrome], [data-map-more], input")) return;
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && focused.matches(".pb-map-name")) focused.blur();
+    const key = target.closest<HTMLElement>("[data-map-key]")?.dataset.mapKey;
+    const onNode = Boolean(target.closest("[data-map-node]"));
+    if (event.button === 0 && onNode) {
+      const node = nodes.find((each) => each.key === key);
+      if (node && node.key !== PINNED && event.pointerType !== "touch") press(event, node);
+      return;
+    }
+    if (event.button !== 0 && event.button !== 2) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { x: event.clientX, y: event.clientY, cx: camera.x, cy: camera.y };
+    pan.current = { x: event.clientX, y: event.clientY, cx: camera.x, cy: camera.y, menu: event.button === 2 ? key || null : undefined };
     setGlide(false);
     setDragging(true);
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const start = drag.current;
+    move(event);
+    const start = pan.current;
     if (!start) return;
+    if (start.menu !== undefined && Math.hypot(event.clientX - start.x, event.clientY - start.y) < CLICK_PX) return;
+    start.menu = undefined;
     setCamera((was) => ({ ...was, x: start.cx + event.clientX - start.x, y: start.cy + event.clientY - start.y }));
   };
-  const onPointerUp = () => {
-    drag.current = null;
+  const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    release();
+    const clicked = pan.current?.menu;
+    pan.current = null;
+    setDragging(false);
+    if (clicked !== undefined) openMenu(clicked, { x: event.clientX, y: event.clientY });
+  };
+  const onPointerCancel = () => {
+    cancel();
+    pan.current = null;
     setDragging(false);
   };
 
@@ -169,13 +231,19 @@ export function MapView({ folders, papers, open, onToggle }: {
   };
 
   return (
+    <>
     <div
       ref={frame}
-      className={clsx("pb-map relative h-full overflow-hidden", dragging ? "cursor-grabbing" : "cursor-grab")}
+      className={clsx("pb-map relative h-full overflow-hidden", dragging || drag ? "cursor-grabbing" : "cursor-grab", drag && "is-moving")}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
+      onPointerCancel={onPointerCancel}
+      onClickCapture={(event) => {
+        if (!swallowClick()) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
       onContextMenu={(event) => event.preventDefault()}
       onDoubleClick={(event) => {
         if (!(event.target as Element).closest("[data-map-node], [data-map-chrome]")) fit(true);
@@ -190,73 +258,53 @@ export function MapView({ folders, papers, open, onToggle }: {
       >
         <MapLinks links={links} leaving={leaving.links} />
         {nodes.map((node) => (
-          <Node key={node.key || "library"} node={node} papers={papers} onToggle={toggle} />
+          <MapNodeView
+            key={node.key || "library"}
+            node={node}
+            papers={papers}
+            onToggle={toggle}
+            onMenu={(each, at) => openMenu(each.key, at)}
+            onRename={(each) => setRenaming(each.key)}
+            renaming={renaming === node.key}
+            onRenamed={(each, name, byKey) => {
+              setRenaming(null);
+              if (byKey) requestAnimationFrame(() => frame.current?.querySelector<HTMLElement>(`[data-map-key="${CSS.escape(each.key)}"] button`)?.focus());
+              const folder = folderAt(each.key);
+              if (folder && name !== null) edits.rename(folder, name);
+            }}
+            held={drag?.node.key === node.key}
+            target={drag?.target?.key === node.key}
+          />
         ))}
         {leaving.nodes.map((node) => (
-          <Node key={`gone:${node.key}`} node={node} papers={papers} leaving />
+          <MapNodeView key={`gone:${node.key}`} node={node} papers={papers} leaving />
         ))}
       </div>
-      <div data-map-chrome className="glass absolute bottom-4 right-4 rounded-[var(--radius-menu)] p-1">
+      <div data-map-chrome className="glass absolute bottom-4 right-4 flex gap-0.5 rounded-[var(--radius-menu)] p-1">
+        <IconButton label="New folder" tipSide="top" onClick={() => void create(null)}>
+          <FolderPlus size={16} strokeWidth={1.6} />
+        </IconButton>
         <IconButton label="Fit to view" tipSide="top" onClick={() => fit(true)}>
           <Scan size={16} strokeWidth={1.6} />
         </IconButton>
       </div>
+      {drag ? (
+        <div className="pb-map-ghost glass" style={{ left: drag.x, top: drag.y }} role="status">
+          <span className="truncate">{drag.node.label}</span>
+          {drag.target ? <span className="shrink-0 text-[var(--color-ink-faint)]">{landing(drag.node, drag.target)}</span> : null}
+        </div>
+      ) : null}
     </div>
+    {/* Beside the map, not in it: React hands a portal's presses to its parents, and the map would take them for a pan. */}
+    {menu ? (
+      <MapMenu key={`${menu.at.x}:${menu.at.y}`} subject={menu.subject} at={menu.at} edits={edits} onClose={() => setMenu(null)} onRename={(folder) => setRenaming(folder.key)} onCreate={(inside) => void create(inside)} />
+    ) : null}
+    </>
   );
 }
 
-function Node({ node, papers, onToggle, leaving }: {
-  node: MapNode;
-  papers: Map<string, Paper>;
-  onToggle?: (node: MapNode) => void;
-  leaving?: boolean;
-}) {
-  const b = box(node);
-  const style = {
-    transform: `translate(${b.left}px, ${b.top}px)`,
-    width: node.w,
-    height: node.h,
-    "--side": node.side,
-  } as CSSProperties;
-  const className = clsx("pb-map-node", leaving && "is-leaving");
-  if (node.kind === "root") {
-    return (
-      <div className={clsx(className, "pb-map-root")} style={style}>
-        {node.label}
-      </div>
-    );
-  }
-  if (node.kind === "folder") {
-    return (
-      <Button
-        data-map-node
-        tabIndex={leaving ? -1 : undefined}
-        aria-expanded={node.open}
-        aria-label={`${node.open ? "Close" : "Open"} ${node.label}`}
-        onClick={() => onToggle?.(node)}
-        className={clsx(className, "pb-map-folder", node.depth === 1 ? "is-top" : "is-sub", node.open && "is-open")}
-        style={style}
-      >
-        <span className="truncate" style={node.depth === 1 && !leaving ? { viewTransitionName: travelName(node.key) } : undefined}>
-          {node.label}
-        </span>
-      </Button>
-    );
-  }
-  const paper = node.paper ? papers.get(node.paper) : undefined;
-  const href = readHref(node.paper ?? "", paper?.read?.page ?? null);
-  return (
-    <a
-      data-map-node
-      href={href}
-      tabIndex={leaving ? -1 : undefined}
-      {...readSoon(node.paper ?? "", paper?.read?.page ?? null)}
-      onClick={(event) => linkClick(event, href)}
-      className={clsx(className, "pb-map-paper", node.side < 0 && "is-left")}
-      style={style}
-    >
-      <span className="pb-map-dot" aria-hidden="true" />
-      <span className="truncate">{node.label}</span>
-    </a>
-  );
+/** What letting go here does, said beside the name being dragged. */
+function landing(node: MapNode, target: MapNode): string {
+  if (target.kind !== "root") return `to ${target.label}`;
+  return node.paper ? "sort automatically" : "to the top";
 }

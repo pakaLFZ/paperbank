@@ -8,7 +8,8 @@ kept with `deleted` set and can be restored; nothing is removed.
   reading    the last page read and when, per paper
   titles     the title the reader gave a paper (rename); the paper's record.json keeps the registry's
   pins       the papers the reader pinned, and when
-  filed      the topic folder a person or an agent filed a paper in (filing.py)
+  folders    the topic folders a person or an agent made, numbered; a number is kept through a rename (filing.py)
+  filed      the folder each filed paper is in
   settings   the reader's choices on the Settings page, one value per key (cite_style)
   events     every write, in order, so `paperbank notes watch` can follow them (and each invitation, kind "invite")
   viewing    one row: the paper and page open in the reader and the words selected there (attention.py)
@@ -42,6 +43,7 @@ CREATE TABLE IF NOT EXISTS reading (paper TEXT PRIMARY KEY, page INTEGER NOT NUL
 CREATE TABLE IF NOT EXISTS titles (paper TEXT PRIMARY KEY, title TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS pins (paper TEXT PRIMARY KEY, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS folders (number INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL UNIQUE, path TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS filed (paper TEXT PRIMARY KEY, folder TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS viewing (id INTEGER PRIMARY KEY CHECK (id = 1), paper TEXT, page INTEGER, selection TEXT,
   at TEXT NOT NULL);

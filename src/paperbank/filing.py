@@ -1,12 +1,12 @@
 """Hand-made topic folders: where a person or an agent filed each paper, as a tree of the shape topics.py makes. Values in, values out.
 
-A folder is named by its path, its levels joined by "/" ("Batteries/Cathodes"), as deep as wanted. It exists while a paper
-is filed in it or below it. Two spellings that differ only in case are one folder, shown as it was first spelled.
+A folder is named by its path, its levels joined by "/" ("Batteries/Cathodes"), as deep as wanted. Two spellings that differ only in case are one folder, shown as it was first spelled.
 """
 
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Iterable
 
 from .refusal import Refusal
 from .topics import ordered
@@ -25,7 +25,7 @@ def clean_path(text: object, fix: str = FILE_FIX) -> str:
 
 
 def folder_key(path: str) -> str:
-    """The folder's key in the reader's address and memory: the same for every spelling, and plain ASCII in any script."""
+    """The key of a folder that has no number of its own (a paper copied here from another library named it): the same for every spelling, and plain ASCII in any script."""
     return "filed-" + hashlib.sha256(path.casefold().encode()).hexdigest()[:12]
 
 
@@ -40,27 +40,60 @@ def moved(path: str, folder: str, to: str) -> str:
     return SEPARATOR.join([to, *below])
 
 
-def tree(filed: dict[str, str], docs: list[dict]) -> list[dict]:
-    """filed: {paper id: path}, in the order the folders were made; docs as topics.folders takes them -> [{key, label, path, papers, folders}]. A filed paper that is not in docs is left out, and so is a folder left empty by that."""
+def levels(path: str) -> list[str]:
+    """The path of every folder on the way down, itself last: A/B/C -> A, A/B, A/B/C."""
+    names = path.split(SEPARATOR)
+    return [SEPARATOR.join(names[:i + 1]) for i in range(len(names))]
+
+
+def tree(filed: dict[str, str], docs: list[dict], made: Iterable[tuple[int, str]] = ()) -> list[dict]:
+    """filed: {paper id: path}; docs as topics.folders takes them; made: (number, path) of every folder, in their order, empty ones too -> [{key, label, path, papers, folders}]. The number is the folder's key, so a renamed or moved folder keeps it. A filed paper that is not in docs is left out."""
     at = {doc["id"]: i for i, doc in enumerate(docs)}
+    numbers = {path.casefold(): number for number, path in made}
     tops: list[dict] = []
     known: dict[str, dict] = {}
+
+    def folder(path: str) -> dict:
+        siblings = tops
+        for here in levels(path):
+            same = here.casefold()
+            if same not in known:
+                key = f"filed-{numbers[same]}" if same in numbers else folder_key(here)
+                known[same] = {"key": key, "label": here.split(SEPARATOR)[-1], "path": here, "papers": [], "folders": []}
+                siblings.append(known[same])
+            siblings = known[same]["folders"]
+        return known[same]
+
+    for _, path in made:
+        folder(path)
     members: dict[str, list[int]] = {}
     for paper, path in filed.items():
-        if paper not in at:
-            continue
-        siblings, here = tops, ""
-        for level in path.split(SEPARATOR):
-            here = here + SEPARATOR + level if here else level
-            key = folder_key(here)
-            if key not in known:
-                known[key] = {"key": key, "label": level, "path": here, "papers": [], "folders": []}
-                siblings.append(known[key])
-            here, siblings = known[key]["path"], known[key]["folders"]
-        members.setdefault(key, []).append(at[paper])
-    for key, group in members.items():
-        known[key]["papers"] = ordered(group, docs)
+        if paper in at:
+            members.setdefault(folder(path)["path"], []).append(at[paper])
+    for path, group in members.items():
+        folder(path)["papers"] = ordered(group, docs)
     return tops
+
+
+def told_apart(automatic: list[dict], own: list[dict]) -> list[dict]:
+    """The automatic folders, one that has the name of a hand-made top folder saying which it is."""
+    taken = {folder["label"].casefold() for folder in own}
+    out = []
+    for folder in automatic:
+        same = folder["label"].casefold() in taken
+        out.append({**folder, "label": folder["label"] + " (automatic)"} if same else folder)
+    return out
+
+
+def without(folders: list[dict], papers: Iterable[str]) -> list[dict]:
+    """The folders less these papers, and less every folder that leaves empty."""
+    gone = set(papers)
+    out = []
+    for each in folders:
+        left = {**each, "papers": [paper for paper in each["papers"] if paper not in gone], "folders": without(each["folders"], gone)}
+        if left["papers"] or left["folders"]:
+            out.append(left)
+    return out
 
 
 def paths(folders: list[dict]) -> list[str]:

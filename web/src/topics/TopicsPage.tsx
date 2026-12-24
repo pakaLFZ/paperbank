@@ -1,14 +1,17 @@
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, onNoteEvent, type Folder, type Paper } from "../api";
 import { onFiled } from "../library/inbox";
 import { onBack } from "../ui/banks";
 import { go, topicsHref, type Route, type TopicView } from "../nav";
 import { TopBar } from "../ui/TopBar";
 import { FolderView } from "./FolderView";
+import { byPath } from "./folderEdits";
 import { MapView } from "./MapView";
+import type { Places } from "./mapLayout";
 import { withPinned, travel } from "./model";
 import { OutlineView } from "./OutlineView";
+import { useFolderEdits } from "./useFolderEdits";
 import { Spinner } from "../ui/Spinner";
 import { Scroller } from "../ui/Scroller";
 import { kept } from "../settings/registry";
@@ -16,6 +19,7 @@ import { kept } from "../settings/registry";
 const OPEN_KEY = kept.topicsOpen.key;
 /* An agent filing papers one by one writes many events; the page asks once they pause this long. */
 const SETTLE_MS = 300;
+const NONE: Folder[] = [];
 const VIEWS: { value: TopicView; label: string }[] = [
   { value: "map", label: "Map" },
   { value: "outline", label: "Outline" },
@@ -36,16 +40,34 @@ export function TopicsPage({ route }: { route: Extract<Route, { page: "topics" }
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string[]>(remembered);
 
-  const load = useCallback(() => {
+  const places = useRef<Places>(new Map());
+
+  const load = useCallback((carry?: Map<string, string>): Promise<Folder[]> => {
     return api.topics().then(
-      (found) => setShelf({ folders: found.folders, papers: new Map(found.papers.map((paper) => [paper.id, paper])) }),
-      (reason: Error) => setError(reason.message),
+      (found) => {
+        /* An automatic folder just made the reader's own has a new key: it stays open, in its place. */
+        const keys = new Map<string, string>();
+        for (const [was, path] of carry ?? []) {
+          const now = byPath(found.folders, path)?.key;
+          if (!now) continue;
+          keys.set(was, now);
+          const place = places.current.get(was);
+          if (place) places.current.set(now, place);
+        }
+        if (keys.size) setOpen((list) => list.map((key) => keys.get(key) ?? key));
+        setShelf({ folders: found.folders, papers: new Map(found.papers.map((paper) => [paper.id, paper])) });
+        return found.folders;
+      },
+      (reason: Error) => {
+        setError(reason.message);
+        return [];
+      },
     );
   }, []);
 
   useEffect(() => {
     document.title = "Topics";
-    load();
+    void load();
   }, [load]);
   useEffect(() => onFiled(() => void load()), [load]);
   useEffect(() => {
@@ -53,7 +75,7 @@ export function TopicsPage({ route }: { route: Extract<Route, { page: "topics" }
     const stop = onNoteEvent((event) => {
       if (event.kind !== "folders") return;
       window.clearTimeout(timer);
-      timer = window.setTimeout(load, SETTLE_MS);
+      timer = window.setTimeout(() => void load(), SETTLE_MS);
     });
     return () => {
       window.clearTimeout(timer);
@@ -64,7 +86,7 @@ export function TopicsPage({ route }: { route: Extract<Route, { page: "topics" }
     if (!error) return;
     return onBack(() => {
       setError(null);
-      load();
+      void load();
     });
   }, [error, load]);
   useEffect(() => {
@@ -75,6 +97,7 @@ export function TopicsPage({ route }: { route: Extract<Route, { page: "topics" }
     }
   }, [open]);
 
+  const edits = useFolderEdits(shelf?.folders ?? NONE, load);
   const folders = useMemo(() => (shelf ? withPinned(shelf.folders, shelf.papers) : []), [shelf]);
 
   const changed = (paper: Paper) =>
@@ -118,6 +141,8 @@ export function TopicsPage({ route }: { route: Extract<Route, { page: "topics" }
               folders={folders}
               papers={shelf.papers}
               open={open}
+              places={places.current}
+              edits={edits}
               onToggle={(key, opened) => setOpen((was) => (opened ? [...was.filter((each) => each !== key), key] : was.filter((each) => each !== key)))}
             />
           </div>
@@ -134,7 +159,7 @@ export function TopicsPage({ route }: { route: Extract<Route, { page: "topics" }
                   onOpen={(key) => go(topicsHref("folders", key))}
                   onChanged={changed}
                   onRemoved={removed}
-                  onReload={load}
+                  edits={edits}
                 />
               )}
             </main>

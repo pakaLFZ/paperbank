@@ -95,12 +95,13 @@ The Topics page sorts papers into folders automatically. Folders made here come 
     paperbank folder list                                  # hand-made folders, and `unfiled`: papers filed nowhere (id, title, year, tags)
     paperbank folder file 'Batteries/Cathodes' <id>...     # made as needed; levels joined by "/"; a filed paper moves
     paperbank folder apply @tree.json                      # many at once: {"Batteries": {"Cathodes": ["<id>"], "": ["<id>"]}, "Reviews": ["<id>"]}
+    paperbank folder make 'Batteries/Anodes'               # an empty folder
     paperbank folder rename 'Batteries' 'Energy/Batteries'
-    paperbank folder unfile <id>...                        # back to the automatic sorting; `folder remove PATH` does so for a whole folder
+    paperbank folder unfile <id>...                        # back to the automatic sorting; `folder remove PATH`: its papers go to the folder above, from the top back to automatic
 
 To classify a library: read `folder list`, settle the folders with the user, then write one tree and `apply` it (all of it is
 filed, or none when an id is wrong). `""` holds a folder's own papers. Automatic folders (in `paperbank topics`, those with no
-`path`) cannot be renamed. `apply --replace` drops every earlier filing, the user's own included: only when the user asks.
+`path`) cannot be renamed here; file their papers in a folder of the name you want. `apply --replace` drops every earlier filing, the user's own included: only when the user asks.
 
 ## Zotero, both ways
 

@@ -36,6 +36,24 @@ def test_keys_differ_in_any_script_and_not_by_case():
     assert filing.folder_key("MOF") == filing.folder_key("mof")
 
 
+def test_an_empty_folder_stands_and_a_number_is_its_key():
+    tree = filing.tree({"a": "B/C"}, DOCS, [(4, "Empty"), (7, "B"), (9, "B/C")])
+    assert [folder["key"] for folder in tree] == ["filed-4", "filed-7"] and tree[0]["papers"] == []
+    assert tree[1]["folders"][0]["key"] == "filed-9" and tree[1]["folders"][0]["papers"] == ["a"]
+
+
+def test_filed_papers_leave_the_automatic_folders_and_nothing_else_moves():
+    auto = [{"key": "x", "label": "X", "papers": [], "folders": [{"key": "x/y", "label": "Y", "papers": ["a"], "folders": []}]},
+            {"key": "z", "label": "Z", "papers": ["b", "c"], "folders": []}]
+    assert filing.without(auto, ["a", "b"]) == [{"key": "z", "label": "Z", "papers": ["c"], "folders": []}]
+
+
+def test_an_automatic_folder_named_like_an_own_one_says_so():
+    own = [{"key": "filed-1", "label": "Gas", "path": "Gas", "papers": [], "folders": []}]
+    auto = [{"key": "gas", "label": "gas", "papers": ["a"], "folders": []}, {"key": "x", "label": "X", "papers": ["b"], "folders": []}]
+    assert [folder["label"] for folder in filing.told_apart(auto, own)] == ["gas (automatic)", "X"]
+
+
 def test_a_folder_does_not_hold_one_whose_name_only_starts_alike():
     assert filing.within("MOF/CO2", "mof") and not filing.within("MOFs", "MOF")
     assert filing.moved("A/B/C", "a/b", "X") == "X/C"
@@ -68,10 +86,21 @@ def test_an_agent_files_renames_and_removes(two):
     assert code == 0 and out["data"]["papers"] == 1
     code, out = run("folder", "list")
     assert out["data"]["folders"][0]["folders"][0]["folders"][0]["path"] == "Energy/Batteries/Cathodes"
+    code, out = run("folder", "make", "Later")
     code, out = run("folder", "remove", "Energy")
-    assert code == 0
+    assert code == 0 and "undo" not in out["data"]
     code, out = run("folder", "list")
-    assert out["data"]["folders"] == [] and len(out["data"]["unfiled"]) == 2
+    assert [folder["label"] for folder in out["data"]["folders"]] == ["Later"] and len(out["data"]["unfiled"]) == 2
+
+
+def test_papers_of_a_removed_folder_go_to_the_one_above(two):
+    one, other = two
+    run("folder", "apply", json.dumps({"A": {"B": {"C": [one]}, "D": [other]}}))
+    code, out = run("folder", "remove", "A/B")
+    assert out["data"]["now_in"] == "A"
+    code, out = run("folder", "list")
+    assert [paper["id"] for paper in out["data"]["folders"][0]["papers"]] == [one]
+    assert [folder["label"] for folder in out["data"]["folders"][0]["folders"]] == ["D"] and out["data"]["unfiled"] == []
 
 
 def test_apply_files_all_or_nothing_and_replace_starts_over(two):
@@ -97,14 +126,16 @@ def test_refusals_name_the_fix(two):
 
 def test_the_reader_files_and_the_page_is_told(http, filled, capsys):
     paper = filled.library_ids()[0]
-    code, out = http("POST", "/api/folders", {"folder": "电池/正极", "papers": [paper[:10]]})
-    assert code == 200 and out["papers"] == [paper]
+    code, out = http("POST", "/api/folders", {"file": {paper[:10]: "电池/正极"}})
+    assert code == 200 and out["undo"] == {"file": {paper: ""}, "make": {}, "drop": ["电池", "电池/正极"]}
     code, out = http("GET", f"/api/folders?paper={paper}")
     assert out == {"folders": ["电池", "电池/正极"], "folder": "电池/正极"}
     code, shown = http("GET", "/api/topics")
     assert shown["folders"][0]["folders"][0]["papers"] == [paper] and len(shown["folders"]) == 1
     code, out = http("PATCH", "/api/folders", {"folder": "电池", "to": "Batteries"})
-    assert out["key"] == filing.folder_key("Batteries")
+    assert out["folder"] == "Batteries"
+    code, renamed = http("GET", "/api/topics")
+    assert renamed["folders"][0]["key"] == shown["folders"][0]["key"]
     code, out = http("DELETE", "/api/folders?folder=Batteries")
     assert code == 200
     code, out = http("GET", f"/api/folders?paper={paper}")
@@ -113,6 +144,31 @@ def test_the_reader_files_and_the_page_is_told(http, filled, capsys):
     assert [event["kind"] for event in notes.events()].count("folders") == 3
     notes.close()
     run("notes", "watch", "--once", "--after", "0")
+
+
+def test_every_edit_can_be_taken_back(http, filled):
+    paper = filled.library_ids()[0]
+
+    def shelf():
+        return http("GET", "/api/topics")[1]["folders"]
+
+    http("POST", "/api/folders", {"make": {"Empty": None}, "file": {paper: "A/B"}})
+    before = shelf()
+    assert [folder["label"] for folder in before] == ["Empty", "A"]
+    for method, path, body in (("PATCH", "/api/folders", {"folder": "A", "to": "Empty/Deep"}),
+                               ("PATCH", "/api/folders", {"folder": "a", "to": "a"}),
+                               ("DELETE", "/api/folders?folder=A", None),
+                               ("POST", "/api/folders", {"file": {paper: "New/Place"}, "make": {"Other": None}, "drop": ["Empty"]})):
+        code, out = http(method, path, body)
+        assert code == 200 and shelf() != before, (method, body)
+        code, _ = http("POST", "/api/folders", out["undo"])
+        assert code == 200 and shelf() == before, (method, body)
+
+
+@pytest.mark.parametrize("body", [{"file": []}, {"make": ["A"]}, {"make": {"A": "1"}}, {"drop": "A"}, {"make": {"A//B": None}}])
+def test_an_untidy_edit_is_refused(http, body):
+    code, out = http("POST", "/api/folders", body)
+    assert code == 400 and out["error"]["fix"].startswith("POST /api/folders")
 
 
 def test_an_mcp_agent_classifies_the_library(filled):

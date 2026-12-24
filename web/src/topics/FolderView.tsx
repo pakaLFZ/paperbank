@@ -4,17 +4,18 @@ import { Folder as FolderIcon, Pin } from "lucide-react";
 import type { Folder, Paper } from "../api";
 import { PaperRow } from "../library/PaperRow";
 import { FolderTools } from "./FolderTools";
+import type { FolderEdits } from "./useFolderEdits";
 import { PINNED, trail, travelName } from "./model";
 
 /** Folder tiles; pressing one goes into it at once (no motion), and its name stands in the path above. */
-export function FolderView({ folders, papers, at, onOpen, onChanged, onRemoved, onReload }: {
+export function FolderView({ folders, papers, at, onOpen, onChanged, onRemoved, edits }: {
   folders: Folder[];
   papers: Map<string, Paper>;
   at: string | null;
   onOpen: (key: string | null) => void;
   onChanged: (paper: Paper) => void;
   onRemoved: (paper: string) => void;
-  onReload: () => Promise<void>;
+  edits: FolderEdits;
 }) {
   const path = at ? trail(folders, at) : [];
   const here = path.at(-1);
@@ -35,7 +36,7 @@ export function FolderView({ folders, papers, at, onOpen, onChanged, onRemoved, 
             <Crumb label={folder.label} current={index === path.length - 1} onPress={() => onOpen(folder.key)} travel={travelName(folder.key)} />
           </span>
         ))}
-        {here?.path ? <FolderTools key={here.key} path={here.path} onReload={onReload} onOpen={onOpen} above={path.at(-2)?.key ?? null} /> : null}
+        {here?.path ? <FolderTools key={here.path} folder={here} edits={edits} onRemoved={() => onOpen(path.at(-2)?.key ?? null)} /> : null}
       </nav>
       {tiles.length ? (
         <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">

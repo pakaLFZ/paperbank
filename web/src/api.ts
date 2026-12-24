@@ -18,6 +18,9 @@ export type Paper = {
 /** A Topics folder; `path` ("Batteries/Cathodes") only on one a person or an agent made, which can be renamed and removed. */
 export type Folder = { key: string; label: string; papers: string[]; folders: Folder[]; path?: string };
 
+/** One edit of the hand-made folders: papers filed (an empty path: sorted automatically again), folders made and dropped. The server answers each with the edit that takes it back. */
+export type FolderEdit = { file?: Record<string, string>; make?: Record<string, number | null>; drop?: string[] };
+
 export type Citation = { bibtex: string; ris: string; text: string | null; style: string };
 
 export type CiteStyle = { key: string; label: string; example: string | null };
@@ -224,11 +227,10 @@ export const api = {
   rename: (paper: string, title: string) => call<Paper>("PATCH", `/api/paper/${paper}`, { title }),
   pin: (paper: string, pinned: boolean) => call<Paper>("PATCH", `/api/paper/${paper}`, { pinned }),
   topics: () => call<{ folders: Folder[]; papers: Paper[] }>("GET", "/api/topics"),
-  foldersFor: (paper: string) => call<{ folders: string[]; folder: string | null }>("GET", `/api/folders${query({ paper })}`),
-  /** An empty folder gives the papers back to the automatic sorting. */
-  file: (papers: string[], folder: string) => call<{ papers: string[] }>("POST", "/api/folders", { papers, folder }),
-  renameFolder: (folder: string, to: string) => call<{ folder: string; key: string }>("PATCH", "/api/folders", { folder, to }),
-  removeFolder: (folder: string) => call<{ folder: string }>("DELETE", `/api/folders${query({ folder })}`),
+  foldersFor: (paper?: string) => call<{ folders: string[]; folder: string | null }>("GET", `/api/folders${query({ paper })}`),
+  editFolders: (edit: FolderEdit) => call<{ undo: FolderEdit }>("POST", "/api/folders", edit),
+  renameFolder: (folder: string, to: string) => call<{ folder: string; undo: FolderEdit }>("PATCH", "/api/folders", { folder, to }),
+  removeFolder: (folder: string) => call<{ folder: string; undo: FolderEdit }>("DELETE", `/api/folders${query({ folder })}`),
   removePaper: (paper: string, notes: boolean) =>
     call<{ removed: boolean; notes_deleted: number }>("DELETE", `/api/paper/${paper}${query({ notes })}`),
 };
