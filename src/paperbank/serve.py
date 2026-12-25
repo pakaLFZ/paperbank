@@ -42,7 +42,9 @@ from .portable import detached
 from .refusal import Refusal
 from .store import Store, read_json
 
-READER_VERSION = 5
+# Raised with every request the web app gains (tests/test_desktop.py keeps the list), and READER_NEEDED in src-tauri/src/tunnel.rs
+# with it: the desktop app updates a host whose reader is older than its pages need.
+READER_VERSION = 6
 # A desktop shell (Tauri v2) serves the web app from its own origin and talks to this server: those origins, and
 # only those, may read its answers. A browser on the server's own address needs no header.
 APP_ORIGINS = ("tauri://localhost", "http://tauri.localhost", "https://tauri.localhost")

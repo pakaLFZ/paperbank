@@ -177,6 +177,8 @@ async function settled(text: string): Promise<string> {
   return text;
 }
 
+const OLDER = "The paperbank that serves this library is older than this app. On that computer, run: paperbank update --restart";
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method };
   const text = (body as { body?: unknown } | undefined)?.body;
@@ -189,6 +191,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   const data = await answer.json();
   if (!answer.ok) {
     const error = data?.error;
+    /* The server knows no such request: it is older than these pages. */
+    if (answer.status === 404 && error?.code === "not_found" && error.missing === "a known path") throw Object.assign(new Error(OLDER), { status: 404 });
     throw Object.assign(new Error(error ? `${error.missing}` : `HTTP ${answer.status}`), { status: answer.status });
   }
   return data as T;

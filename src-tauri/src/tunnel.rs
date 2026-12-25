@@ -100,7 +100,7 @@ impl Tunnel {
 
 /// The reader version (`READER_VERSION` in src/paperbank/serve.py) this app's pages need; an older reader on an ssh host
 /// is updated once per run of the app (ssh::update), then connected to again.
-pub const READER_NEEDED: u64 = 5;
+pub const READER_NEEDED: u64 = 6;
 
 /// The reader version from `GET /api/ping` on a loopback port, or None when no paperbank answers there.
 pub fn ping(port: u16) -> Option<u64> {

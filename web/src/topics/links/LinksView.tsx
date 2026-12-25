@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { api, onNoteEvent, type Folder, type LinksMap, type Paper } from "../../api";
 import { go, readHref, topicsHref } from "../../nav";
+import { onBack } from "../../ui/banks";
 import { Spinner } from "../../ui/Spinner";
 import { Pane } from "../../reader/Panels";
 import { kept, readFlag, tuning, writeFlag } from "../../settings/registry";
@@ -69,6 +70,8 @@ export function LinksView({ folders, papers: loaded, failed, at, undoable }: { f
 
   const reload = useCallback(() => api.links().then((found) => (setMap(found), setError(null)), (reason: Error) => setError(reason.message)), []);
   useEffect(() => void reload(), [reload, papers]);
+  /* A server that was updated or came back is asked again. */
+  useEffect(() => (error ? onBack(() => void reload()) : undefined), [error, reload]);
   useEffect(() => {
     let timer: number | undefined;
     const stop = onNoteEvent((event) => {

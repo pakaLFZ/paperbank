@@ -147,3 +147,18 @@ def test_the_app_needs_the_reader_version_serve_reports():
 
     tunnel = (Path(__file__).resolve().parents[1] / "src-tauri" / "src" / "tunnel.rs").read_text()
     assert int(re.search(r"READER_NEEDED: u64 = (\d+);", tunnel)[1]) == serve.READER_VERSION
+
+
+READER_REQUESTS = {6: "cite events files folders format inbox invitations library links notes notes-meta paper reading settings topics viewing zotero"}
+
+
+def test_a_request_the_web_app_gains_raises_the_reader_version():
+    """0.1.8 gained /api/links with the version left at 5, so the app found nothing to update on the host and the page failed."""
+    import re
+
+    from paperbank import serve
+
+    api = (Path(__file__).resolve().parents[1] / "web" / "src" / "api.ts").read_text(encoding="utf-8")
+    asked = " ".join(sorted(set(re.findall(r"[`\"]/api/([a-z-]+)", api))))
+    assert READER_REQUESTS.get(serve.READER_VERSION) == asked, \
+        "raise READER_VERSION (serve.py) and READER_NEEDED (tunnel.rs), then write the new version's requests here"
