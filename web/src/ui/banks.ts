@@ -5,8 +5,9 @@
  * the page talks to one at a time and asks the shell only how each stands and for another try. Switching reloads the
  * page on the other device's server.
  */
-import { DESKTOP } from "../api";
+import { DESKTOP, server } from "../api";
 import { kept } from "../settings/registry";
+import { retry } from "./retry";
 
 export type Bank = { key: string; label: string; kind?: "ssh" | "local"; server: string; place: string };
 export type BankState = Bank & { state: "connecting" | "updating" | "installing" | "ready" | "failed"; reader?: number; error?: string; step?: string };
@@ -50,12 +51,27 @@ export const hostKeyScan = (host: string) => shell<HostKey[]>("host_key_scan", {
 export const hostKeyTrust = (host: string, lines: string[]) => shell<void>("host_key_trust", { host, lines });
 export const retryBank = (key: string) => shell<void>("bank_retry", { key });
 
-/* The device this window shows is connected again after it was not: pages that showed a failure load again. */
+/* The device this window shows is connected again after it was not. */
 const BACK = "paperbank:back";
 export const cameBack = () => window.dispatchEvent(new Event(BACK));
+
+/** True when the server of the library shown answers. */
+export async function serverAnswers(): Promise<boolean> {
+  try {
+    return (await fetch(server("/api/ping"))).ok;
+  } catch {
+    return false;
+  }
+}
+
+/** For a page that shows a failure, until it is stopped: `listener` loads it again when the device is said to be back, and by itself whenever the server answers (retry.ts). */
 export function onBack(listener: () => void): () => void {
   window.addEventListener(BACK, listener);
-  return () => window.removeEventListener(BACK, listener);
+  const stop = retry(serverAnswers, listener);
+  return () => {
+    window.removeEventListener(BACK, listener);
+    stop();
+  };
 }
 
 /** The host's short name: li.fuzhi@fornax.nus.edu.sg is fornax; an address such as 172.20.6.26 stays whole. */

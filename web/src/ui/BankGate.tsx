@@ -1,16 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { DESKTOP, server } from "../api";
-import { BANK, OTHERS, bankStates, deviceName, switchBank, type BankState } from "./banks";
+import { DESKTOP } from "../api";
+import { BANK, OTHERS, bankStates, deviceName, serverAnswers, switchBank, type BankState } from "./banks";
 import { SetupGuide } from "./SetupGuide";
 import { Spinner } from "./Spinner";
-
-async function pingHere(): Promise<boolean> {
-  try {
-    return (await fetch(server("/api/ping"))).ok;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * In the desktop app the window opens before its bank answers (an ssh login, a local server starting). Until the
@@ -26,7 +18,7 @@ export function BankGate({ children }: { children: ReactNode }) {
     let timer: number | undefined;
     let gone = false;
     const tick = async () => {
-      if (await pingHere()) return setReady(true);
+      if (await serverAnswers()) return setReady(true);
       const states = await bankStates().catch(() => [] as BankState[]);
       if (gone) return;
       setState(states.find((each) => each.key === BANK?.key) ?? null);
