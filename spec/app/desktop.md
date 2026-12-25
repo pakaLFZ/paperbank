@@ -28,7 +28,7 @@
 
 - "the app opened, but white screen"; "before u release, go search other possible reason why it went white. ask fable for advice as well. do research as well" *(user, 2026-12-20)*
 
-- "no line shouuld touch other, leave a small gap"; "bell curve pls. and implement"; "line can be 2x thicker" *(user, 2026-12-26)*: the app icon is Lucide's book redrawn by hand as one unbroken line that never touches itself, in one family with canvae's (a square and a bell curve) and folio's (a screen on two legs).
+- "no line shouuld touch other, leave a small gap"; "bell curve pls. and implement"; "line can be 2x thicker", then, shown both, "ok use before" (the thinner line) *(user, 2026-12-26)*: the app icon is Lucide's book redrawn by hand as one unbroken line that never touches itself, in one family with canvae's (a square and a bell curve) and folio's (a screen on two legs).
 
 ## Behaviour
 
@@ -130,7 +130,7 @@ Each bank's loopback port is chosen once when the app starts and never changes w
 
 ## Where it lives
 
-- `src-tauri/icons/`: the icon; `source.svg` is the drawing (line 2.52 on a 24 grid), rendered per size, and drawn larger with a line of 2.3 at 16 to 24 px so the gaps stay open. The browser tab's icon is the same line, in `web/index.html`.
+- `src-tauri/icons/`: the icon; `source.svg` is the drawing (line 1.35 on a 24 grid), rendered per size with a line of at least 1 px, and drawn larger in the tile at 16 to 24 px so the gaps stay open. The browser tab's icon is the same line, in `web/index.html`.
 - `src-tauri/`: `lib.rs` (the banks, commands, `new_window` and `open_window`, the window used last, deep link, quitting), `hostkey.rs` (known_hosts: check, scan, trust), `banks.rs`, `connection.rs` (connection.json), `tunnel.rs` and `ssh.rs` (Cloud), `local.rs` (Local), `process.rs`, `window.rs` (the window, initialization script, links), `links.rs`; `tauri.conf.json`, `capabilities/default.json`.
 - `web/src/ui/`: `banks.ts`, `BankGate.tsx`, `SetupGuide.tsx`, `DevicePicker.tsx`, `WindowControls.tsx`, `desktop.ts`, `Navigator.tsx`; `web/src/library/`: `copy.ts`, `CopyButton.tsx`, `CopyShown.tsx`; `web/src/api.ts` (`server`, `DESKTOP`, the event stream's `client=desktop`).
 - `src/paperbank/`: `serve.py` (`APP_ORIGINS`, `cors`, `/api/ping` `apps`, `/api/bundle`), `notes/routes.py` (`events`, `apps`, `/api/navigate`, `/api/bundle`), `notes/attention.py` (`app_path`, `navigate`), `transfer.py`, `cli/bundles.py`, `cli/mcp.py`, `cli/library.py` (`cmd_open`), `portable.py`.
