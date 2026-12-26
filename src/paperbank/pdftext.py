@@ -51,7 +51,7 @@ def extract(pdf_path: str, engine: str, timeout_s: float, threads: int) -> tuple
     if done.returncode != 0:
         tail = (done.stderr or "").strip().splitlines()[-3:]
         raise RuntimeError(f"{engine} failed: {' | '.join(tail)}")
-    out = json.loads(done.stdout.strip().splitlines()[-1])
+    out = json.loads(done.stdout.strip().split("\n")[-1])
     pages = out.get("pages") if isinstance(out, dict) else None
     if not pages:
         raise RuntimeError(f"{engine} returned no pages")
