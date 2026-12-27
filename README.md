@@ -22,7 +22,7 @@ A new paperbank opens empty, and this is where you start:
 | Windows 10 and 11 (x64) | Save `paperbank_<version>_windows_x64.exe` anywhere and open it. It is not signed: if Windows warns, choose More info, then Run anyway. |
 | A server, or the command line | The Python package, from a checkout: [Install and configure](https://github.com/pakaLFZ/paperbank/wiki/Install-and-Configure). |
 
-The first launch sets up what it needs in about 20 seconds, with the internet on. A library on a server is added in Settings, Devices.
+The first launch sets up what it needs in about 20 seconds, with the internet on. For a library on a server, click the server in Settings, Devices: the hosts of your ssh settings are listed there, and paperbank sets itself up on the one you choose.
 
 ## Use it with your agent
 

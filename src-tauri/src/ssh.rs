@@ -1,5 +1,6 @@
 //! The system's own ssh (Windows OpenSSH, macOS's /usr/bin/ssh) to one device's host. What the user's ssh settings say about an alias comes through ssh_hosts.rs; ssh itself runs with `-F none`, so the user's own forwards never collide with the app's. BatchMode means nothing ever waits for a password or a question. On macOS and Linux one connection carries everything (ControlMaster); Windows OpenSSH cannot share one, so there each step is a login of its own.
 
+use crate::banks::State;
 use crate::connection::Cloud;
 use crate::ssh_hosts::{self, Resolved};
 use crate::{install, process};
@@ -31,7 +32,7 @@ const SELF_UPDATE: &str = include_str!("../../src/paperbank/selfupdate.py");
 /// Why a device is not connected, as the page words it (web/src/ui/BankGate.tsx).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trouble {
-    /// ssh, login, network, key, hostkey, changed, missing, offline or serve.
+    /// ssh, login, nokey, network, key, hostkey, changed, missing, offline or serve.
     pub why: &'static str,
     pub error: String,
     /// A command that helps.
@@ -46,6 +47,13 @@ impl Trouble {
     /// Whether trying again can help without the user doing anything.
     pub fn may_pass(&self) -> bool {
         self.why == "network"
+    }
+}
+
+impl From<Trouble> for State {
+    fn from(trouble: Trouble) -> State {
+        let again = trouble.may_pass();
+        State::Failed { error: trouble.error, why: trouble.why, help: trouble.help, again }
     }
 }
 

@@ -3,6 +3,7 @@
 //! file in the older form `{"cloud": {...}, "local": {...}}` is read as the two devices "cloud" and "local". A missing
 //! file is written with one device, this computer's library ("local"); an ssh host is added in Settings, Devices. Every error names the file, so the fix is always "fill in this file".
 
+use crate::ssh::Trouble;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
@@ -186,16 +187,15 @@ pub fn with_home(app: &AppHandle, cloud: Cloud) -> Cloud {
 }
 
 /// An ssh device's settings, checked: an alias, or host and user given and the key file, when one is named, present.
-pub fn ssh_ready(app: &AppHandle, cloud: &Cloud) -> Result<Cloud, String> {
+pub fn ssh_ready(cloud: &Cloud) -> Result<Cloud, Trouble> {
     if !cloud.alias.is_empty() {
         return Ok(cloud.clone());
     }
-    let path = file(app)?;
     if cloud.host.trim().is_empty() || cloud.user.trim().is_empty() {
-        return Err(format!("Fill in the host and user of this device's ssh host (Settings, Devices, or\n{})\nthen press Retry.", path.display()));
+        return Err(Trouble::new("login", ""));
     }
     if !cloud.key.is_empty() && !Path::new(&cloud.key).is_file() {
-        return Err(format!("No key file at {}.\nSet this device's key (Settings, Devices, or\n{})\nthen press Retry.", cloud.key, path.display()));
+        return Err(Trouble::new("nokey", format!("No key file at {}.", cloud.key)));
     }
     Ok(cloud.clone())
 }

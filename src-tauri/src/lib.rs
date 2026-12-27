@@ -171,9 +171,9 @@ fn start(app: &AppHandle, running: &mut Running, device: Device) {
     running.bank.name(&device.name, device.kind());
     running.bank.set(State::Connecting);
     match &device.place {
-        Place::Ssh(cloud) => match connection::ssh_ready(app, cloud) {
+        Place::Ssh(cloud) => match connection::ssh_ready(cloud) {
             Ok(cloud) => running.tunnel = Some(Tunnel::start(Arc::clone(&running.bank), cloud)),
-            Err(error) => running.bank.set(State::Failed { error, why: "login", help: None, again: false }),
+            Err(trouble) => running.bank.set(trouble.into()),
         },
         Place::Local(local) => match connection::device_folder(app, &device.id) {
             Ok(folder) => running.server = Some(LocalServer::start(Arc::clone(&running.bank), local.clone(), folder)),

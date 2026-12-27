@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Host } from "./PageLayer";
-import { openViewer, pageDiv, setSpread, type Viewer } from "./viewer";
+import { onBack, onReturn } from "../ui/banks";
+import { forget, openViewer, pageDiv, setSpread, type Viewer } from "./viewer";
 import { shiftColumn } from "./zoom";
 import { tuning } from "../settings/registry";
 
@@ -18,6 +19,7 @@ export function useViewer(container: React.RefObject<HTMLDivElement | null>, pap
   const [current, setCurrent] = useState(1);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [opens, setOpens] = useState(0);
   const hostsRef = useRef(new Map<number, Host>());
   const autoFit = useRef(true);
   const twoRef = useRef(two);
@@ -28,6 +30,7 @@ export function useViewer(container: React.RefObject<HTMLDivElement | null>, pap
     if (!element) return;
     let alive = true;
     let opened: Viewer | null = null;
+    let whole = false;
     /* pdf.js empties a page before it draws it again (after a zoom, or when the page comes back into its cache). The layers are put back in the same turn, before the browser paints, so the marks and the drawing surface never leave the screen. */
     const kept = new MutationObserver((records) => {
       for (const record of records) {
@@ -68,6 +71,7 @@ export function useViewer(container: React.RefObject<HTMLDivElement | null>, pap
           return;
         }
         opened = made;
+        made.pdf.getDownloadInfo().then(() => (whole = true), () => undefined);
         setSpread(made.viewer, twoRef.current);
         made.bus.on("pagerendered", attach);
         made.bus.on("textlayerrendered", attach);
@@ -81,14 +85,28 @@ export function useViewer(container: React.RefObject<HTMLDivElement | null>, pap
       },
       (reason: Error) => setError(reason.message),
     );
+    const stopWaiting = onReturn(() => {
+      if (!opened || whole) return;
+      forget(paper);
+      setOpens((count) => count + 1);
+    });
     return () => {
       alive = false;
+      stopWaiting();
       kept.disconnect();
       opened?.destroy();
       hostsRef.current = new Map();
       setReady(false);
     };
-  }, [container, paper]);
+  }, [container, paper, opens]);
+
+  useEffect(() => {
+    if (!error) return;
+    return onBack(() => {
+      setError(null);
+      setOpens((count) => count + 1);
+    });
+  }, [error]);
 
   useEffect(() => {
     if (!view) return;

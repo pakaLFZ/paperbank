@@ -6,6 +6,7 @@ import { linkClick, type Route } from "../nav";
 import { useColors } from "../notes/colors";
 import { isComment } from "../notes/NoteCard";
 import { outbox } from "../notes/outbox";
+import { onReturn } from "../ui/banks";
 import { citationText } from "../notes/NoteDetail";
 import { prefetchCitation } from "../ui/citations";
 import { IconButton } from "../ui/controls";
@@ -207,6 +208,8 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     for (const id of ids) touched.current.set(id, now);
   };
 
+  const [returns, setReturns] = useState(0);
+  useEffect(() => onReturn(() => setReturns((count) => count + 1)), []);
   useEffect(() => {
     const kept = titleOf(route.paper);
     if (kept) document.title = `${kept.label} · ${kept.title}`;
@@ -215,9 +218,9 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       keepTitles([found]);
       document.title = `${found.label} · ${found.title}`;
       if (found.record?.csl) prefetchCitation(route.paper);
-    });
+    }, () => undefined);
     loadNotes();
-  }, [route.paper, loadNotes]);
+  }, [route.paper, loadNotes, returns]);
 
   useEffect(() => onNoteEvent(() => loadNotes()), [loadNotes]);
 

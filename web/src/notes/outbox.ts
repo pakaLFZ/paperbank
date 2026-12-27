@@ -1,14 +1,16 @@
 import { api, type Changes, type NewNote, type Note } from "../api";
 import { kept } from "../settings/registry";
+import { BANK, onReturn } from "../ui/banks";
 
 /*
- * Every change the reader makes to a note is kept here first, in this browser, and sent to the server in the background, one at a time and in order. The page shows the change at once and never waits for an answer. A change that could not be sent stays here, survives a reload, and is tried again; only a change the server refuses is dropped. A note's id is made here, so the note keeps one id from the moment it is drawn and sending it twice changes nothing.
+ * Every change the reader makes to a note is kept here first, in this browser, and sent to the server in the background, one at a time and in order. The page shows the change at once and never waits for an answer. A change that could not be sent stays here, survives a reload, and is tried again; only a change the server refuses is dropped. A note's id is made here, so the note keeps one id from the moment it is drawn and sending it twice changes nothing. In the desktop app a change belongs to the device it was made on and waits until that device is shown and answers.
  */
-export type Job =
+export type Job = { device?: string } & (
   | { op: "create"; id: string; paper: string; fields: NewNote }
   | { op: "update"; id: string; paper: string; changes: Changes }
   | { op: "remove"; id: string; paper: string }
-  | { op: "shot"; id: string; paper: string; shot: string };
+  | { op: "shot"; id: string; paper: string; shot: string }
+);
 export type Settled = { job: Job; note: Note | null; refused: boolean };
 
 const STORED = kept.outbox.key;
@@ -16,7 +18,9 @@ const REMEMBERED_MS = 60_000;
 const RETRY_FIRST_MS = 1000;
 const RETRY_MOST_MS = 15_000;
 
-let queue: Job[] = stored();
+const device = BANK?.key;
+const isHere = (job: Job) => !job.device || job.device === device;
+let queue: Job[] = stored().filter(isHere);
 let flying = false;
 let retryIn = 0;
 let retryTimer: number | undefined;
@@ -35,7 +39,7 @@ function stored(): Job[] {
 /* Pictures stay in memory only: they are too large for this browser's store, and a note is whole without one. */
 function keep(): void {
   try {
-    localStorage.setItem(STORED, JSON.stringify(queue.filter((job) => job.op !== "shot")));
+    localStorage.setItem(STORED, JSON.stringify([...stored().filter((job) => !isHere(job)), ...queue.filter((job) => job.op !== "shot")]));
   } catch {
     /* a private window keeps the changes for this visit only */
   }
@@ -103,7 +107,8 @@ async function drain(): Promise<void> {
   void drain();
 }
 
-function add(job: Job): void {
+function add(made: Job): void {
+  const job = { ...made, device };
   const firstWaiting = flying ? 1 : 0;
   if (job.op === "update") {
     for (let k = queue.length - 1; k >= firstWaiting; k--) {
@@ -134,11 +139,13 @@ function add(job: Job): void {
   void drain();
 }
 
-window.addEventListener("online", () => {
+function drainNow(): void {
   window.clearTimeout(retryTimer);
   retryIn = 0;
   void drain();
-});
+}
+window.addEventListener("online", drainNow);
+onReturn(drainNow);
 void drain();
 
 export const outbox = {

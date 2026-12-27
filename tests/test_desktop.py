@@ -139,6 +139,21 @@ def test_a_new_library_answers_before_its_first_ingest(tmp_path):
         server.shutdown()
 
 
+def test_a_server_of_another_library_is_not_taken_for_this_one(http, filled, tmp_path):
+    import pytest
+
+    from paperbank import serve
+    from paperbank.refusal import Refusal
+
+    port = int(http.base.rsplit(":", 1)[1])
+    assert serve.ensure(filled, port)["state"] == "already-running"
+    other = Store(tmp_path / "other")
+    other.init()
+    with pytest.raises(Refusal) as refused:
+        serve.ensure(other, port)
+    assert refused.value.code == "port_taken"
+
+
 def test_the_app_needs_the_reader_version_serve_reports():
     import re
     from pathlib import Path
