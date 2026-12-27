@@ -34,5 +34,6 @@ The standing rules of the repository (identity is the PDF's sha256, the PDF is n
 | | `drop-to-add.md` | PDFs and folders dropped on the Library are uploaded as rows with a grey progress fill, ingested, filed without a DOI when none is found, and analysed |
 | `app/` | `browser-open.md` | `paperbank`, `paperbank open` and `request open` open pages in the user's browser: through `folio opener` at once in a plain ssh terminal, through VS Code in a VS Code terminal |
 | | `desktop.md` | The Tauri v2 desktop app: Cloud (a library on an ssh host, forwarded over ssh) and This device (a local library), a device picker and copy both ways, the title row with the window buttons, agents moving the app (`paperbank open`, deep link, `paperbank mcp`) |
+| | `skill.md` | `paperbank skill`: the command itself teaches an agent, by topics, with no skill file |
 | | `settings.md` | The gear beside the theme button opens Settings; the citation format (19 styles, each shown on a real paper) used by the Cite menu, which opens already filled |
 | | `settings-registry.md` | Every tuning number and every key the web app keeps, in one file (`web/src/settings/registry.ts`); `window.paperbank.settings()` shows what is in force |
