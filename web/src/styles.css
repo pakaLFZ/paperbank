@@ -23,6 +23,9 @@
   --color-ink-muted: #4d4d4d;
   --color-ink-faint: #6b6b6b;
   --color-danger: #a12b26;
+  --color-chosen: #e7eefb;
+  --color-chosen-hover: #dce7fa;
+  --color-chosen-ink: #2b56a6;
 
   --font-sans: "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
   --font-read: "Charter", "Iowan Old Style", "Sitka Text", "Georgia", serif;
@@ -74,6 +77,9 @@
   --color-ink-muted: #bdbdbd;
   --color-ink-faint: #9a9a9a;
   --color-danger: #ff8a80;
+  --color-chosen: #263655;
+  --color-chosen-hover: #2d4066;
+  --color-chosen-ink: #a3c1ff;
   --panel-fill: rgb(34 34 36 / 0.82);
   --glass-edge: rgb(255 255 255 / 0.09);
   --glass-lift: rgb(0 0 0 / 0.25) 0 4px 6px 0, rgb(0 0 0 / 0.3) 0 0 2px 0, rgb(0 0 0 / 0.45) 0 18px 48px -12px;
@@ -1177,4 +1183,19 @@
 .pb-caption button:focus-visible {
   outline: 2px solid var(--color-ink-muted);
   outline-offset: -2px;
+}
+
+/* The press of Copy: the icon stays, lit in the chosen blue for a moment. */
+.pb-copied {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-control);
+  animation: pb-copied 900ms var(--ease);
+}
+
+@keyframes pb-copied {
+  0% { transform: scale(0.9); }
+  15%, 60% { background: var(--color-chosen); color: var(--color-chosen-ink); transform: none; }
 }
