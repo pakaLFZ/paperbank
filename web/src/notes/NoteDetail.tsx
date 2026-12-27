@@ -36,6 +36,7 @@ export function NoteDetail({ note, onChange, onRemove, onClose, inReader }: {
   const [full, setFull] = useState<Note>(note);
   const { swatches } = useColors();
   const saveTimer = useRef<number | undefined>(undefined);
+  const savePending = useRef<(() => void) | undefined>(undefined);
   const lastSaved = useRef(note.body);
   const replyEditor = useRef<EditorHandle>(null);
 
@@ -65,15 +66,18 @@ export function NoteDetail({ note, onChange, onRemove, onClose, inReader }: {
 
   const saveBody = (text: string) => {
     window.clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(() => {
+    savePending.current = () => {
+      window.clearTimeout(saveTimer.current);
+      savePending.current = undefined;
       if (text !== lastSaved.current) {
         lastSaved.current = text;
         void commit({ body: text });
       }
-    }, 500);
+    };
+    saveTimer.current = window.setTimeout(savePending.current, 500);
   };
 
-  useEffect(() => () => window.clearTimeout(saveTimer.current), []);
+  useEffect(() => () => savePending.current?.(), [note.id]);
 
   const sendReply = () => {
     const text = reply;
@@ -81,11 +85,17 @@ export function NoteDetail({ note, onChange, onRemove, onClose, inReader }: {
     setReply("");
     const local = { id: `local-${Date.now()}`, note: note.id, author: "user", body: text, at: new Date().toISOString() };
     setFull((was) => ({ ...was, messages: [...(was.messages ?? []), local] }));
-    api.reply(note.id, text).then((saved) => {
-      const merged = { ...note, ...saved, source: note.source };
-      setFull(merged);
-      onChange(merged);
-    });
+    api.reply(note.id, text).then(
+      (saved) => {
+        const merged = { ...note, ...saved, source: note.source };
+        setFull(merged);
+        onChange(merged);
+      },
+      () => {
+        setFull((was) => ({ ...was, messages: was.messages?.filter((message) => message.id !== local.id) }));
+        setReply((now) => (now.trim() ? now : text));
+      },
+    );
   };
 
   const remove = () => {
