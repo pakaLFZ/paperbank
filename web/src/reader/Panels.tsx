@@ -40,18 +40,25 @@ export function PaperNotes({ notes, selected, onSelect, onChange, onRemove }: {
     openRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [selected, present]);
 
-  /* A press anywhere outside the open card closes it; the page decides for itself (a press on a mark chooses that mark), and a menu or tooltip of the card's own is inside it. */
+  /* A press anywhere outside the open card closes it; the page decides for itself (a press on a mark chooses that mark), and a menu or tooltip of the card's own is inside it. A press on another card changes nothing until its click opens that card: closing the open one, or taking the cursor out of its comment, would move the list under the pointer and the click would miss. */
   const close = useRef(onSelect);
   close.current = onSelect;
   useEffect(() => {
     if (!present) return;
     const away = (event: PointerEvent) => {
       const target = event.target as HTMLElement;
-      if (openRef.current?.contains(target) || target.closest?.(".pdfViewer, [data-radix-popper-content-wrapper], [role=tooltip]")) return;
+      if (openRef.current?.contains(target) || target.closest?.(".pdfViewer, article, [data-radix-popper-content-wrapper], [role=tooltip]")) return;
       close.current(null);
     };
+    const hold = (event: MouseEvent) => {
+      if ((event.target as HTMLElement).closest?.("article")) event.preventDefault();
+    };
     window.addEventListener("pointerdown", away, true);
-    return () => window.removeEventListener("pointerdown", away, true);
+    window.addEventListener("mousedown", hold, true);
+    return () => {
+      window.removeEventListener("pointerdown", away, true);
+      window.removeEventListener("mousedown", hold, true);
+    };
   }, [present, selected]);
   if (!notes.length) {
     return <p className="px-2 py-6 text-center text-[13px] text-[var(--color-ink-faint)]">Mark an area, or select words and comment on them.</p>;

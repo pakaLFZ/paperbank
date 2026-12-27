@@ -256,9 +256,14 @@ export function MarkdownEditor({ value, onChange, onSubmit, onCancel, placeholde
 
   useEffect(() => {
     const editor = view.current;
-    if (editor && editor.state.doc.toString() !== value) {
-      editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: value } });
-    }
+    if (!editor) return;
+    const now = editor.state.doc.toString();
+    if (now === value) return;
+    if (value.endsWith(now)) {
+      /* Words put before the ones being written: the cursor stays where it was among them. */
+      const changes = editor.state.changes({ from: 0, insert: value.slice(0, value.length - now.length) });
+      editor.dispatch({ changes, selection: editor.state.selection.map(changes, 1) });
+    } else editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: value } });
   }, [value]);
 
   return <div ref={host} className={className} />;
