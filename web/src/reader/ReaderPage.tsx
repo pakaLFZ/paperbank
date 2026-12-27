@@ -1,4 +1,4 @@
-import { ArrowLeft, PanelLeft, PanelRight } from "lucide-react";
+import { ArrowLeft, Copy, PanelLeft, PanelRight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, onNoteEvent, server, type Anchor, type NewNote, type Note, type Paper } from "../api";
@@ -81,6 +81,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   const [notes, setNotes] = useState<Note[]>([]);
   const [tool, setTool] = useState<Tool>("cursor");
   const [selected, setSelected] = useState<string | null>(route.note);
+  const [copied, setCopied] = useState(0);
   const [selection, setSelection] = useState<Selected | null>(null);
   const [composer, setComposer] = useState<Note | null>(null);
   const [textDraft, setTextDraft] = useState<TextDraft | null>(null);
@@ -706,6 +707,15 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     download(new Blob([text], { type: "text/markdown" }), `${(paper?.label ?? "notes").replace(/[^\w .&-]+/g, "")} notes.md`);
   };
 
+  /** What an agent needs to find the place: the paper, the page in view, the note chosen, and paperbank's own id of the paper. */
+  const copyPlace = () => {
+    const page = view?.viewer.currentPageNumber ?? route.pageNumber ?? 1;
+    const place = [`${shown?.label ?? ""} "${shown?.title ?? ""}"`, `page ${page}`];
+    if (selected) place.push(`note ${selected}`);
+    void navigator.clipboard.writeText(`${place.join(", ")} (paperbank ${route.paper})`);
+    setCopied((was) => was + 1);
+  };
+
   return (
     <div className="fixed inset-0 bg-[var(--color-canvas)]">
       <div
@@ -779,6 +789,9 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
           aria-hidden
         />
         <Toolbar tool={tool} onTool={chooseTool} onTextSize={stepText} />
+        <IconButton label="Copy this place" onClick={copyPlace}>
+          <span key={copied} className={copied ? "pb-copied" : undefined}><Copy size={16} strokeWidth={1.6} /></span>
+        </IconButton>
         <MoreMenu
           paper={route.paper}
           marksShown={marksShown}
