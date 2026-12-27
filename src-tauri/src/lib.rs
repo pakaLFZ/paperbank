@@ -14,6 +14,7 @@ mod links;
 mod local;
 mod process;
 mod ssh;
+mod ssh_hosts;
 mod tunnel;
 mod window;
 
