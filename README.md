@@ -37,7 +37,7 @@ The first launch sets up what it needs in about 20 seconds, with the internet on
    END
    ```
 
-   Then point the agent at [the skill](skills/paperbank/SKILL.md) and [AGENTS.md](AGENTS.md), or let it use `paperbank mcp`.
+   Then tell your agent: use paperbank, run `paperbank skill` first. The guide comes with the command, so there is no skill to install; or let it use `paperbank mcp`.
 2. Highlight a sentence or mark an area on the page, and write what you want to know. Copy, beside it, gives your agent the place: paper, page and note.
 3. The agent answers in the same note, with the page it read. *Show me* takes you there.
 
@@ -67,7 +67,7 @@ The full manual is in the [wiki](https://github.com/pakaLFZ/paperbank/wiki):
 |---|---|
 | [Desktop app](https://github.com/pakaLFZ/paperbank/wiki/Desktop-App) | Devices, copying and syncing papers, building the app |
 | [Install and configure](https://github.com/pakaLFZ/paperbank/wiki/Install-and-Configure) | The Python package and its config |
-| [For AI agents](https://github.com/pakaLFZ/paperbank/wiki/For-AI-Agents) | Shell commands, MCP, [AGENTS.md](AGENTS.md) and [the skill](skills/paperbank/SKILL.md) |
+| [For AI agents](https://github.com/pakaLFZ/paperbank/wiki/For-AI-Agents) | Shell commands, MCP, [AGENTS.md](AGENTS.md) and [the skill](skills/paperbank/SKILL.md), the text of `paperbank skill` as a file |
 | [Ingest](https://github.com/pakaLFZ/paperbank/wiki/Ingest) and [Data root](https://github.com/pakaLFZ/paperbank/wiki/Data-Root) | How PDFs are filed, and where everything lives |
 | [Commands](https://github.com/pakaLFZ/paperbank/wiki/Commands) | Every command and its JSON answer |
 | [Reader](https://github.com/pakaLFZ/paperbank/wiki/Reader) | Marks, comments, keys and Settings |

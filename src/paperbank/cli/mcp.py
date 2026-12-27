@@ -11,7 +11,7 @@ import json
 import subprocess
 import sys
 
-from .. import __version__
+from .. import __version__, skill
 from ..portable import utf8_env
 
 PROTOCOL = "2025-06-18"
@@ -175,7 +175,8 @@ def answer(message: dict) -> dict | None:
         return None
     if method == "initialize":
         result = {"protocolVersion": params.get("protocolVersion") or PROTOCOL, "capabilities": {"tools": {"listChanged": False}},
-                  "serverInfo": {"name": "paperbank", "version": __version__}}
+                  "serverInfo": {"name": "paperbank", "version": __version__},
+                  "instructions": f"{skill.FIRST} (the paperbank tool with [\"skill\"]); a topic follows as [\"skill\", \"<topic>\"]."}
     elif method == "ping":
         result = {}
     elif method == "tools/list":

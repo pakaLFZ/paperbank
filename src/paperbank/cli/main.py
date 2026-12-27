@@ -12,7 +12,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from .. import citestyles
+from .. import citestyles, skill
 from ..refusal import Refusal
 from . import attention, bundles, connect, curate, find, folder, ideas, library, links, literature, mcp, notes, requests, terminal, topics, zotero
 from .envelope import emit, refuse
@@ -52,14 +52,18 @@ def output_options(p: argparse.ArgumentParser, default) -> None:
 
 
 def parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="paperbank", description=__doc__, epilog=EPILOG,
+    p = argparse.ArgumentParser(prog="paperbank", usage=f"paperbank [command] [options]\n{skill.FIRST}", description=__doc__, epilog=EPILOG,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     output_options(p, "json")
     common = argparse.ArgumentParser(add_help=False)
     output_options(common, argparse.SUPPRESS)
-    sub = p.add_subparsers(dest="command")
+    sub = p.add_subparsers(dest="command", prog="paperbank")
     real_add = sub.add_parser
     sub.add_parser = lambda name, **kw: real_add(name, parents=[common], **kw)
+
+    s = sub.add_parser("skill", help="what an agent needs to use paperbank, as plain text: the start with its topics, one topic, or all")
+    s.add_argument("topic", nargs="?")
+    s.set_defaults(run=lambda args: print(skill.text(args.topic), end="") or 0)
 
     s = sub.add_parser("init", help="create the data root layout and write the config")
     s.add_argument("--root", required=True)
@@ -237,9 +241,10 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     if args.command is None:
+        print(skill.FIRST, file=sys.stderr)
         args = parser().parse_args(["open", *(sys.argv[1:] if argv is None else argv)])
     fields = [f.strip() for f in args.fields.split(",")] if args.fields else None
-    if args.command in ("connect", "mcp"):
+    if args.command in ("connect", "mcp", "skill"):
         try:
             return args.run(args)
         except Refusal as refusal:
@@ -248,6 +253,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         data = args.run(args)
     except Refusal as refusal:
+        sys.stderr.write(skill.pointer(args.command))
         return terminal.say_refused(refusal) if person else refuse(args.command, refusal, args.format)
     return terminal.say_done(data) if person else emit(args.command, data, [], args.format, fields)
 
