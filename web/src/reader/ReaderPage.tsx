@@ -11,7 +11,8 @@ import { prefetchCitation } from "../ui/citations";
 import { IconButton } from "../ui/controls";
 import { download, exportWithMarks } from "./exportPdf";
 import { areaBox, aroundPoint, hitNote, hitPath, noteBounds, readSelection, toPage, type Box, type Point } from "./geometry";
-import { PageLayer, type TextDraft } from "./PageLayer";
+import { PageLayer } from "./PageLayer";
+import { textEdit, type TextDraft } from "./textDraft";
 import { Contents } from "./Contents";
 import { FindBar, Pane, PaperNotes, type FindCount } from "./Panels";
 import { shotOf } from "./shot";
@@ -502,8 +503,21 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     }
   };
 
-  const onTextDone = (written: TextDraft) => {
+  /* Words written in a box already there are a change to that note; a new box is a new note. */
+  const onTextDone = (written: TextDraft, height: number) => {
     setTextDraft(null);
+    const note = written.note;
+    if (note) {
+      const edit = textEdit(note, written.text, written.size, height);
+      if (edit.kind === "remove") {
+        removeNote(note.id);
+        if (selected === note.id) setSelected(null);
+      } else if (edit.kind === "change") {
+        setNotes((list) => list.map((n) => (n.id === note.id ? { ...n, ...edit.changes } : n)));
+        outbox.update(note.id, route.paper, edit.changes);
+      }
+      return;
+    }
     const text = written.text.trim();
     if (!text) return;
     const perLine = Math.max(8, Math.round((40 * 0.014) / written.size));
@@ -673,7 +687,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       onErase: (page: number, point: Point, aspect: number) => latest.current.onErase(page, point, aspect),
       onRegion: (page: number, box: Box) => latest.current.onRegion(page, box),
       onPin: (page: number, point: Point) => latest.current.onPin(page, point),
-      onTextDone: (draft: TextDraft) => latest.current.onTextDone(draft),
+      onTextDone: (draft: TextDraft, height: number) => latest.current.onTextDone(draft, height),
       onComposed: (note: Note, text: string | null) => latest.current.onComposed(note, text),
       onReshape: (note: Note, anchor: Anchor) => latest.current.reshape(note, anchor),
     }),

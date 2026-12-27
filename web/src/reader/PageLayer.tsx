@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Anchor, Note } from "../api";
 import { Composer } from "./Composer";
@@ -6,6 +6,7 @@ import { frameStyle } from "./AreaMark";
 import { areaBox, boxOf, clampPoint, noteBounds, toPage, type Box, type Point } from "./geometry";
 import { OverMarks, UnderMarks } from "./Marks";
 import type { Pen } from "./pen";
+import { leastHeight, openText, textUnder, type TextDraft } from "./textDraft";
 import { textSizeKey, textSizeStep } from "./TextMark";
 import type { Tool } from "./Toolbar";
 
@@ -16,7 +17,6 @@ const ERASER_CURSOR = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2
 const PEN_CURSOR = "default";
 
 export type Host = { under: HTMLElement; over: HTMLElement };
-export type TextDraft = { page: number; point: Point; text: string; size: number };
 
 const pct = (v: number) => `${v * 100}%`;
 
@@ -43,7 +43,8 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
   onRegion: (page: number, box: Box) => void;
   onPin: (page: number, point: Point) => void;
   onText: (draft: TextDraft) => void;
-  onTextDone: (draft: TextDraft) => void;
+  /** The writing ended; `height` is what the words took, as a fraction of the page. */
+  onTextDone: (draft: TextDraft, height: number) => void;
   onComposed: (note: Note, text: string | null) => void;
   onReshape: (note: Note, anchor: Anchor) => void;
 }) {
@@ -52,6 +53,28 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
   const [erasing, setErasing] = useState(false);
   const drawing = tool === "pen" || tool === "eraser" || tool === "region" || tool === "text" || tool === "note";
   const pageEl = () => host.over.parentElement as HTMLElement;
+  const writing = useRef<HTMLTextAreaElement>(null);
+  const edited = textDraft?.note ?? null;
+
+  /* A box already there opens with the caret after its words, and stays as tall as they need while they change. */
+  useLayoutEffect(() => {
+    const area = writing.current;
+    if (area && edited) area.setSelectionRange(area.value.length, area.value.length);
+  }, [edited]);
+  useLayoutEffect(() => {
+    const area = writing.current;
+    if (!area || !edited) return;
+    area.style.height = "0";
+    area.style.height = pct(area.scrollHeight / pageEl().getBoundingClientRect().height);
+  });
+
+  /** Where a box of words shows on the page. */
+  const shown = (note: Note): Box | null => {
+    const mark = host.over.querySelector(`[data-words="${CSS.escape(note.id)}"]`);
+    if (!mark) return null;
+    const at = mark.getBoundingClientRect();
+    return [...toPage(pageEl(), at.left, at.top), ...toPage(pageEl(), at.right, at.bottom)];
+  };
 
   const down = (event: React.PointerEvent) => {
     if (event.button !== 0) return;
@@ -88,7 +111,8 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
     } else if (tool === "note") {
       onPin(page, point);
     } else if (tool === "text") {
-      onText({ page, point, text: "", size: textSize });
+      const under = textUnder(notes, point, shown);
+      onText(under ? openText(under, textSize) : { page, point, text: "", size: textSize });
     }
   };
 
@@ -110,7 +134,7 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
         : null}
       {createPortal(
         <>
-          {marksShown ? <OverMarks notes={notes} selected={selected} aspect={aspect} dark={dark} movable={tool === "cursor"} onReshape={onReshape} /> : null}
+          {marksShown ? <OverMarks notes={edited ? notes.filter((note) => note.id !== edited.id) : notes} selected={selected} aspect={aspect} dark={dark} movable={tool === "cursor"} onReshape={onReshape} /> : null}
           {drawing ? (
             <div
               ref={surface}
@@ -136,10 +160,12 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
           ) : null}
           {textDraft ? (
             <textarea
+              key={edited?.id ?? "new"}
+              ref={writing}
               autoFocus
               value={textDraft.text}
               onChange={(event) => onText({ ...textDraft, text: event.target.value })}
-              onBlur={() => onTextDone(textDraft)}
+              onBlur={(event) => onTextDone(textDraft, event.target.getBoundingClientRect().height / pageEl().getBoundingClientRect().height)}
               onKeyDown={(event) => {
                 const step = textSizeKey(event);
                 if (step) {
@@ -153,14 +179,16 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
               onPointerDown={(event) => event.stopPropagation()}
               placeholder="Write"
               aria-label="Write on the page"
-              rows={2}
+              rows={edited ? 1 : 2}
               className="absolute resize-none rounded-[3px] bg-transparent font-medium leading-[1.25] outline outline-1 outline-dashed"
               style={{
                 left: pct(textDraft.point[0]),
                 top: pct(textDraft.point[1]),
-                width: pct(Math.min(0.34, 0.98 - textDraft.point[0])),
-                color,
-                outlineColor: color,
+                width: pct(edited?.anchor.box ? edited.anchor.box[2] - edited.anchor.box[0] : Math.min(0.34, 0.98 - textDraft.point[0])),
+                minHeight: edited ? pct(leastHeight(edited, textDraft.size)) : undefined,
+                overflow: edited ? "hidden" : undefined,
+                color: edited?.color ?? color,
+                outlineColor: edited?.color ?? color,
                 fontSize: `${textDraft.size * 100}cqh`,
                 pointerEvents: "auto",
               }}

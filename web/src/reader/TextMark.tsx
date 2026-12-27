@@ -98,6 +98,7 @@ export function TextMark({ note, selected, onReshape }: { note: Note; selected: 
   return (
     <div
       ref={root}
+      data-words={note.id}
       className="absolute whitespace-pre-wrap break-words leading-[1.25]"
       onPointerDown={selected ? down : undefined}
       onPointerMove={selected ? move : undefined}
