@@ -6,7 +6,7 @@ The paper library you and your AI agent share.
 
 ![The paperbank reader: a sentence highlighted in a paper, and beside it a note where the reader asks a question and the agent answers from the table on the same page](docs/images/app.png)
 
-<sub>The paper shown: Son et al., [When to Hand Off, When to Work Together](https://arxiv.org/abs/2603.02050), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).</sub>
+<sub>The paper shown: Son et al., [When to Hand Off, When to Work Together](https://arxiv.org/abs/2603.02050), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The highlight and the notes are ours.</sub>
 
 A new paperbank opens empty, and this is where you start:
 
