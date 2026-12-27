@@ -8,8 +8,8 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from paperbank import serve
-from paperbank.notes import sentence, shape
+from paperbank import index, serve
+from paperbank.notes import links, sentence, shape
 from paperbank.notes.db import Notes
 from test_cli import ALPHA, run
 
@@ -212,6 +212,21 @@ def test_watch_prints_only_the_reader(filled, capsys):
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [(line["kind"], line["text"]) for line in lines] == [("note", "look here"), ("message", "thanks")]
     assert lines[0]["read"] == f"paperbank notes show {mine['id']}"
+
+
+def test_watch_goes_on_past_an_edit_of_the_links_map(filled, drop, capsys):
+    drop("two", ["Gamma Linker Rotation Barriers\ndoi:10.1234/gamma"])
+    run("ingest")
+    first, second = [paper["id"] for paper in run("filter", "--query", "{}")[1]["data"]["papers"]]
+    notes = Notes(filled.root / "notes")
+    notes.create({**HIGHLIGHT, "paper": first, "body": "before"}, "user", "")
+    links.edit(index.connect(filled.index_path, readonly=True), notes, {"link": [{"from": first, "to": second}]}, "user")
+    notes.create({**HIGHLIGHT, "paper": second, "body": "after"}, "user", "")
+    from paperbank.cli import notes as notes_cli
+    capsys.readouterr()
+    assert notes_cli.watch(notes, 0, once=True) == {"after": 3, "printed": 2}
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [(line["kind"], line["text"]) for line in lines] == [("note", "before"), ("note", "after")]
 
 
 def test_backup_keeps_notes(filled, tmp_path):
