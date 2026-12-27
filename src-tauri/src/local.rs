@@ -2,6 +2,7 @@
 //! port. Its own config file (local-config.json in the app's config folder) names the data root, so it never touches a
 //! paperbank config the user keeps for the command line. The root is made with `paperbank init` the first time.
 
+use crate::agent_door;
 use crate::banks::{Bank, State};
 use crate::install;
 use crate::connection::Local;
@@ -78,6 +79,14 @@ impl LocalServer {
     fn launch(&self) -> Result<u64, String> {
         let config = self.config()?;
         let program = self.program()?;
+        if self.bank.key == "local" {
+            agent_door::open(agent_door::Door {
+                app: "paperbank",
+                run: vec![PathBuf::from(&program)],
+                env: vec![("PAPERBANK_CONFIG", config.clone())],
+                kept: self.folder.clone(),
+            });
+        }
         if !Path::new(&self.local.root).join("library").is_dir() {
             let made = process::command(&program)
                 .args(["init", "--root", &self.local.root])
