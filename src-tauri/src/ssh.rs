@@ -361,6 +361,7 @@ fn sockets() -> &'static PathBuf {
         let mut n = 0;
         loop {
             let folder = std::env::temp_dir().join(format!("pb-{}-{n}", std::process::id()));
+            #[cfg_attr(windows, allow(unused_mut))]
             let mut maker = std::fs::DirBuilder::new();
             #[cfg(unix)]
             std::os::unix::fs::DirBuilderExt::mode(&mut maker, 0o700);
