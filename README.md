@@ -19,7 +19,7 @@ A new paperbank opens empty, and this is where you start:
 | Your computer | Do this |
 |---|---|
 | Mac (Apple silicon) | Open `paperbank_<version>_aarch64.dmg` from the [latest release](https://github.com/pakaLFZ/paperbank/releases/latest) and drag paperbank to Applications. It is signed and checked by Apple. |
-| Windows 10 and 11 (x64) | Save `paperbank_<version>_windows_x64.exe` anywhere and open it. It is not signed: if Windows warns, choose More info, then Run anyway. |
+| Windows 10 and 11 (x64) | Save `paperbank-<version>-windows-portable.exe` anywhere and open it: portable, nothing to install. It is not signed, so Windows may warn at first: choose More info, then Run anyway. The first launch fetches its Python part and needs the internet once. A `paperbank://` link opens the copy of paperbank that was started last. |
 | A server, or the command line | The Python package, from a checkout: [Install and configure](https://github.com/pakaLFZ/paperbank/wiki/Install-and-Configure). |
 
 The first launch sets up what it needs in about 20 seconds, with the internet on. For a library on a server, click the server in Settings, Devices: the hosts of your ssh settings are listed there, and paperbank sets itself up on the one you choose.
