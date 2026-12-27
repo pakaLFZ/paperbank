@@ -134,7 +134,7 @@ def import_bundle(store: Store, notes, files_root, data: bytes, author: str = "i
         try:
             for paper, files in papers.items():
                 if file_paper(store, paper, files):
-                    with conn:
+                    with index_mod.filing(store, conn):
                         index_mod.upsert(conn, store.paper_dir(paper))
                     added.append(paper)
                 else:

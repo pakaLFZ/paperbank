@@ -26,6 +26,8 @@
 - **The scrollbar is the reader's.** These pages hide the native scrollbar and draw the reader's capsule thumb on a colourless track at the right edge, from below the top row to 12 px above the foot; drag the thumb, or press the track to jump (`web/src/ui/Scroller.tsx`).
 
 - **The Library remembers.** Its answers are kept by search words for the page's life (`web/src/library/libraryCache.ts`, the last 24): going back to the Library from a paper shows the list at once with no spinner, and a fresh answer asked for in the background replaces it. A rename, pin or delete on the page changes every kept answer too. The spinner shows only when there is nothing kept for those words.
+- **The Library is live.** A paper filed, changed, taken out, renamed or pinned by anyone (an agent, the command, another window) shows in the open Library within about 2 s: each such write is a "library" event on the stream the notes already use (`GET /api/events`), and the page asks for its list again 0.3 s after the last of them. The search words, the rows in view and the selection stay; an answer that says the same draws nothing. After a break in the stream (an ssh tunnel that fell, a server started again) the page asks once more, so nothing filed meanwhile is missed. Topics hears the same event. *(found 2026-12-28: an empty library said "Nothing matches." until the app was started again)*
+- An empty Library with no search says "No papers yet."; "Nothing matches." is the answer to a search.
 - **Rows fade in from the top.** As a list appears, each row fades in (260 ms, rising 4 px) 22 ms after the one above, up to 18 steps, counting again every 50 rows (each page of the auto paging); with reduced motion they show at once (`.pb-row-in`, `rowDelay`).
 
 ## Never
@@ -39,8 +41,10 @@
 ## Where it lives
 
 - `web/src/library/LibraryPage.tsx` (`box-content max-w-[860px]`), `web/src/notes/NotesPage.tsx` (`max-w-[860px]` inside a padded `main`).
+- The live list: `src/paperbank/index.py` (`filing`, `tell`), `src/paperbank/notes/db.py` (`library_changed`), `web/src/api.ts` (`onNoteEvent`, its "back"), `web/src/library/LibraryPage.tsx` (`load`).
 
 ## Checks
 
+- `pytest -q tests/test_notes.py::test_open_pages_hear_when_the_librarys_papers_change`.
 - `cd web && pnpm build`.
 - Looked at in the desktop app on 2026-12-18: going from a paper back to the Library showed its 50 rows in the first 40 ms and no ring in view (the only ring was the auto paging one, 2 600 px down).

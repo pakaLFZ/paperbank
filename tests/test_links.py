@@ -118,7 +118,7 @@ def test_every_edit_is_taken_back_exactly(lib, two):
     for undo, before in zip(reversed(undos), reversed(states[:-1])):
         links.edit(conn, notes, undo["undo"] if "undo" in undo else undo, "user")
         assert links.shown(conn, notes) == before
-    assert [event["kind"] for event in notes.events()] == ["links"] * 8
+    assert [event["kind"] for event in notes.events() if event["kind"] != "library"] == ["links"] * 8
 
 
 def test_a_missing_work_is_told_by_whichever_list_tells_most():

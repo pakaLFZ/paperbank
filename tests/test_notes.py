@@ -135,7 +135,7 @@ def test_store_threads_search_and_delete(tmp_path):
     notes.delete(first["id"], "user")
     assert first["id"] not in [n["id"] for n in notes.search()] and notes.search(deleted=True)
     notes.delete(first["id"], "user", restore=True)
-    kinds = [e["kind"] for e in notes.events()]
+    kinds = [e["kind"] for e in notes.events() if e["kind"] != "library"]
     assert kinds == ["note", "note", "message", "edit", "delete", "restore"]
     assert notes.tags() == ["co2", "uptake"]
 
@@ -219,14 +219,37 @@ def test_watch_goes_on_past_an_edit_of_the_links_map(filled, drop, capsys):
     run("ingest")
     first, second = [paper["id"] for paper in run("filter", "--query", "{}")[1]["data"]["papers"]]
     notes = Notes(filled.root / "notes")
+    seq = notes.last_seq()
     notes.create({**HIGHLIGHT, "paper": first, "body": "before"}, "user", "")
     links.edit(index.connect(filled.index_path, readonly=True), notes, {"link": [{"from": first, "to": second}]}, "user")
     notes.create({**HIGHLIGHT, "paper": second, "body": "after"}, "user", "")
     from paperbank.cli import notes as notes_cli
     capsys.readouterr()
-    assert notes_cli.watch(notes, 0, once=True) == {"after": 3, "printed": 2}
+    assert notes_cli.watch(notes, seq, once=True) == {"after": seq + 3, "printed": 2}
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [(line["kind"], line["text"]) for line in lines] == [("note", "before"), ("note", "after")]
+
+
+def test_open_pages_hear_when_the_librarys_papers_change(http, filled, drop):
+    stream = urllib.request.urlopen(http.base + "/api/events", timeout=10)
+
+    def heard():
+        for line in stream:
+            if line.startswith(b"data: "):
+                return json.loads(line[6:])
+
+    drop("two", ["Gamma Linker Rotation Barriers\ndoi:10.1234/gamma"])
+    run("ingest")
+    assert (heard()["kind"], len(http("GET", "/api/library")[1]["papers"])) == ("library", 2)
+    paper = http("GET", "/api/library")[1]["papers"][0]["id"]
+    http("PATCH", f"/api/paper/{paper}", {"title": "Renamed"})
+    assert heard()["kind"] == "library"
+    http("DELETE", f"/api/paper/{paper}")
+    assert (heard()["kind"], len(http("GET", "/api/library")[1]["papers"])) == ("library", 1)
+    notes = Notes(filled.root / "notes")
+    seq = notes.last_seq()
+    run("reindex")
+    assert notes.events(seq) == []
 
 
 def test_backup_keeps_notes(filled, tmp_path):

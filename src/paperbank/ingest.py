@@ -316,7 +316,7 @@ class Ingest:
         self.store.commit_folder(stage, self.store.paper_dir(pid))
         self.drop_incoming(pdf)
         self.store.link_by_name(record["by_name"], pid)
-        with self.conn:
+        with index_mod.filing(self.store, self.conn):
             index_mod.upsert(self.conn, self.store.paper_dir(pid))
 
     def remove(self, paper: str, reason: str, replaced_by: str) -> None:
@@ -324,7 +324,7 @@ class Ingest:
                                   "replaced_by": replaced_by})
         self.store.unlink_by_name(paper)
         self.store.remove_folder(self.store.paper_dir(paper))
-        with self.conn:
+        with index_mod.filing(self.store, self.conn):
             index_mod.delete(self.conn, paper)
 
     def link_waiting_si(self, pid: str, doi: str) -> list[str]:
@@ -338,7 +338,7 @@ class Ingest:
                 record["parent"] = pid
                 write_json(folder / "record.json", record)
                 self.store.event(folder, "linked-parent", parent=pid)
-                with self.conn:
+                with index_mod.filing(self.store, self.conn):
                     index_mod.upsert(self.conn, folder)
                 linked.append(si)
         return linked

@@ -134,7 +134,7 @@ def reopen(store, paper: str) -> dict:
         store.event(folder, "reopened", previous_doi=previous["previous_doi"] or "")
         store.log("ingest", {"action": "reopened", "id": paper, "previous_doi": previous["previous_doi"]})
         conn = index_mod.connect(store.index_path)
-        with conn:
+        with index_mod.filing(store, conn):
             index_mod.delete(conn, paper)
         conn.close()
     return {"id": paper, "reopened": True, **previous,

@@ -336,7 +336,7 @@ def remove_paper(store, notes: Notes, paper: str, with_notes: bool) -> dict:
         store.event(trash, "removed")
         store.log("ingest", {"action": "removed", "id": paper, "trash": str(trash)})
         conn = index_mod.connect(store.index_path)
-        with conn:
+        with index_mod.filing(store, conn):
             index_mod.delete(conn, paper)
         conn.close()
     deleted = notes.delete_paper_notes(paper, READER) if with_notes else 0

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { api, type PageHit, type Paper } from "../api";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { api, onNoteEvent, type PageHit, type Paper } from "../api";
 import { amend, cached, remember, type Found } from "./libraryCache";
 import { onBack } from "../ui/banks";
 import { onFiled } from "./inbox";
@@ -15,6 +15,9 @@ import { Spinner } from "../ui/Spinner";
 import { useAutoPage } from "../ui/useAutoPage";
 import { Scroller } from "../ui/Scroller";
 
+/* Papers filed one after another tell of themselves one by one; the page asks once they pause this long. */
+const SETTLE_MS = 300;
+
 export function LibraryPage({ initial }: { initial: string }) {
   const [q, setQ] = useState(initial);
   const [found, setFound] = useState<Found | null>(() => cached(initial));
@@ -23,6 +26,35 @@ export function LibraryPage({ initial }: { initial: string }) {
   const [again, setAgain] = useState(0);
   const [sort, setSort] = useSort();
 
+  const scroller = useRef<HTMLDivElement>(null);
+  const stood = useRef<{ row: Element; top: number } | null>(null);
+  const asked = useRef(0);
+  const shown = useRef(0);
+  const now = useRef(q);
+  now.current = q;
+
+  /* An answer older than the one shown is dropped, and one that says the same draws nothing. */
+  const load = useCallback((words: string) => {
+    const turn = ++asked.current;
+    return ask(words).then((answer) => {
+      if (turn < shown.current) return;
+      shown.current = turn;
+      const before = cached(words);
+      remember(words, answer);
+      const wanted = words === now.current;
+      if (wanted ? JSON.stringify(before) === JSON.stringify(answer) : cached(now.current)) return;
+      stood.current = wanted && before ? firstRow(scroller.current) : null;
+      setFound(answer);
+    });
+  }, []);
+
+  /* The rows in view stay where they are when papers come or go above them. */
+  useLayoutEffect(() => {
+    const { row, top } = stood.current ?? {};
+    stood.current = null;
+    if (row?.isConnected) scroller.current!.scrollTop += row.getBoundingClientRect().top - top!;
+  }, [found]);
+
   useEffect(() => {
     document.title = "Library";
     const known = cached(q);
@@ -30,15 +62,12 @@ export function LibraryPage({ initial }: { initial: string }) {
     const timer = window.setTimeout(() => {
       go(q ? `/?q=${encodeURIComponent(q)}` : "/", true);
       setLoading(!known);
-      ask(q)
-        .then((answer) => {
-          remember(q, answer);
-          setFound(answer);
-        }, (reason: Error) => setError(reason.message))
+      load(q)
+        .catch((reason: Error) => setError(reason.message))
         .finally(() => setLoading(false));
     }, q && !known ? 140 : 0);
     return () => window.clearTimeout(timer);
-  }, [q, again]);
+  }, [q, again, load]);
 
   useEffect(() => {
     if (!error) return;
@@ -48,10 +77,18 @@ export function LibraryPage({ initial }: { initial: string }) {
     });
   }, [error]);
 
-  useEffect(() => onFiled(() => ask(q).then((answer) => {
-    remember(q, answer);
-    setFound(answer);
-  }, () => undefined)), [q]);
+  useEffect(() => {
+    let timer: number | undefined;
+    const refresh = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void load(q).catch(() => undefined), SETTLE_MS);
+    };
+    const stops = [onFiled(refresh), onNoteEvent((event) => (event.kind === "library" || event.kind === "back") && refresh())];
+    return () => {
+      window.clearTimeout(timer);
+      for (const stop of stops) stop();
+    };
+  }, [q, load]);
 
   /* A change on the page shows at once and is kept in every remembered answer. */
   const change = (edit: (was: Found) => Found) => {
@@ -90,7 +127,7 @@ export function LibraryPage({ initial }: { initial: string }) {
   );
 
   return (
-    <Scroller className="h-full">
+    <Scroller ref={scroller} className="h-full [overflow-anchor:none]">
       <TopBar place="library" />
       <DropSheet />
       <main className="mx-auto box-content max-w-[860px] px-4 pb-24 pt-6 sm:px-6">
@@ -99,7 +136,7 @@ export function LibraryPage({ initial }: { initial: string }) {
         {error ? <p className="mt-8 text-[var(--color-danger)]">{error}</p> : null}
         <Spinner active={loading && !error} label={found ? "Searching" : "Loading the library"} className="mt-6" />
         {!loading && found && found.papers.length === 0 && pages.length === 0 ? (
-          <p className="mt-10 text-center text-[var(--color-ink-faint)]">Nothing matches.</p>
+          <p className="mt-10 text-center text-[var(--color-ink-faint)]">{q.trim() ? "Nothing matches." : "No papers yet."}</p>
         ) : null}
         {pinned.length > 0 ? (
           <section className="mt-6">
@@ -134,6 +171,17 @@ export function LibraryPage({ initial }: { initial: string }) {
       </main>
     </Scroller>
   );
+}
+
+/** The first row in view and where it stands; null while the list stands at its top, where a new paper is to be seen. */
+function firstRow(scroller: HTMLDivElement | null): { row: Element; top: number } | null {
+  if (!scroller?.scrollTop) return null;
+  const edge = scroller.getBoundingClientRect().top;
+  for (const row of scroller.querySelectorAll("main li")) {
+    const { top, bottom } = row.getBoundingClientRect();
+    if (bottom > edge) return { row, top };
+  }
+  return null;
 }
 
 /** The answer for the search field: a DOI or arXiv id is looked up by identifier, anything else by words. */

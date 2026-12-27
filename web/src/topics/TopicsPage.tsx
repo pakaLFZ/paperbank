@@ -76,7 +76,7 @@ export function TopicsPage({ route }: { route: Extract<Route, { page: "topics" }
   useEffect(() => {
     let timer: number | undefined;
     const stop = onNoteEvent((event) => {
-      if (event.kind !== "folders") return;
+      if (!["folders", "library", "back"].includes(event.kind)) return;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => void load(), SETTLE_MS);
     });

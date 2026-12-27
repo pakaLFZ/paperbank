@@ -222,7 +222,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     loadNotes();
   }, [route.paper, loadNotes, returns]);
 
-  useEffect(() => onNoteEvent(() => loadNotes()), [loadNotes]);
+  useEffect(() => onNoteEvent((event) => event.kind !== "library" && loadNotes()), [loadNotes]);
 
   useEffect(() => {
     if (!view || !ready) return;

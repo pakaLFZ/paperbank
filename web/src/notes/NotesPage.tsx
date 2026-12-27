@@ -37,7 +37,7 @@ export function NotesPage({ initial }: { initial: string }) {
     return () => window.clearTimeout(timer);
   }, [q, load]);
 
-  useEffect(() => onNoteEvent(() => load()), [load]);
+  useEffect(() => onNoteEvent((event) => event.kind !== "library" && load()), [load]);
   useEffect(() => onReturn(load), [load]);
 
   useEffect(() => {

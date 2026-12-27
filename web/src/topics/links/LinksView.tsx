@@ -75,7 +75,7 @@ export function LinksView({ folders, papers: loaded, failed, at, undoable }: { f
   useEffect(() => {
     let timer: number | undefined;
     const stop = onNoteEvent((event) => {
-      if (event.kind !== "links") return;
+      if (event.kind !== "links" && event.kind !== "back") return;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => void reload(), SETTLE_MS);
     });

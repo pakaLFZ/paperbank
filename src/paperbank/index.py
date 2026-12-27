@@ -5,12 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import citescan
 from . import csl as csl_mod
 from . import pages as pages_mod
 from .csl import year
+from .notes.db import Notes
 from .store import Store, read_json
 
 SCHEMA = """
@@ -50,6 +52,23 @@ def connect(path: Path, readonly: bool = False) -> sqlite3.Connection:
         conn.executescript(SCHEMA)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def tell(store: Store) -> None:
+    """The library holds other papers than before: the open pages hear it as a "library" event."""
+    notes = Notes(store.root / "notes")
+    try:
+        notes.library_changed()
+    finally:
+        notes.close()
+
+
+@contextmanager
+def filing(store: Store, conn: sqlite3.Connection):
+    """A write to the library's papers: committed, then told to the open pages."""
+    with conn:
+        yield
+    tell(store)
 
 
 def folder_digest(folder: Path) -> str:
@@ -142,6 +161,8 @@ def refresh(store: Store, full: bool = False) -> dict:
     total = conn.execute("SELECT COUNT(*) FROM papers").fetchone()[0]
     pages = conn.execute("SELECT COALESCE(SUM(total_pages),0) FROM papers").fetchone()[0]
     conn.close()
+    if changed or removed:
+        tell(store)
     return {"papers": total, "pages": pages, "changed": changed, "removed": len(removed)}
 
 
