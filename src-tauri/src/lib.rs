@@ -6,6 +6,9 @@
 //! trusts a new host's key (`host_key_scan`, `host_key_trust`). The library is reached
 //! only through the servers' HTTP routes, as in a browser; commands are for the shell alone (spec/app/desktop.md).
 
+mod agent_door;
+#[cfg(target_os = "macos")]
+mod agent_menu;
 mod install;
 mod banks;
 mod connection;
@@ -292,7 +295,10 @@ pub fn run() {
             });
             links::set_lead(window::open(&handle, &banks_of(&handle), start.as_deref())?.label());
             #[cfg(target_os = "macos")]
-            app.set_menu(menu_with_new_window(&handle)?)?;
+            {
+                app.set_menu(menu_with_new_window(&handle)?)?;
+                agent_menu::add(&handle, "paperbank", 2)?;
+            }
             Ok(())
         })
         .build(tauri::generate_context!())

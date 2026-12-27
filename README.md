@@ -26,18 +26,7 @@ The first launch sets up what it needs in about 20 seconds, with the internet on
 
 ## Use it with your agent
 
-1. Give your agent the command. On a Mac with the app, once:
-
-   ```bash
-   mkdir -p ~/.local/bin && cat > ~/.local/bin/paperbank <<'END' && chmod +x ~/.local/bin/paperbank
-   #!/bin/sh
-   app="$HOME/Library/Application Support/org.paperbank.desktop"
-   export PAPERBANK_CONFIG="${PAPERBANK_CONFIG:-$app/local-config.json}"
-   exec "$app/runtime/env/bin/paperbank" "$@"
-   END
-   ```
-
-   Then tell your agent: use paperbank, run `paperbank skill` first. The guide comes with the command, so there is no skill to install; or let it use `paperbank mcp`.
+1. Tell your agent: use paperbank, run `paperbank skill` first. The guide comes with the command, so there is no skill to install. Once the app has set itself up, it puts the command in place, as `~/.local/bin/paperbank` on a Mac and in `%LOCALAPPDATA%\Microsoft\WindowsApps` on Windows, and leaves a `paperbank` of your own alone. On a Mac, "Copy a line for your agent" in the paperbank menu gives the line with the path your agent needs. Or let it use `paperbank mcp`.
 2. Highlight a sentence or mark an area on the page, and write what you want to know. Copy, beside it, gives your agent the place: paper, page and note.
 3. The agent answers in the same note, with the page it read. *Show me* takes you there.
 
