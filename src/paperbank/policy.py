@@ -63,10 +63,12 @@ DEFAULT_POLICY = {
     "analysis_schema": "paperbank.analysis/1",
     "cited_match_words_min": 5,
     "cited_title_words_min": 4,
+    "searched_title_together_min": 0.7,
+    "searched_title_words_min": 4,
 }
 
 # Keys added after libraries were made: a policy file written before them takes their default here, so the file, and its digest, stay as they were.
-LATER = ("cited_match_words_min", "cited_title_words_min")
+LATER = ("cited_match_words_min", "cited_title_words_min", "searched_title_together_min", "searched_title_words_min")
 REQUIRED = set(DEFAULT_POLICY) - set(LATER)
 
 

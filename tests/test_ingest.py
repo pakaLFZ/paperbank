@@ -1,6 +1,8 @@
 import shutil
 
-from paperbank import index
+import pytest
+
+from paperbank import index, resolver
 from paperbank.cli.library import open_store
 from paperbank.ingest import Ingest
 from paperbank.store import read_json
@@ -72,6 +74,36 @@ def test_no_doi_goes_to_review(lib, drop):
     drop("anon", ["A paper with no identifier at all"])
     [r] = ingest()
     assert r["action"] == "review" and r["reason"] == "no_doi_found"
+
+
+def searched(monkeypatch, doi, title):
+    from conftest import REGISTRY
+    item = {"DOI": doi, "title": title, "type": "journal-article", "source": "Crossref"}
+    monkeypatch.setitem(REGISTRY, doi, item)
+    monkeypatch.setattr(resolver, "crossref_title_query", lambda text, mailto, rows=5: [{**item, "title": [title]}])
+
+
+@pytest.mark.parametrize("title, page", [
+    ("document reader", "Rehearsal Paper on Test Windows\nThis document was made to try the reader."),
+    ("Knowledge-Based Interface Design", "Principles of Mixed Initiative\nThe design of an interface agent. A method based on knowledge of the user."),
+    ("Staggered Grids", "Staggered Grids\nA page that carries a title too short to tell it from others."),
+])
+def test_a_searched_title_whose_words_only_happen_to_be_there_goes_to_review(lib, drop, monkeypatch, title, page):
+    searched(monkeypatch, "10.1234/other", title)
+    drop("one", [page])
+    [r] = ingest()
+    assert r["action"] == "review" and r["reason"] == "no_doi_found"
+
+
+@pytest.mark.parametrize("title, page", [
+    ("Efficient cluster expansion for predicting formation energies in substitutional systems", "Efficie cluster expansion for predicting formation energies in substitutional systems\nD. Author"),
+    ("Aluminum formate, Al(HCOO) <sub>3</sub> : An earth-abundant material for CO <sub>2</sub> capture", "MATERIALS\nAluminum formate, Al(HCOO)3: An earth-abundant material for CO2 capture"),
+])
+def test_a_searched_title_that_stands_on_the_page_files_the_paper(lib, drop, monkeypatch, title, page):
+    searched(monkeypatch, "10.1234/right", title)
+    drop("one", [page])
+    [r] = ingest()
+    assert r["action"] == "added" and r["doi"] == "10.1234/right"
 
 
 def test_incremental_index_equals_full(lib, drop, tmp_path):

@@ -18,6 +18,38 @@ def title_match(title: str, page_text: str) -> float:
     return sum(w in page_words for w in title_words) / len(title_words)
 
 
+def title_together(title: str, page_text: str) -> float:
+    """Share of the title's words that stand together and in order on the page, at the place where most do.
+
+    The words of a short or common title are found scattered over almost any page, which `title_match` counts as a match; a page that carries the title prints it as one line. A few words may be missing or lie between, since extraction breaks words and splits formulas.
+    """
+    title_words = words(re.sub(r"<[^>]+>", " ", title))
+    if not title_words:
+        return 0.0
+    page_words = words(page_text)
+    window = len(title_words) + max(3, len(title_words) // 2)
+    openings = set(title_words[:4])
+    best = 0
+    for start, word in enumerate(page_words):
+        if word not in openings:
+            continue
+        near = page_words[max(0, start - 3):start + window]
+        at = 0
+        found = 0
+        for title_word in title_words:
+            if title_word in near[at:]:
+                at = near.index(title_word, at) + 1
+                found += 1
+        best = max(best, found)
+    return best / len(title_words)
+
+
+def title_found(title: str, page_text: str, together_min: float, words_min: int) -> bool:
+    """Whether a page carries a title that a registry search proposed, with nothing else to tie the two."""
+    content_words = [w for w in words(re.sub(r"<[^>]+>", " ", title)) if w not in STOP and len(w) > 1]
+    return len(content_words) >= words_min and title_together(title, page_text) >= together_min
+
+
 def without_related_blocks(page_text: str, patterns: list[str]) -> str:
     """The page cut at the first line that heads a publisher's related-articles box ("You may also like"); that box runs to the end of the cover page and names other papers' titles and DOIs."""
     lines = page_text.split("\n")
