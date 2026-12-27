@@ -47,7 +47,7 @@ export function DeviceSettings() {
         setForm(next);
         setOpen(null);
         if (relist) window.location.reload();
-        else toast("Saved; reconnecting what changed");
+        else toast("Saved");
       },
       (reason) => toast(String(reason), "danger"),
     ).finally(() => setSaving(false));

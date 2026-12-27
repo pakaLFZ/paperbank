@@ -10,6 +10,8 @@ use std::sync::Mutex;
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "state", rename_all = "lowercase")]
 pub enum State {
+    /// An ssh device the app has not contacted: it waits until a window shows it or something needs it.
+    Idle,
     Connecting,
     Updating,
     Installing { step: String },
@@ -79,6 +81,10 @@ impl Bank {
 
     pub fn in_use(&self) -> bool {
         self.shown.load(Ordering::SeqCst)
+    }
+
+    pub fn is_idle(&self) -> bool {
+        matches!(*self.state.lock().unwrap(), State::Idle)
     }
 
     pub fn set_place(&self, place: String) {

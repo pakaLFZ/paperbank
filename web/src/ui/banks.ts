@@ -10,7 +10,7 @@ import { kept } from "../settings/registry";
 import { retry } from "./retry";
 
 export type Bank = { key: string; label: string; kind?: "ssh" | "local"; server: string; place: string };
-export type BankState = Bank & { state: "connecting" | "updating" | "installing" | "ready" | "failed"; reader?: number; old?: boolean; step?: string; error?: string; why?: Why; help?: string | null; again?: boolean };
+export type BankState = Bank & { state: "idle" | "connecting" | "updating" | "installing" | "ready" | "failed"; reader?: number; old?: boolean; step?: string; error?: string; why?: Why; help?: string | null; again?: boolean };
 /** Which kind of failure an ssh device met (src-tauri/src/ssh.rs, Trouble); "" for a library on this computer. */
 export type Why = "" | "ssh" | "login" | "nokey" | "network" | "key" | "hostkey" | "changed" | "missing" | "offline" | "serve";
 

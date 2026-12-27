@@ -37,7 +37,6 @@ pub struct Tunnel {
 impl Tunnel {
     /// Connect in the background and keep the connection up until `close`.
     pub fn start(bank: Arc<Bank>, conn: Cloud) -> Arc<Tunnel> {
-        bank.set_place(if conn.alias.is_empty() { format!("{}@{}", conn.user, conn.host) } else { conn.alias.clone() });
         let tunnel = Arc::new(Tunnel {
             bank,
             conn,

@@ -5,8 +5,8 @@ import { addAndOpen, BANK, BANKS, bankStates, deviceName, kindOf, newDevice, ret
 import { MENU_ROW } from "./controls";
 import { toast } from "./toast";
 
-export const DOT = { ready: "bg-[#3f8a7e]", connecting: "bg-[var(--color-ink-faint)]", updating: "bg-[var(--color-ink-faint)]", installing: "bg-[var(--color-ink-faint)]", failed: "bg-[var(--color-danger)]" } as const;
-export const WORDS = { ready: "connected", connecting: "connecting", updating: "updating paperbank", installing: "setting up paperbank", failed: "not connected" } as const;
+export const DOT = { idle: "bg-[var(--color-ink-faint)]", ready: "bg-[#3f8a7e]", connecting: "bg-[var(--color-ink-faint)]", updating: "bg-[var(--color-ink-faint)]", installing: "bg-[var(--color-ink-faint)]", failed: "bg-[var(--color-danger)]" } as const;
+export const WORDS = { idle: "not connected", ready: "connected", connecting: "connecting", updating: "updating paperbank", installing: "setting up paperbank", failed: "not connected" } as const;
 
 export function DeviceIcon({ bank }: { bank: Bank }) {
   return kindOf(bank) === "local" ? <Laptop size={15} strokeWidth={1.6} /> : <Cloud size={15} strokeWidth={1.6} />;
@@ -75,7 +75,7 @@ export function DeviceList() {
   return (
     <div className="flex max-h-[min(420px,60vh)] flex-col overflow-y-auto">
       {BANKS.map((bank) => {
-        const state = states.find((each) => each.key === bank.key)?.state ?? "connecting";
+        const state = states.find((each) => each.key === bank.key)?.state ?? "idle";
         const chosen = bank.key === BANK?.key;
         return (
           <div key={bank.key} className="flex shrink-0 items-center gap-1">

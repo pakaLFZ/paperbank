@@ -31,6 +31,16 @@ pub struct Cloud {
     pub ssh: Option<String>,
 }
 
+impl Cloud {
+    /// The device in one word: its alias, or user@host.
+    pub fn place(&self) -> String {
+        if !self.alias.is_empty() || self.host.is_empty() {
+            return self.alias.clone();
+        }
+        format!("{}@{}", self.user, self.host)
+    }
+}
+
 /// The library on this machine, served by a pip-installed paperbank.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Local {
