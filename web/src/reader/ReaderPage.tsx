@@ -573,7 +573,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+      if (event.ctrlKey !== event.metaKey && event.key.toLowerCase() === "f") {
         event.preventDefault();
         setFinding((was) => was ?? "");
         return;
