@@ -187,7 +187,9 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     init.body = JSON.stringify(body);
     init.headers = { "Content-Type": "application/json" };
   }
-  const answer = await fetch(server(path), init);
+  const answer = await fetch(server(path), init).catch(() => {
+    throw new Error("The library does not answer.");
+  });
   const data = await answer.json();
   if (!answer.ok) {
     const error = data?.error;

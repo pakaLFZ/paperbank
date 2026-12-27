@@ -38,7 +38,7 @@ paperbank is one library for both of you. You read and mark up papers in a fast 
 | **Citing** | 19 styles | Harvard, APA, Chicago, MLA, IEEE, Vancouver, Nature, Science, ACS, RSC, APS, AIP and more; BibTeX, RIS and CSL-JSON from the command line. |
 | **Agents** | CLI and MCP | `search`, `read`, `cite`, `notes`, `invite`, `viewing`, `open`: one JSON envelope each, and every refusal names the command that fixes it. `paperbank mcp` serves the same as MCP tools. |
 | | Grounded analysis | Optional per-paper analysis (question, claims, methods, measurements, limitations) where every quote is checked against its page. |
-| **Desktop app** | macOS and Windows | Any number of devices: ssh hosts and folders on this computer. Copy papers between them, or sync two libraries both ways, notes included. `paperbank://` links open a paper at a page. |
+| **Desktop app** | macOS and Windows | Any number of devices: ssh hosts, picked from your own ssh settings with one click and set up from the app, and folders on this computer. The window works without a network and offers Reconnect and Change device when a host is gone. Copy papers between them, or sync two libraries both ways, notes included. `paperbank://` links open a paper at a page. |
 
 ## A closer look
 

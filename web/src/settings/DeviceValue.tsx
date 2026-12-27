@@ -13,7 +13,7 @@ export const NAME: Field = { key: "name", label: "Name", hint: "empty: named aft
 export const SSH_FIELDS: Field[] = [
   { key: "host", label: "Host", hint: "the ssh host holding the library", placeholder: "cluster.example.org" },
   { key: "user", label: "User" },
-  { key: "key", label: "Key", hint: "private key file; ~ is your home", pick: "file", placeholder: "~/.ssh/id_ed25519" },
+  { key: "key", label: "Key", hint: "private key file; empty: ssh's own keys and the agent", pick: "file", placeholder: "~/.ssh/id_ed25519" },
   { key: "serve", label: "Start command", hint: "run on the host to start its reader" },
 ];
 export const LOCAL_FIELDS: Field[] = [

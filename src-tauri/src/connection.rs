@@ -3,20 +3,24 @@
 //! file in the older form `{"cloud": {...}, "local": {...}}` is read as the two devices "cloud" and "local". A missing
 //! file is written with one device, this computer's library ("local"); an ssh host is added in Settings, Devices. Every error names the file, so the fix is always "fill in this file".
 
+use crate::ssh::Trouble;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
-/// One ssh host holding a paperbank library.
+/// One ssh host holding a paperbank library: an alias of the user's ssh settings, or a host, user and key typed by hand.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Cloud {
+    /// A Host of ~/.ssh/config, resolved again at each connect; empty for a host typed by hand.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub alias: String,
     /// The ssh host name, e.g. cluster.example.org.
     #[serde(default)]
     pub host: String,
     /// The login on that host.
     #[serde(default)]
     pub user: String,
-    /// The private key file; a leading ~ is the home folder.
+    /// The private key file; a leading ~ is the home folder; empty for ssh's own keys and the agent.
     #[serde(default = "default_key")]
     pub key: String,
     /// Run on the host through `bash -lc`; it must print `paperbank serve --ensure`'s JSON envelope.
@@ -170,21 +174,28 @@ pub fn load(app: &AppHandle) -> Result<Settings, String> {
     let mut found = load_raw(app)?;
     for device in &mut found.devices {
         match &mut device.place {
-            Place::Ssh(cloud) => cloud.key = expand_home(&cloud.key, app),
+            Place::Ssh(cloud) => *cloud = with_home(app, cloud.clone()),
             Place::Local(local) => local.root = expand_home(&local.root, app),
         }
     }
     Ok(found)
 }
 
-/// An ssh device's settings, checked: host and user given, key file present.
-pub fn ssh_ready(app: &AppHandle, cloud: &Cloud) -> Result<Cloud, String> {
-    let path = file(app)?;
-    if cloud.host.trim().is_empty() || cloud.user.trim().is_empty() {
-        return Err(format!("Fill in the host, user and key of this device's ssh host (Settings, Devices, or\n{})\nthen press Retry.", path.display()));
+/// An ssh device as the page gives it, its key's ~ expanded.
+pub fn with_home(app: &AppHandle, cloud: Cloud) -> Cloud {
+    Cloud { key: expand_home(&cloud.key, app), ..cloud }
+}
+
+/// An ssh device's settings, checked: an alias, or host and user given and the key file, when one is named, present.
+pub fn ssh_ready(cloud: &Cloud) -> Result<Cloud, Trouble> {
+    if !cloud.alias.is_empty() {
+        return Ok(cloud.clone());
     }
-    if !Path::new(&cloud.key).is_file() {
-        return Err(format!("No key file at {}.\nSet this device's key (Settings, Devices, or\n{})\nthen press Retry.", cloud.key, path.display()));
+    if cloud.host.trim().is_empty() || cloud.user.trim().is_empty() {
+        return Err(Trouble::new("login", ""));
+    }
+    if !cloud.key.is_empty() && !Path::new(&cloud.key).is_file() {
+        return Err(Trouble::new("nokey", format!("No key file at {}.", cloud.key)));
     }
     Ok(cloud.clone())
 }
@@ -216,6 +227,15 @@ mod tests {
         assert_eq!(read.devices[1].kind(), "local");
         assert_eq!(parse(&serde_json::to_string(&read).unwrap()).unwrap(), read);
         assert!(check(&read).is_ok());
+    }
+
+    #[test]
+    fn a_device_may_be_an_alias_of_the_ssh_settings() {
+        let read = parse(r#"{"devices": [{"id": "ssh-1", "kind": "ssh", "alias": "lab", "key": ""}, {"id": "x", "kind": "ssh", "host": "h", "user": "u"}]}"#).unwrap();
+        assert!(matches!(&read.devices[0].place, Place::Ssh(c) if c.alias == "lab" && c.host.is_empty() && c.serve == "paperbank serve --ensure"));
+        let written = serde_json::to_value(&read).unwrap();
+        assert_eq!(written["devices"][0]["alias"], "lab");
+        assert!(written["devices"][1].get("alias").is_none());
     }
 
     #[test]

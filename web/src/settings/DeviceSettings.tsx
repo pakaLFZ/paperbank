@@ -1,29 +1,20 @@
 import clsx from "clsx";
 import { ChevronDown, ChevronRight, Cloud, Laptop, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { BANK, bankStates, connectionGet, connectionSet, placeOf, settingsName, type BankState, type Connection, type Device } from "../ui/banks";
+import { BANK, bankStates, connectionGet, connectionSet, placeOf, newDevice, settingsName, type BankState, type Connection, type Device } from "../ui/banks";
+import { DOT, FoundHosts, WORDS } from "../ui/DeviceList";
 import { toast } from "../ui/toast";
 import { LOCAL_FIELDS, NAME, SSH_FIELDS, Value } from "./DeviceValue";
 import { SyncSettings } from "./SyncSettings";
 
 const BUTTON = "h-8 rounded-[var(--radius-control)] px-3 text-[13px] text-[var(--color-ink-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-ink)] disabled:opacity-50";
 const PRIMARY = "h-8 rounded-[var(--radius-control)] bg-[var(--color-ink)] px-3 text-[13px] font-medium text-[var(--color-on-ink)] hover:opacity-90 disabled:opacity-50";
-const DOT = { ready: "bg-[#3f8a7e]", connecting: "bg-[var(--color-ink-faint)]", updating: "bg-[var(--color-ink-faint)]", installing: "bg-[var(--color-ink-faint)]", failed: "bg-[var(--color-danger)]" } as const;
-const WORDS = { ready: "connected", connecting: "connecting", updating: "updating paperbank", installing: "setting up paperbank", failed: "not connected" } as const;
-
-function newDevice(kind: Device["kind"]): Device {
-  const id = `${kind}-${Math.random().toString(36).slice(2, 8)}`;
-  return kind === "ssh"
-    ? { id, name: "", kind, host: "", user: "", key: "~/.ssh/id_ed25519", serve: "paperbank serve --ensure", ssh: null }
-    : { id, name: "", kind, root: "~/Documents/paperbank", paperbank: "paperbank" };
-}
-
 /**
  * Device management (spec/app/desktop.md): every device the app reads a library on, one row each with its name, where
  * it is and how it stands; a row opens to its settings, editable in place (typed, or chosen with the system's picker),
- * with Save, Cancel and Remove. Add device makes an ssh host or a folder on this computer. Saving writes connection.json;
+ * with Save, Cancel and Remove. Add device makes an ssh host typed by hand or a folder on this computer. Saving writes connection.json;
  * the app starts a new device, stops a removed one and reconnects a changed one, and the window reloads when the list
- * or a name changed, so every menu shows it. Sync, between any two devices, stands below.
+ * or a name changed, so every menu shows it. Under "Found in your ssh settings" stand the hosts of ~/.ssh/config that are no device yet; a click adds one and connects. Sync, between any two devices, stands below.
  */
 export function DeviceSettings() {
   const [saved, setSaved] = useState<Connection | null>(null);
@@ -79,7 +70,7 @@ export function DeviceSettings() {
           const state = states.find((each) => each.key === device.id)?.state;
           const isOpen = open === device.id;
           const shown = BANK?.key === device.id;
-          const fields = device.kind === "ssh" ? SSH_FIELDS : LOCAL_FIELDS;
+          const fields = device.kind === "local" ? LOCAL_FIELDS : device.alias ? SSH_FIELDS.filter((each) => each.key === "serve") : SSH_FIELDS;
           return (
             <div key={device.id}>
               <button type="button" onClick={() => setOpen(isOpen ? null : device.id)} className="flex min-h-12 w-full items-center gap-3 px-3.5 py-2 text-left hover:bg-[var(--color-whisper)]">
@@ -138,6 +129,7 @@ export function DeviceSettings() {
           </button>
         )}
       </div>
+      <FoundHosts className="border-t border-[var(--color-line)] px-2 pb-1.5" />
       <SyncSettings />
     </div>
   );

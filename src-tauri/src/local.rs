@@ -43,9 +43,9 @@ impl LocalServer {
             if stopped {
                 self.bank.set(State::Connecting);
                 match self.launch() {
-                    Ok(reader) => self.bank.set(State::Ready { reader }),
+                    Ok(reader) => self.bank.set(State::Ready { reader, old: false }),
                     Err(error) => {
-                        self.bank.set(State::Failed { error });
+                        self.bank.set(State::failed(error));
                         return;
                     }
                 }

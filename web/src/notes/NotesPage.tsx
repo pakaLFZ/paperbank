@@ -3,6 +3,7 @@ import { Check, ChevronDown, Hash } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, onNoteEvent, type Note } from "../api";
+import { onReturn } from "../ui/banks";
 import { go } from "../nav";
 import { SearchField, TopBar } from "../ui/TopBar";
 import { colorName } from "./ColorDots";
@@ -37,6 +38,7 @@ export function NotesPage({ initial }: { initial: string }) {
   }, [q, load]);
 
   useEffect(() => onNoteEvent(() => load()), [load]);
+  useEffect(() => onReturn(load), [load]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
