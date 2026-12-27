@@ -18,9 +18,8 @@ with every page number real and every citation from the DOI registry.
 | Step | Do this |
 |---|---|
 | **1. Download** | Get `paperbank_<version>_aarch64.dmg` from [the latest release](https://github.com/pakaLFZ/paperbank/releases/latest) (Apple Silicon), open it and drag **paperbank** to **Applications**. |
-| **2. Allow it once** | Open paperbank. macOS says it could not verify the app, because it is not signed with a paid Apple Developer ID: click **Done**, then open **System Settings, Privacy & Security** and click **Open Anyway** next to paperbank. Or run `xattr -dr com.apple.quarantine /Applications/paperbank.app` in Terminal. |
-| **3. First launch** | The app opens on **This device**, a library in `~/Documents/paperbank` (allow access to Documents when asked), and sets up everything it needs by itself in about 20 seconds. Nothing else to install. |
-| **4. Optional: a server** | To also read a library on a server or cluster, add it in **Settings, Devices, Add device, An ssh host**. |
+| **2. First launch** | The app opens on **This device**, a library in `~/Documents/paperbank` (allow access to Documents when asked), and sets up everything it needs by itself in about 20 seconds. Nothing else to install. |
+| **3. Optional: a server** | To also read a library on a server or cluster, add it in **Settings, Devices, Add device, An ssh host**. |
 
 ## Build on a Mac
 
@@ -32,7 +31,7 @@ pnpm install --frozen-lockfile
 pnpm desktop:bundle    # src-tauri/target/release/bundle/dmg/paperbank_<version>_aarch64.dmg and bundle/macos/paperbank.app
 ```
 
-The app is signed ad hoc as it is built, so a copy you build runs on your own Mac at once; on another Mac it needs step 2 above.
+A copy you build is signed ad hoc, so it runs on your own Mac at once; on another Mac macOS asks first (**System Settings, Privacy & Security, Open Anyway**). The downloads on the releases page are signed and checked by Apple.
 
 <br>
 
