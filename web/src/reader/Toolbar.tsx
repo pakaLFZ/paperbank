@@ -21,7 +21,7 @@ export const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof Mouse
   { tool: "region", label: "Mark an area", key: "R", Icon: SquareMousePointer },
 ];
 
-/** The tools, in the reader's top-right row, and the marker colour they draw with; behind a line, "Mark an area", the one that writes to the agent. Select has no button: it is the plain cursor, which a second click on the chosen tool, Escape or V brings back. With "Write on the page" chosen, two more buttons slide out beside it: smaller and larger words. */
+/** The tools, in the reader's top-right row, and the marker colour they draw with; behind a line, "Mark an area", the one that writes to the agent. Select, the plain cursor, stands first and is on when nothing else is; a second click on the chosen tool, Escape or V brings it back. With "Write on the page" chosen, two more buttons slide out beside it: smaller and larger words. */
 export function Toolbar({ tool, onTool, onTextSize }: { tool: Tool; onTool: (tool: Tool) => void; onTextSize: (step: number) => void }) {
   const { color, swatches, choose } = useColors();
   const [open, setOpen] = useState(false);
@@ -31,7 +31,7 @@ export function Toolbar({ tool, onTool, onTextSize }: { tool: Tool; onTool: (too
       aria-label="Tools"
       className="flex min-w-0 items-center overflow-x-auto [scrollbar-width:none]"
     >
-      {TOOLS.filter(({ tool: each }) => each !== "cursor" && each !== "region").map((each) => (
+      {TOOLS.filter(({ tool: each }) => each !== "region").map((each) => (
         <Fragment key={each.tool}>
           <ToolButton of={each} chosen={tool} onTool={onTool} />
           {each.tool === "text" ? <TextSizes open={tool === "text"} onStep={onTextSize} /> : null}
