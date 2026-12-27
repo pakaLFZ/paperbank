@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { ArrowUpRight, Check, Copy, CornerDownLeft, RotateCcw, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, type Note } from "../api";
 import { linkClick, readHref } from "../nav";
 import { ConfirmDelete } from "../ui/ConfirmDelete";
@@ -10,6 +10,7 @@ import { useColors } from "./colors";
 import { AttachButton } from "../ui/AttachButton";
 import { MarkdownEditor, type EditorHandle } from "./MarkdownEditor";
 import { Body, Quote, reference } from "./NoteCard";
+import { replyBox } from "./replyBox";
 
 export function citationText(note: Note): string {
   const lines: string[] = [];
@@ -30,7 +31,7 @@ export function NoteDetail({ note, onChange, onRemove, onClose, inReader }: {
   inReader?: boolean;
 }) {
   const [body, setBody] = useState(note.body);
-  const [reply, setReply] = useState("");
+  const reply = useSyncExternalStore(replyBox.follow, () => replyBox.text(note.id));
   const [tagDraft, setTagDraft] = useState("");
   const [copied, setCopied] = useState(false);
   const [full, setFull] = useState<Note>(note);
@@ -77,12 +78,18 @@ export function NoteDetail({ note, onChange, onRemove, onClose, inReader }: {
     saveTimer.current = window.setTimeout(savePending.current, 500);
   };
 
-  useEffect(() => () => savePending.current?.(), [note.id]);
+  useEffect(
+    () => () => {
+      savePending.current?.();
+      replyBox.close(note.id);
+    },
+    [note.id],
+  );
 
   const sendReply = () => {
     const text = reply;
     if (!text.trim()) return;
-    setReply("");
+    replyBox.write(note.id, "");
     const local = { id: `local-${Date.now()}`, note: note.id, author: "user", body: text, at: new Date().toISOString() };
     setFull((was) => ({ ...was, messages: [...(was.messages ?? []), local] }));
     api.reply(note.id, text).then(
@@ -93,7 +100,7 @@ export function NoteDetail({ note, onChange, onRemove, onClose, inReader }: {
       },
       () => {
         setFull((was) => ({ ...was, messages: was.messages?.filter((message) => message.id !== local.id) }));
-        setReply((now) => (now.trim() ? now : text));
+        replyBox.giveBack(note.id, text, local.at);
       },
     );
   };
@@ -214,7 +221,7 @@ export function NoteDetail({ note, onChange, onRemove, onClose, inReader }: {
       <div className={clsx("flex items-end gap-2 rounded-[var(--radius-card)] bg-[var(--color-whisper)]", inReader ? "px-2.5 py-1 [&_.cm-editor]:text-[13px]" : "px-3 py-2")}>
         <MarkdownEditor
           value={reply}
-          onChange={setReply}
+          onChange={(text) => replyBox.write(note.id, text)}
           onSubmit={sendReply}
           enterSends
           handle={replyEditor}
