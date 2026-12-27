@@ -6,7 +6,7 @@ use crate::ssh_hosts::{self, Resolved};
 use crate::{install, process};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -156,8 +156,19 @@ impl Host {
         Trouble { why, error: if said.trim().is_empty() { format!("ssh to {} ended without a word.", self.at.alias) } else { tail(said) }, help }
     }
 
-    /// Start or find the reader on the host; its port, read from the envelope `paperbank serve --ensure` prints.
+    /// Start or find the reader on the host; its port. A reader busy with a paper it has just opened can miss its own `serve --ensure`, which then takes the port for another service's: that is asked again.
     pub fn ensure_serve(&self) -> Result<u16, Trouble> {
+        for _ in 0..3 {
+            match self.ask_serve() {
+                Err(trouble) if trouble.error.contains("\"port_taken\"") => std::thread::sleep(Duration::from_secs(3)),
+                answer => return answer,
+            }
+        }
+        self.ask_serve()
+    }
+
+    /// The port in the envelope `paperbank serve --ensure` prints on the host.
+    fn ask_serve(&self) -> Result<u16, Trouble> {
         let mut child = self
             .over()
             .arg(&self.at.alias)
@@ -209,7 +220,62 @@ impl Host {
 
     /// Put paperbank into the home folder on the host, or bring the one the app put there to this app's version (a paperbank of the user's own is left as it is); `step` hears what is being done.
     pub fn set_up(&self, step: &dyn Fn(&str)) -> Result<(), Trouble> {
-        let script = format!("VERSION={}\nSOURCE={}\n{WITH_OURS}\n{SETUP}", install::VERSION, install::SOURCE);
+        let Some(build) = self.run_setup(step)? else { return Ok(()) };
+        let offline = |error: String| Trouble::new("offline", error);
+        let folder = install::for_host(&build, step).map_err(offline)?;
+        let sent = self.send(&folder, step);
+        let _ = std::fs::remove_dir_all(&folder);
+        sent.map_err(offline)?;
+        match self.run_setup(step)? {
+            None => Ok(()),
+            Some(_) => Err(offline("The files sent to the host were not found there.".into())),
+        }
+    }
+
+    /// `python` and `site` of a folder here into the host's ~/.local/share/paperbank/sent, packed on the way.
+    fn send(&self, folder: &Path, step: &dyn Fn(&str)) -> Result<(), String> {
+        let mut pack = process::command("tar")
+            .args(["-czf", "-", "-C"])
+            .arg(folder)
+            .args(["python", "site"])
+            .env("COPYFILE_DISABLE", "1")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("cannot run tar: {e}"))?;
+        let unpack = "bash -c 'to=$HOME/.local/share/paperbank; rm -rf $to/new $to/sent; mkdir -p $to/new && tar -xzf - -C $to/new && mv $to/new $to/sent'";
+        let mut there = self
+            .over()
+            .args([&self.at.alias, unpack])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("cannot run ssh: {e}"))?;
+        let mut from = pack.stdout.take().ok_or("no output from tar")?;
+        let mut to = there.stdin.take().ok_or("no input to ssh")?;
+        let mut block = vec![0; 1 << 20];
+        let mut sent = 0;
+        loop {
+            let read = from.read(&mut block).map_err(|e| e.to_string())?;
+            if read == 0 || to.write_all(&block[..read]).is_err() {
+                break;
+            }
+            sent += read;
+            step(&format!("sending the files over ssh, {} MB so far", sent >> 20));
+        }
+        drop(to);
+        let packed = pack.wait().map_err(|e| e.to_string())?;
+        let done = there.wait_with_output().map_err(|e| e.to_string())?;
+        if packed.success() && done.status.success() {
+            return Ok(());
+        }
+        Err(format!("The files could not be sent to {}: {}", self.at.alias, tail(&String::from_utf8_lossy(&done.stderr))))
+    }
+
+    /// Run host_setup.sh; a host without internet answers with its platform, for the files to be sent.
+    fn run_setup(&self, step: &dyn Fn(&str)) -> Result<Option<String>, Trouble> {
+        let script = format!("VERSION={}\nSOURCE={}\n{WITH_OURS}\n{SETUP}", install::VERSION, install::SOURCE).replace('\r', "");
         let mut child = self
             .over()
             .args([&self.at.alias, "bash -ls"])
@@ -247,13 +313,13 @@ impl Host {
         if let Some(system) = cannot.strip_prefix("platform ") {
             return Err(Trouble::new("serve", format!("paperbank cannot be set up from here on {system}. Install it there by hand (pip install), then reconnect.")));
         }
-        if cannot.starts_with("internet") {
-            return Err(Trouble::new("offline", format!("{} has no internet, so paperbank could not be fetched there.\n{}", self.at.alias, tail(&words))));
+        if let Some(build) = cannot.strip_prefix("internet ") {
+            return Ok(Some(build.to_string()));
         }
         if !done {
             return Err(Trouble::new("serve", format!("Setting up paperbank on {} stopped:\n{}{}", self.at.alias, tail(&told), tail(&words))));
         }
-        Ok(())
+        Ok(None)
     }
 
     /// Update the host's own paperbank to the newest on GitHub and restart its reader: the self-update script is piped to the Python that runs it (read from the first line of the program the start command names). Its JSON envelope is the answer; a refusal comes back as its words.

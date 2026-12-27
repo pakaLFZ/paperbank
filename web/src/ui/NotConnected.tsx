@@ -19,7 +19,7 @@ const WHAT: Record<Why, string> = {
   hostkey: "This computer has not met this host before.",
   changed: "The host shows another key than the one this computer knows. Ask whoever runs it why before you go on.",
   missing: "",
-  offline: "The host has no internet, so paperbank could not be fetched there. Install it there by hand, then reconnect.",
+  offline: "The host has no internet, and sending paperbank there from this computer did not work.",
   serve: "The login worked, but paperbank did not start there.",
 };
 
@@ -112,7 +112,7 @@ export function NotConnected({ state, trying = false, onAsIs }: { state: BankSta
       </p>
       <p className="text-[var(--color-ink-muted)]">
         {old ? "The one there is older than this app needs." : why === "missing" ? "It goes into your home folder there, no admin rights needed." : WHAT[why]}
-        {trying ? " Connecting…" : state.again ? " It is tried again by itself." : ""}
+        {trying ? " Connecting…" : state.again ? " It keeps trying." : ""}
       </p>
       {state.help ? (
         <>

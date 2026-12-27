@@ -38,7 +38,32 @@ PY
   echo "paperbank-done"
 }
 
+# What the app fetched for a host without internet and sent into $home/sent: a Python and the packages.
+install_sent() {
+  echo "paperbank-step installing paperbank"
+  rm -rf "$home/python" "$home/env"
+  mv "$home/sent/python" "$home/python"
+  chmod +x "$home"/python/*/bin/*
+  for python in "$home"/python/*/bin/python3.12; do break; done
+  "$python" -m venv --without-pip "$home/env"
+  rm -rf "$home/env/lib/python3.12/site-packages"
+  mv "$home/sent/site" "$home/env/lib/python3.12/site-packages"
+  printf '#!%s\nimport sys\nfrom paperbank.cli.main import main\nsys.exit(main())\n' "$home/env/bin/python" > "$program"
+  chmod +x "$program"
+  rm -rf "$home/sent"
+}
+
 install() {
+  if [ -d "$home/sent" ]; then
+    install_sent
+  else
+    install_from_internet
+  fi
+  echo "$VERSION" > "$home/env/paperbank-app-version"
+  pkill -u "$(id -u)" -f "^$home/env/bin/python[^ ]* -m paperbank.cli.main serve" || true
+}
+
+install_from_internet() {
   case "$(uname -s)-$(uname -m)" in
     Linux-x86_64) build=x86_64-unknown-linux-gnu ;;
     Linux-aarch64) build=aarch64-unknown-linux-gnu ;;
@@ -67,8 +92,6 @@ install() {
   echo "paperbank-step installing paperbank"
   "$home/uv/uv" pip install --quiet --python "$home/env/bin/python" --upgrade "paperbank[pymupdf,cite] @ $SOURCE/tags/v$VERSION.tar.gz" 2>/dev/null ||
     "$home/uv/uv" pip install --quiet --python "$home/env/bin/python" --upgrade "paperbank[pymupdf,cite] @ $SOURCE/heads/main.tar.gz"
-  echo "$VERSION" > "$home/env/paperbank-app-version"
-  pkill -u "$(id -u)" -f "^$home/env/bin/python[^ ]* -m paperbank.cli.main serve" || true
 }
 
 main

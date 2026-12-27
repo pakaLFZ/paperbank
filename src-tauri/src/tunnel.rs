@@ -80,7 +80,7 @@ impl Tunnel {
                 self.hang_up();
             }
             let again = trouble.may_pass();
-            self.tell(State::Failed { error: trouble.error, why: trouble.why, help: trouble.help, again });
+            self.tell(trouble.into());
             self.rest(if again { Some(pause) } else { None });
             pause = (pause * 2).min(LONGEST_PAUSE);
         }
