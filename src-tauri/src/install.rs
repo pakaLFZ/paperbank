@@ -9,8 +9,8 @@ use crate::process;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
-const SOURCE: &str = "https://github.com/pakaLFZ/paperbank/archive/refs";
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const SOURCE: &str = "https://github.com/pakaLFZ/paperbank/archive/refs";
 const EXTRAS: &str = "pymupdf,cite";
 static INSTALLING: Mutex<()> = Mutex::new(());
 
@@ -93,6 +93,7 @@ fn run(uv: &Path, home: &Path, args: &[&str]) -> Result<(), String> {
     let done = process::command(&uv.to_string_lossy())
         .args(args)
         .env("UV_PYTHON_INSTALL_DIR", home.join("python"))
+        .env("UV_PYTHON_PREFERENCE", "only-managed")
         .env("UV_NO_CACHE", "1")
         .env("UV_NO_CONFIG", "1")
         .output()

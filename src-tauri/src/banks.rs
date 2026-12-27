@@ -4,6 +4,7 @@
 
 use serde::Serialize;
 use std::net::TcpListener;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 #[derive(Clone, Debug, Serialize)]
@@ -12,8 +13,10 @@ pub enum State {
     Connecting,
     Updating,
     Installing { step: String },
-    Ready { reader: u64 },
-    Failed { error: String },
+    /// `old`: the reader is older than the app's pages need.
+    Ready { reader: u64, old: bool },
+    /// `why` says which kind of failure it is (ssh.rs, Trouble; "" for a local library), `help` holds a command that helps, `again` whether the app tries again by itself.
+    Failed { error: String, why: &'static str, help: Option<String>, again: bool },
 }
 
 pub struct Bank {
@@ -26,6 +29,8 @@ pub struct Bank {
     pub kind: Mutex<&'static str>,
     pub place: Mutex<String>,
     state: Mutex<State>,
+    /// Whether a window shows this device now.
+    shown: AtomicBool,
 }
 
 /// What the page is told about one bank.
@@ -40,6 +45,13 @@ pub struct View {
     state: State,
 }
 
+impl State {
+    /// A failure that waits for the user.
+    pub fn failed(error: impl Into<String>) -> State {
+        State::Failed { error: error.into(), why: "", help: None, again: false }
+    }
+}
+
 impl Bank {
     pub fn new(key: &str, label: &str, kind: &'static str) -> Result<Bank, String> {
         Ok(Bank {
@@ -49,6 +61,7 @@ impl Bank {
             kind: Mutex::new(kind),
             place: Mutex::new(String::new()),
             state: Mutex::new(State::Connecting),
+            shown: AtomicBool::new(false),
         })
     }
 
@@ -58,6 +71,14 @@ impl Bank {
 
     pub fn set(&self, state: State) {
         *self.state.lock().unwrap() = state;
+    }
+
+    pub fn show(&self, shown: bool) {
+        self.shown.store(shown, Ordering::SeqCst);
+    }
+
+    pub fn in_use(&self) -> bool {
+        self.shown.load(Ordering::SeqCst)
     }
 
     pub fn set_place(&self, place: String) {

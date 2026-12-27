@@ -2,8 +2,8 @@
 //! Devices): a library on an ssh host (its `paperbank serve` forwarded here over ssh) or a library in a folder on this
 //! machine (a local `paperbank serve`). The window opens at once; each device's bank connects in the background on its own fixed loopback port,
 //! and the page shows how each stands (`bank_states`), asks for another try (`bank_retry`) and reads and saves the
-//! connection settings from its Settings page and its setup guide (`connection_get`, `connection_set`), and checks and
-//! trusts the Cloud host's key for the guide (`host_key_known`, `host_key_scan`, `host_key_trust`). The library is reached
+//! connection settings from its Settings page and its setup guide (`connection_get`, `connection_set`), says which device each window shows (`bank_use`), lists the hosts of the user's ssh settings (`ssh_hosts_found`), sets paperbank up on a host once the user agreed (`bank_set_up`), and shows and
+//! trusts a new host's key (`host_key_scan`, `host_key_trust`). The library is reached
 //! only through the servers' HTTP routes, as in a browser; commands are for the shell alone (spec/app/desktop.md).
 
 mod install;
@@ -19,8 +19,9 @@ mod tunnel;
 mod window;
 
 use banks::{Bank, State};
-use connection::{Device, Place};
+use connection::{Cloud, Device, Place};
 use local::LocalServer;
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
@@ -48,6 +49,8 @@ impl Running {
 /// What the app holds while it runs: the devices, in the order connection.json lists them.
 struct Shell {
     devices: Mutex<Vec<Running>>,
+    /// The device each window shows, by the window's label.
+    shown: Mutex<HashMap<String, String>>,
 }
 
 fn banks_of(app: &AppHandle) -> Vec<Arc<Bank>> {
@@ -74,22 +77,58 @@ fn connection_set(app: AppHandle, settings: connection::Settings) -> Result<(), 
     Ok(())
 }
 
-/// Whether ~/.ssh/known_hosts knows the Cloud host (the setup guide's Host key step).
+/// The hosts of the user's ssh settings that no device uses yet, read from the files; nothing is contacted.
 #[tauri::command]
-fn host_key_known(app: AppHandle, host: String) -> Result<bool, String> {
-    hostkey::known(&app, &host)
+fn ssh_hosts_found(app: AppHandle) -> Result<Vec<String>, String> {
+    let mut found = ssh_hosts::config_file().map(|file| ssh_hosts::list(&file)).unwrap_or_default();
+    for device in connection::load_raw(&app)?.devices {
+        if let Place::Ssh(cloud) = device.place {
+            found.retain(|alias| *alias != cloud.alias && *alias != cloud.host);
+        }
+    }
+    Ok(found)
 }
 
-/// The keys the host offers now, with fingerprints, for the user to check before trusting them.
+/// The key offered now by the device's host, or by the jump host before it, when this computer does not know it yet; for the user to check before trusting it.
 #[tauri::command]
-async fn host_key_scan(host: String) -> Result<Vec<hostkey::Offered>, String> {
-    tauri::async_runtime::spawn_blocking(move || hostkey::scan(&host)).await.map_err(|e| e.to_string())?
+async fn host_key_scan(app: AppHandle, place: Cloud) -> Result<Vec<hostkey::Offered>, String> {
+    let home = app.path().home_dir().map_err(|e| e.to_string())?;
+    let place = connection::with_home(&app, place);
+    tauri::async_runtime::spawn_blocking(move || hostkey::scan(&place, &home)).await.map_err(|e| e.to_string())?
 }
 
-/// Add exactly the lines the user was shown to ~/.ssh/known_hosts.
+/// Add exactly the lines the user was shown to known_hosts.
 #[tauri::command]
-fn host_key_trust(app: AppHandle, host: String, lines: Vec<String>) -> Result<(), String> {
-    hostkey::trust(&app, &host, &lines)
+async fn host_key_trust(app: AppHandle, place: Cloud, lines: Vec<String>) -> Result<(), String> {
+    let home = app.path().home_dir().map_err(|e| e.to_string())?;
+    let place = connection::with_home(&app, place);
+    tauri::async_runtime::spawn_blocking(move || hostkey::trust(&place, &home, &lines)).await.map_err(|e| e.to_string())?
+}
+
+/// The window shows this device now: a device in a window is connected again by itself when its connection drops.
+#[tauri::command]
+fn bank_use(window: tauri::WebviewWindow, key: String) {
+    let app = window.app_handle();
+    app.state::<Shell>().shown.lock().unwrap().insert(window.label().to_string(), key);
+    mark_shown(app);
+}
+
+fn mark_shown(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    let shown = shell.shown.lock().unwrap().clone();
+    for running in shell.devices.lock().unwrap().iter() {
+        running.bank.show(shown.values().any(|key| *key == running.bank.key));
+    }
+}
+
+/// The user agreed to set paperbank up, or to update it, on the device's host.
+#[tauri::command]
+fn bank_set_up(app: AppHandle, key: String) {
+    for running in app.state::<Shell>().devices.lock().unwrap().iter() {
+        if let (true, Some(tunnel)) = (running.bank.key == key, &running.tunnel) {
+            tunnel.set_up();
+        }
+    }
 }
 
 #[tauri::command]
@@ -101,9 +140,9 @@ fn bank_retry(app: AppHandle, key: String) {
         match &settings {
             Ok(found) => match found.devices.iter().find(|device| device.id == key) {
                 Some(device) => start(&app, running, device.clone()),
-                None => running.bank.set(State::Failed { error: "This device is no longer in Settings, Devices.".into() }),
+                None => running.bank.set(State::failed("This device is no longer in Settings, Devices.")),
             },
-            Err(error) => running.bank.set(State::Failed { error: error.clone() }),
+            Err(error) => running.bank.set(State::failed(error.clone())),
         }
     }
 }
@@ -134,11 +173,11 @@ fn start(app: &AppHandle, running: &mut Running, device: Device) {
     match &device.place {
         Place::Ssh(cloud) => match connection::ssh_ready(app, cloud) {
             Ok(cloud) => running.tunnel = Some(Tunnel::start(Arc::clone(&running.bank), cloud)),
-            Err(error) => running.bank.set(State::Failed { error }),
+            Err(error) => running.bank.set(State::Failed { error, why: "login", help: None, again: false }),
         },
         Place::Local(local) => match connection::device_folder(app, &device.id) {
             Ok(folder) => running.server = Some(LocalServer::start(Arc::clone(&running.bank), local.clone(), folder)),
-            Err(error) => running.bank.set(State::Failed { error }),
+            Err(error) => running.bank.set(State::failed(error)),
         },
     }
     running.device = Some(device);
@@ -153,11 +192,11 @@ fn sync_devices(app: &AppHandle, all: bool) {
         Ok(found) => found,
         Err(error) => {
             for running in devices.iter() {
-                running.bank.set(State::Failed { error: error.clone() });
+                running.bank.set(State::failed(error.clone()));
             }
             if devices.is_empty() {
                 if let Ok(bank) = Bank::new("local", "", "local") {
-                    bank.set(State::Failed { error });
+                    bank.set(State::failed(error));
                     devices.push(Running { bank: Arc::new(bank), device: None, tunnel: None, server: None });
                 }
             }
@@ -183,6 +222,8 @@ fn sync_devices(app: &AppHandle, all: bool) {
         gone.stop();
     }
     *devices = kept;
+    drop(devices);
+    mark_shown(app);
 }
 
 const NEW_WINDOW: &str = "new-window";
@@ -221,7 +262,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![bank_states, bank_retry, connection_get, connection_set, host_key_known, host_key_scan, host_key_trust, new_window])
+        .invoke_handler(tauri::generate_handler![bank_states, bank_retry, connection_get, connection_set, bank_use, bank_set_up, ssh_hosts_found, host_key_scan, host_key_trust, new_window])
         .on_menu_event(|app, event| {
             if event.id() == NEW_WINDOW {
                 open_window(app, None);
@@ -231,9 +272,13 @@ pub fn run() {
             if let WindowEvent::Focused(true) = event {
                 links::set_lead(window.label());
             }
+            if let WindowEvent::Destroyed = event {
+                window.state::<Shell>().shown.lock().unwrap().remove(window.label());
+                mark_shown(window.app_handle());
+            }
         })
         .setup(|app| {
-            app.manage(Shell { devices: Mutex::new(Vec::new()) });
+            app.manage(Shell { devices: Mutex::new(Vec::new()), shown: Mutex::new(HashMap::new()) });
             let handle = app.handle().clone();
             sync_devices(&handle, true);
             #[cfg(any(windows, target_os = "linux"))]
@@ -258,6 +303,7 @@ pub fn run() {
             for running in shell.devices.lock().unwrap().iter_mut() {
                 running.stop();
             }
+            ssh::tidy();
         }
     });
 }
