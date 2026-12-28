@@ -11,7 +11,7 @@ import { citationText } from "../notes/NoteDetail";
 import { prefetchCitation } from "../ui/citations";
 import { IconButton } from "../ui/controls";
 import { download, exportWithMarks } from "./exportPdf";
-import { areaBox, aroundPoint, hitNote, hitPath, noteBounds, readSelection, toPage, type Box, type Point } from "./geometry";
+import { areaBox, hitNote, hitPath, noteBounds, readSelection, toPage, type Box, type Point } from "./geometry";
 import { PageLayer } from "./PageLayer";
 import { textEdit, type TextDraft } from "./textDraft";
 import { Contents } from "./Contents";
@@ -456,13 +456,11 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     return div ? textIn(div, box) : "";
   };
   const shoot = (page: number, box: Box) => (view ? () => shotOf(view.pdf, page, box) : undefined);
-  const frame = (page: number, kind: "region" | "note", anchor: Anchor, box: Box) => {
-    const note = draft({ paper: route.paper, page, kind, anchor, color, quote: wordsIn(page, box) }, shoot(page, box));
+  const onRegion = (page: number, box: Box) => {
+    const note = draft({ paper: route.paper, page, kind: "region", anchor: { box }, color, quote: wordsIn(page, box) }, shoot(page, box));
     setSelected(note.id);
     setComposer(note);
   };
-  const onRegion = (page: number, box: Box) => frame(page, "region", { box }, box);
-  const onPin = (page: number, point: Point) => frame(page, "note", { point }, aroundPoint(point));
 
   /* An area note made before notes kept their words (and a sharp picture) gets both the first time it is chosen. */
   const renewed = useRef(new Set<string>());
@@ -535,7 +533,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     if (text !== null) {
       setNotes((list) => list.map((n) => (n.id === note.id ? { ...n, body: text } : n)));
       outbox.update(note.id, route.paper, { body: text });
-    } else if (note.kind === "note" && !note.body.trim()) removeNote(note.id);
+    }
   };
 
   const onErase = (page: number, point: Point, aspect: number) => {
@@ -682,15 +680,14 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   }, [notes]);
 
   /* The page layers are memoised; these handlers keep one identity and call the latest closures. */
-  const latest = useRef({ onStroke, onErase, onRegion, onPin, onTextDone, onComposed, reshape });
-  latest.current = { onStroke, onErase, onRegion, onPin, onTextDone, onComposed, reshape };
+  const latest = useRef({ onStroke, onErase, onRegion, onTextDone, onComposed, reshape });
+  latest.current = { onStroke, onErase, onRegion, onTextDone, onComposed, reshape };
   const handlers = useMemo(
     () => ({
       /* The finished stroke is on the page as a note before the pen's own canvas is wiped, in the same frame. */
       onStroke: (page: number, path: number[][] | null) => flushSync(() => latest.current.onStroke(page, path)),
       onErase: (page: number, point: Point, aspect: number) => latest.current.onErase(page, point, aspect),
       onRegion: (page: number, box: Box) => latest.current.onRegion(page, box),
-      onPin: (page: number, point: Point) => latest.current.onPin(page, point),
       onTextDone: (draft: TextDraft, height: number) => latest.current.onTextDone(draft, height),
       onComposed: (note: Note, text: string | null) => latest.current.onComposed(note, text),
       onReshape: (note: Note, anchor: Anchor) => latest.current.reshape(note, anchor),
@@ -757,7 +754,6 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
                 onStroke={handlers.onStroke}
                 onErase={handlers.onErase}
                 onRegion={handlers.onRegion}
-                onPin={handlers.onPin}
                 onText={setTextDraft}
                 onTextDone={handlers.onTextDone}
                 onComposed={handlers.onComposed}

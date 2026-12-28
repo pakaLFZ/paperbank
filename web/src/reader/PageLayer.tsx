@@ -21,7 +21,7 @@ export type Host = { under: HTMLElement; over: HTMLElement };
 const pct = (v: number) => `${v * 100}%`;
 
 /** Everything paperbank draws on one page: the marks, the stroke or box being drawn, and any open comment box. */
-export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown, selected, dark, tool, color, aspect, pen, glow, composer, textDraft, textSize, onStroke, onErase, onRegion, onPin, onText, onTextDone, onComposed, onReshape }: {
+export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown, selected, dark, tool, color, aspect, pen, glow, composer, textDraft, textSize, onStroke, onErase, onRegion, onText, onTextDone, onComposed, onReshape }: {
   page: number;
   host: Host;
   notes: Note[];
@@ -41,7 +41,6 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
   onStroke: (page: number, path: number[][] | null) => void;
   onErase: (page: number, point: Point, aspect: number) => void;
   onRegion: (page: number, box: Box) => void;
-  onPin: (page: number, point: Point) => void;
   onText: (draft: TextDraft) => void;
   /** The writing ended; `height` is what the words took, as a fraction of the page. */
   onTextDone: (draft: TextDraft, height: number) => void;
@@ -51,7 +50,7 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
   const surface = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ from: Point; to: Point } | null>(null);
   const [erasing, setErasing] = useState(false);
-  const drawing = tool === "pen" || tool === "eraser" || tool === "region" || tool === "text" || tool === "note";
+  const drawing = tool === "pen" || tool === "eraser" || tool === "region" || tool === "text";
   const pageEl = () => host.over.parentElement as HTMLElement;
   const writing = useRef<HTMLTextAreaElement>(null);
   const edited = textDraft?.note ?? null;
@@ -108,8 +107,6 @@ export const PageLayer = memo(function PageLayer({ page, host, notes, marksShown
       const box = boxOf(drag.from, point);
       setDrag(null);
       if (box[2] - box[0] > 0.01 && box[3] - box[1] > 0.006) onRegion(page, box);
-    } else if (tool === "note") {
-      onPin(page, point);
     } else if (tool === "text") {
       const under = textUnder(notes, point, shown);
       onText(under ? openText(under, textSize) : { page, point, text: "", size: textSize });

@@ -30,7 +30,7 @@ paperbank is one library for both of you. You read and mark up papers in a fast 
 | | Maximum page | The page runs edge to edge under one thin row of glass that is also the window's title bar; contents and notes slide in as panes and fold away; one or two pages side by side; find in the paper; dark mode. |
 | | Citation cards | Point at `[14]` and the reference appears, formatted, with its DOI and a copy button. A paper already in your library opens in a new window with one click. |
 | | Figure previews | Point at "Fig. 3" and the figure itself appears with its caption; click for full screen with zoom. |
-| **Notes** | Marks | Highlight, underline, draw, mark an area, write on the page, pin a comment. Marks live beside the PDF, never inside it. |
+| **Notes** | Marks | Highlight, underline, draw, mark an area, write on the page. Marks live beside the PDF, never inside it. |
 | | Comments | Markdown with LaTeX, `@` links to other papers, attached files and images, a thread of replies from you and your agents. |
 | | Notes page | Every note as a card with its quote and reference, searchable and filtered by colour, tag or thread. |
 | | Export | The PDF with your marks as standard annotations, or your notes as Markdown with references. |
