@@ -12,7 +12,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from .. import citestyles, skill
+from .. import __version__, citestyles, skill
 from ..refusal import Refusal
 from . import attention, bundles, connect, curate, find, folder, ideas, library, links, literature, mcp, notes, requests, terminal, topics, zotero
 from .envelope import emit, refuse
@@ -54,6 +54,7 @@ def output_options(p: argparse.ArgumentParser, default) -> None:
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="paperbank", usage=f"paperbank [command] [options]\n{skill.FIRST}", description=__doc__, epilog=EPILOG,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--version", action="version", version=__version__)
     output_options(p, "json")
     common = argparse.ArgumentParser(add_help=False)
     output_options(common, argparse.SUPPRESS)
@@ -205,6 +206,7 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("serve", help="read-only web view on 127.0.0.1")
     s.add_argument("--port", type=int)
     s.add_argument("--ensure", action="store_true", help="start in the background unless already running")
+    s.add_argument("--for-app", help=argparse.SUPPRESS)  # what the desktop app asks on an ssh host (hosting.py)
     s.set_defaults(run=library.cmd_serve)
 
     s = sub.add_parser("open", help="open the reader, or one paper in it, in your browser through VS Code or your ssh session (starts serve if needed)")

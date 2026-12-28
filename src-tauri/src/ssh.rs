@@ -1,8 +1,9 @@
 //! The system's own ssh (Windows OpenSSH, macOS's /usr/bin/ssh) to one device's host. What the user's ssh settings say about an alias comes through ssh_hosts.rs; ssh itself runs with `-F none`, so the user's own forwards never collide with the app's. BatchMode means nothing ever waits for a password or a question. On macOS and Linux one connection carries everything (ControlMaster); Windows OpenSSH cannot share one, so there each step is a login of its own.
 
 use crate::banks::State;
-use crate::connection::Cloud;
+use crate::connection::{self, Cloud};
 use crate::ssh_hosts::{self, Resolved};
+use crate::tunnel::READER_NEEDED;
 use crate::{install, process};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -23,16 +24,12 @@ const OWN: [&str; 7] = [
     "GSSAPIAuthentication=no",
     "LogLevel=ERROR",
 ];
-/// Where host_setup.sh puts the host's paperbank; a paperbank the user has on PATH goes first.
-const WITH_OURS: &str = "PATH=\"$PATH:$HOME/.local/share/paperbank/env/bin\"";
 const SETUP: &str = include_str!("host_setup.sh");
-/// paperbank's self-update (src/paperbank/selfupdate.py), carried in the app so a paperbank too old to have it is updated too.
-const SELF_UPDATE: &str = include_str!("../../src/paperbank/selfupdate.py");
 
 /// Why a device is not connected, as the page words it (web/src/ui/BankGate.tsx).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trouble {
-    /// ssh, login, nokey, network, key, hostkey, changed, missing, offline or serve.
+    /// ssh, login, nokey, network, key, hostkey, changed, offline or serve.
     pub why: &'static str,
     pub error: String,
     /// A command that helps.
@@ -55,6 +52,20 @@ impl From<Trouble> for State {
         let again = trouble.may_pass();
         State::Failed { error: trouble.error, why: trouble.why, help: trouble.help, again }
     }
+}
+
+/// What the host answers (src/paperbank/hosting.py): the reader's port, the library it serves, and why an older paperbank serves it, if one does.
+#[derive(Debug, serde::Deserialize)]
+pub struct Served {
+    pub port: u16,
+    pub root: String,
+    pub old: Option<String>,
+}
+
+enum Answer {
+    Served(Served),
+    /// The host's platform as uv names it, for the files to be fetched here and sent.
+    NoInternet(String),
 }
 
 /// A device's host as its settings stand now: an alias is asked of ssh each time, a host typed by hand is taken as it is.
@@ -156,46 +167,29 @@ impl Host {
         Trouble { why, error: if said.trim().is_empty() { format!("ssh to {} ended without a word.", self.at.alias) } else { tail(said) }, help }
     }
 
-    /// Start or find the reader on the host; its port. A reader busy with a paper it has just opened can miss its own `serve --ensure`, which then takes the port for another service's: that is asked again.
-    pub fn ensure_serve(&self) -> Result<u16, Trouble> {
-        for _ in 0..3 {
-            match self.ask_serve() {
-                Err(trouble) if trouble.error.contains("\"port_taken\"") => std::thread::sleep(Duration::from_secs(3)),
-                answer => return answer,
-            }
+    /// The port of the reader that a start command of the user's own gives; None when it gives none.
+    fn started_by_hand(&self) -> Option<u16> {
+        if self.serve.trim().is_empty() || self.serve == connection::default_serve() {
+            return None;
         }
-        self.ask_serve()
-    }
-
-    /// The port in the envelope `paperbank serve --ensure` prints on the host.
-    fn ask_serve(&self) -> Result<u16, Trouble> {
         let mut child = self
             .over()
             .arg(&self.at.alias)
-            .arg(format!("bash -lc '{WITH_OURS}; {}'", self.serve))
+            .arg(format!("bash -lc '{}'", self.serve))
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
+            .stderr(Stdio::null())
             .spawn()
-            .map_err(|e| cannot_run(&self.program, e))?;
+            .ok()?;
         let deadline = Instant::now() + ANSWER;
         while matches!(child.try_wait(), Ok(None)) {
             if Instant::now() > deadline {
                 process::stop(&mut child);
-                return Err(Trouble::new("serve", format!("\"{}\" gave no answer on {} in {} s.", self.serve, self.at.alias, ANSWER.as_secs())));
+                return None;
             }
             std::thread::sleep(Duration::from_millis(50));
         }
-        let done = child.wait_with_output().map_err(|e| Trouble::new("serve", e.to_string()))?;
-        let out = String::from_utf8_lossy(&done.stdout);
-        let err = String::from_utf8_lossy(&done.stderr);
-        if let Some(port) = served_port(&out) {
-            return Ok(port);
-        }
-        if done.status.code() == Some(255) {
-            return Err(self.refused(&err));
-        }
-        let missing = done.status.code() == Some(127) || out.contains("\"no_config\"");
-        Err(Trouble::new(if missing { "missing" } else { "serve" }, format!("{}{}", tail(&out), tail(&err))))
+        let done = child.wait_with_output().ok()?;
+        envelope(&String::from_utf8_lossy(&done.stdout))?.get("data")?.get("port")?.as_u64().map(|port| port as u16)
     }
 
     /// Forward `local` on this machine's loopback to the host's `remote` reader port: on the open connection, or, where none is shared, by an ssh of its own that is handed back.
@@ -218,17 +212,22 @@ impl Host {
         Err(Trouble::new("network", format!("ssh could not forward a port to {}: {}", self.at.alias, tail(&String::from_utf8_lossy(&done.stderr)))))
     }
 
-    /// Put paperbank into the home folder on the host, or bring the one the app put there to this app's version (a paperbank of the user's own is left as it is); `step` hears what is being done.
-    pub fn set_up(&self, step: &dyn Fn(&str)) -> Result<(), Trouble> {
-        let Some(build) = self.run_setup(step)? else { return Ok(()) };
+    /// The user's library on the host, served by a paperbank as new as this app: put there when the host has none or an older one, which is moved over (host_setup.sh, then hosting.py on the host). `root` is the library saved for the device, `tell` hears what is being done.
+    pub fn ready(&self, root: &str, tell: &dyn Fn(State)) -> Result<Served, Trouble> {
+        let asked = serde_json::json!({"version": install::VERSION, "reader": READER_NEEDED, "root": root, "port": self.started_by_hand()}).to_string();
+        let build = match self.run_setup(&asked, tell)? {
+            Answer::Served(served) => return Ok(served),
+            Answer::NoInternet(build) => build,
+        };
         let offline = |error: String| Trouble::new("offline", error);
-        let folder = install::for_host(&build, step).map_err(offline)?;
-        let sent = self.send(&folder, step);
+        let step = |step: &str| tell(State::Installing { step: step.to_string() });
+        let folder = install::for_host(&build, &step).map_err(offline)?;
+        let sent = self.send(&folder, &step);
         let _ = std::fs::remove_dir_all(&folder);
         sent.map_err(offline)?;
-        match self.run_setup(step)? {
-            None => Ok(()),
-            Some(_) => Err(offline("The files sent to the host were not found there.".into())),
+        match self.run_setup(&asked, tell)? {
+            Answer::Served(served) => Ok(served),
+            Answer::NoInternet(_) => Err(offline("The files sent to the host were not found there.".into())),
         }
     }
 
@@ -273,9 +272,9 @@ impl Host {
         Err(format!("The files could not be sent to {}: {}", self.at.alias, tail(&String::from_utf8_lossy(&done.stderr))))
     }
 
-    /// Run host_setup.sh; a host without internet answers with its platform, for the files to be sent.
-    fn run_setup(&self, step: &dyn Fn(&str)) -> Result<Option<String>, Trouble> {
-        let script = format!("VERSION={}\nSOURCE={}\n{WITH_OURS}\n{SETUP}", install::VERSION, install::SOURCE).replace('\r', "");
+    fn run_setup(&self, asked: &str, tell: &dyn Fn(State)) -> Result<Answer, Trouble> {
+        let asked = asked.replace('\'', "'\\''");
+        let script = format!("VERSION={}\nSOURCE={}\nASKED='{asked}'\n{SETUP}", install::VERSION, install::SOURCE).replace('\r', "");
         let mut child = self
             .over()
             .args([&self.at.alias, "bash -ls"])
@@ -294,63 +293,39 @@ impl Host {
             words
         });
         let mut told = String::new();
-        let mut done = false;
         let mut cannot = String::new();
         for line in BufReader::new(child.stdout.take().expect("stdout is piped")).lines().map_while(Result::ok) {
             if let Some(what) = line.strip_prefix("paperbank-step ") {
-                step(what);
+                tell(State::Installing { step: what.to_string() });
+            } else if let Some(what) = line.strip_prefix("paperbank-update ") {
+                tell(State::Updating { step: what.to_string() });
             } else if let Some(what) = line.strip_prefix("paperbank-cannot ") {
                 cannot = what.to_string();
-            } else if line == "paperbank-done" {
-                done = true;
             } else {
                 told.push_str(&line);
                 told.push('\n');
             }
         }
-        let _ = child.wait();
+        let status = child.wait().ok().and_then(|status| status.code());
         let words = words.join().unwrap_or_default();
         if let Some(system) = cannot.strip_prefix("platform ") {
             return Err(Trouble::new("serve", format!("paperbank cannot be set up from here on {system}. Install it there by hand (pip install), then reconnect.")));
         }
         if let Some(build) = cannot.strip_prefix("internet ") {
-            return Ok(Some(build.to_string()));
+            return Ok(Answer::NoInternet(build.to_string()));
         }
-        if !done {
-            return Err(Trouble::new("serve", format!("Setting up paperbank on {} stopped:\n{}{}", self.at.alias, tail(&told), tail(&words))));
+        if status == Some(255) {
+            return Err(self.refused(&words));
         }
-        Ok(None)
-    }
-
-    /// Update the host's own paperbank to the newest on GitHub and restart its reader: the self-update script is piped to the Python that runs it (read from the first line of the program the start command names). Its JSON envelope is the answer; a refusal comes back as its words.
-    pub fn update(&self) -> Result<(), String> {
-        let program = self.serve.split_whitespace().next().unwrap_or("paperbank");
-        let remote = format!("bash -lc '{WITH_OURS}; p=$(command -v {program}) && py=$(sed -n \"1s/^#!//p\" \"$(readlink -f \"$p\")\") && exec $py - --restart'");
-        let mut child = self
-            .over()
-            .arg(&self.at.alias)
-            .arg(remote)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("cannot run ssh: {e}"))?;
-        child.stdin.take().ok_or("no stdin for ssh")?.write_all(SELF_UPDATE.as_bytes()).map_err(|e| e.to_string())?;
-        let done = child.wait_with_output().map_err(|e| e.to_string())?;
-        let out = String::from_utf8_lossy(&done.stdout).to_string();
-        let last = out.lines().rev().find(|line| line.trim_start().starts_with('{')).unwrap_or("");
-        let value: serde_json::Value = serde_json::from_str(last)
-            .map_err(|_| format!("paperbank update on {} printed no answer: {}", self.at.alias, tail(&String::from_utf8_lossy(&done.stderr))))?;
-        if value.get("ok").and_then(|ok| ok.as_bool()) == Some(true) {
-            return Ok(());
+        let answer = envelope(&told).unwrap_or_default();
+        if let Ok(served) = serde_json::from_value(answer["data"].clone()) {
+            return Ok(Answer::Served(served));
         }
-        let error = value.get("error").cloned().unwrap_or_default();
-        Err(format!(
-            "paperbank on {} could not update itself: needs {}; {}",
-            self.at.alias,
-            error.get("missing").and_then(|m| m.as_str()).unwrap_or("?"),
-            error.get("fix").and_then(|f| f.as_str()).unwrap_or("")
-        ))
+        let error = match (answer["error"]["missing"].as_str(), answer["error"]["fix"].as_str()) {
+            (Some(missing), Some(fix)) => format!("It needs {missing}.\n{fix}"),
+            _ => format!("Setting up paperbank on {} stopped:\n{}{}", self.at.alias, tail(&told), tail(&words)),
+        };
+        Err(Trouble::new("serve", error))
     }
 }
 
@@ -394,16 +369,9 @@ fn why(said: &str) -> &'static str {
     }
 }
 
-/// The port in the last line that is serve's JSON envelope, past whatever the login shell printed.
-pub fn served_port(text: &str) -> Option<u16> {
-    text.lines().rev().find_map(|line| {
-        let value: serde_json::Value = serde_json::from_str(line.trim()).ok()?;
-        if value.get("ok")?.as_bool()? {
-            value.get("data")?.get("port")?.as_u64().map(|p| p as u16)
-        } else {
-            None
-        }
-    })
+/// The JSON envelope a paperbank command printed last, past whatever the login shell printed.
+fn envelope(text: &str) -> Option<serde_json::Value> {
+    text.lines().rev().find_map(|line| serde_json::from_str::<serde_json::Value>(line.trim()).ok().filter(|value| value["ok"].is_boolean()))
 }
 
 fn tail(text: &str) -> String {
@@ -417,10 +385,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn port_is_read_past_login_output() {
-        let text = "Welcome\n{\"ok\": true, \"command\": \"serve\", \"data\": {\"port\": 8890, \"state\": \"already-running\"}}\n";
-        assert_eq!(served_port(text), Some(8890));
-        assert_eq!(served_port("{\"ok\": false}"), None);
+    fn the_answer_is_read_past_login_output() {
+        let text = "Welcome\n{\"ok\": true, \"command\": \"serve\", \"data\": {\"port\": 8890, \"root\": \"/h/papers\", \"old\": null}}\nbye\n";
+        let served: Served = serde_json::from_value(envelope(text).unwrap()["data"].clone()).unwrap();
+        assert_eq!((served.port, served.root.as_str(), served.old), (8890, "/h/papers", None));
+        assert!(envelope("Welcome\n{}\n12").is_none());
     }
 
     #[test]

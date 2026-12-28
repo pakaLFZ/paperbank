@@ -1,0 +1,1 @@
+"""paperbank and Zotero, both ways: a Zotero library's PDFs, marks and notes filed into paperbank (`library`, `marks`, `importer`), and paperbank's papers, marks and notes written as a folder Zotero imports (`export`)."""

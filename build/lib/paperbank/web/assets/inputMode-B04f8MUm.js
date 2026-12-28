@@ -1,0 +1,1 @@
+var e=new Set([`Tab`,`ArrowUp`,`ArrowDown`,`ArrowLeft`,`ArrowRight`,`Home`,`End`]);function t(){let t=document.documentElement;t.dataset.input=`pointer`,window.addEventListener(`pointerdown`,()=>t.dataset.input=`pointer`,!0),window.addEventListener(`keydown`,n=>{e.has(n.key)&&(t.dataset.input=`keyboard`)},!0)}export{t as followInputMode};

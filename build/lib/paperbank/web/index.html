@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>paperbank</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 14.3C3.85 11 4.15 8 4 4.8C3.95 3 4.9 2.05 6.7 2C10.5 1.85 14.5 2.2 18.2 2C19.7 1.95 20.15 2.6 20.1 4C19.9 9.5 20.25 15 20 20C19.9 21.5 19.3 22.05 17.9 22C14 21.85 10.3 22.2 6.7 22C5 21.9 4 21.1 4 19.6C4 18.1 5 17.2 6.7 17.1C10 16.95 13.3 17.25 16.8 17' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <script>
+      try {
+        const saved = localStorage.getItem("paperbank.theme");
+        const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+        if (dark) document.documentElement.dataset.theme = "dark";
+      } catch {}
+    </script>
+    <script>
+      /* Never a silent white window: until the app has drawn itself (window.paperbankStarted), any error, or a start that takes over 20 s, is written into the page with this computer's web engine, so the reader can say what failed. */
+      (function () {
+        var problems = [];
+        function engine() {
+          var safari = /Version\/([\d.]+)/.exec(navigator.userAgent);
+          return safari ? "Safari " + safari[1] + " web engine" : navigator.userAgent;
+        }
+        function show(title) {
+          if (window.paperbankStarted) return;
+          var root = document.getElementById("root");
+          if (!root) return;
+          root.innerHTML = "";
+          var box = document.createElement("div");
+          box.style.cssText = "max-width:560px;margin:15vh auto;padding:0 24px;font:14px/1.5 -apple-system,system-ui,sans-serif;color:#333";
+          var head = document.createElement("p");
+          head.style.cssText = "font-size:17px;font-weight:600;margin:0 0 8px";
+          head.textContent = title;
+          var body = document.createElement("p");
+          body.textContent = "This computer's " + engine() + " could not run it. Updating macOS (or Safari, which updates the web engine apps use) usually fixes this. If it does not, send this page to the developers.";
+          var detail = document.createElement("pre");
+          detail.style.cssText = "white-space:pre-wrap;font:12px ui-monospace,monospace;color:#666;margin-top:12px";
+          detail.textContent = problems.join("\n") || "(no error was reported)";
+          box.append(head, body, detail);
+          root.append(box);
+        }
+        function described(error) {
+          if (!error || typeof error !== "object") return String(error);
+          return (error.name || "Error") + ": " + (error.message || "") + (error.stack ? "\n" + error.stack : "");
+        }
+        window.paperbankFailed = function (error) {
+          problems.push(described(error));
+          show("paperbank could not start");
+        };
+        window.addEventListener("error", function (event) {
+          problems.push(event.error ? described(event.error) : String(event.message));
+          show("paperbank could not start");
+        });
+        window.addEventListener("unhandledrejection", function (event) {
+          problems.push(described(event.reason));
+          show("paperbank could not start");
+        });
+        setTimeout(function () {
+          show("paperbank is taking long to start");
+        }, 20000);
+      })();
+    </script>
+    <script type="module" crossorigin src="/assets/index-BgLixm8p.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-CBH4Rk9U.css">
+  </head>
+  <body>
+    <div id="root"><p style="margin:20vh auto;text-align:center;font:14px -apple-system,system-ui,sans-serif;color:var(--color-ink-faint,#6b6b6b)">Starting paperbank…</p></div>
+  </body>
+</html>
