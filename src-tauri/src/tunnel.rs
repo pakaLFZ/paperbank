@@ -1,4 +1,4 @@
-//! An ssh device: the reader on its host, reached through ssh on the bank's loopback port, which never changes while the app runs, so the page's server address stays valid. A connection that drops is made again: at once when it had lasted, then after pauses that grow, and only while a window shows the device, since some hosts bar an address that connects too often. What only the user can settle (a host key, a refused key, setting paperbank up) waits for the user.
+//! An ssh device: the reader on its host, reached through ssh on the bank's loopback port, which never changes while the app runs, so the page's server address stays valid. A connection that drops is made again: at once when it had lasted, then after pauses that grow, and only while a window shows the device, since some hosts bar an address that connects too often. What only the user can settle (a host key, a refused key) waits for the user; a paperbank as new as the app is put there without a question.
 
 use crate::banks::{Bank, State};
 use crate::connection::Cloud;
@@ -26,24 +26,21 @@ pub struct Tunnel {
     /// The ssh that holds the connection.
     link: Mutex<Option<Child>>,
     closing: AtomicBool,
-    /// The user said yes to setting paperbank up, or updating it, on the host.
-    setting_up: AtomicBool,
-    /// Whether this run of the app has already asked the host's paperbank to update itself.
-    updated: AtomicBool,
+    /// Hears which library the host served.
+    found: Box<dyn Fn(&str) + Send + Sync>,
     woken: Mutex<bool>,
     wake: Condvar,
 }
 
 impl Tunnel {
     /// Connect in the background and keep the connection up until `close`.
-    pub fn start(bank: Arc<Bank>, conn: Cloud) -> Arc<Tunnel> {
+    pub fn start(bank: Arc<Bank>, conn: Cloud, found: Box<dyn Fn(&str) + Send + Sync>) -> Arc<Tunnel> {
         let tunnel = Arc::new(Tunnel {
             bank,
             conn,
             link: Mutex::new(None),
             closing: AtomicBool::new(false),
-            setting_up: AtomicBool::new(false),
-            updated: AtomicBool::new(false),
+            found,
             woken: Mutex::new(false),
             wake: Condvar::new(),
         });
@@ -57,9 +54,9 @@ impl Tunnel {
         while !self.closed() {
             self.tell(State::Connecting);
             let trouble = match self.connect() {
-                Ok(reader) => {
+                Ok(ready) => {
                     let since = Instant::now();
-                    self.tell(State::Ready { reader, old: reader < READER_NEEDED });
+                    self.tell(ready);
                     let asked = self.watch();
                     if asked {
                         continue;
@@ -75,9 +72,7 @@ impl Tunnel {
                 }
                 Err(trouble) => trouble,
             };
-            if trouble.why != "missing" {
-                self.hang_up();
-            }
+            self.hang_up();
             let again = trouble.may_pass();
             self.tell(trouble.into());
             self.rest(if again { Some(pause) } else { None });
@@ -86,38 +81,16 @@ impl Tunnel {
         self.hang_up();
     }
 
-    fn connect(&self) -> Result<u64, Trouble> {
+    /// The library served by a reader as new as the app, answering on the bank's port.
+    fn connect(&self) -> Result<State, Trouble> {
         let host = Host::new(&self.conn, &self.bank.port.to_string())?;
         if SHARED && self.ended() {
             *self.link.lock().unwrap() = Some(host.open()?);
             host.opened(&|| self.ended())?;
         }
-        let asked = self.setting_up.swap(false, Ordering::SeqCst);
-        if asked {
-            self.tell(State::Installing { step: "looking at what is there".into() });
-            host.set_up(&|step| self.tell(State::Installing { step: step.to_string() }))?;
-            self.tell(State::Connecting);
-        }
-        let reader = self.reach(&host)?;
-        if reader < READER_NEEDED && (asked || self.conn.alias.is_empty()) && !self.updated.swap(true, Ordering::SeqCst) {
-            self.tell(State::Updating);
-            match host.update() {
-                Ok(()) => {
-                    if !SHARED {
-                        self.hang_up();
-                    }
-                    return self.reach(&host);
-                }
-                Err(error) => eprintln!("{error}"),
-            }
-        }
-        Ok(reader)
-    }
-
-    /// The reader started or found and answering on the bank's port; its version.
-    fn reach(&self, host: &Host) -> Result<u64, Trouble> {
-        let remote = host.ensure_serve()?;
-        if let Some(child) = host.forward(self.bank.port, remote)? {
+        let served = host.ready(&self.conn.root, &|state| self.tell(state))?;
+        self.tell(State::Connecting);
+        if let Some(child) = host.forward(self.bank.port, served.port)? {
             *self.link.lock().unwrap() = Some(child);
         }
         let deadline = Instant::now() + REACH;
@@ -126,7 +99,8 @@ impl Tunnel {
                 return Err(Trouble::new("network", "The ssh connection ended as it began."));
             }
             if let Some(reader) = ping(self.bank.port) {
-                return Ok(reader);
+                (self.found)(&served.root);
+                return Ok(State::Ready { reader, old: served.old });
             }
             std::thread::sleep(Duration::from_millis(300));
         }
@@ -176,12 +150,6 @@ impl Tunnel {
         self.wake.notify_all();
     }
 
-    /// Set paperbank up on the host, or update it there, as the user agreed to.
-    pub fn set_up(&self) {
-        self.setting_up.store(true, Ordering::SeqCst);
-        self.call();
-    }
-
     fn closed(&self) -> bool {
         self.closing.load(Ordering::SeqCst)
     }
@@ -216,7 +184,7 @@ impl Tunnel {
     }
 }
 
-/// The reader version (`READER_VERSION` in src/paperbank/serve.py) this app's pages need. An older reader on a host typed by hand is updated once per run of the app; on a host from the ssh settings the window asks first.
+/// The reader version (`READER_VERSION` in src/paperbank/serve.py) this app's pages need. A host whose reader is older is brought to the app's version as it is opened (src/paperbank/hosting.py).
 pub const READER_NEEDED: u64 = 6;
 
 /// The reader version from `GET /api/ping` on a loopback port, or None when no paperbank answers there.
@@ -256,23 +224,21 @@ mod tests {
         }
     }
 
-    /// Against a real host with no paperbank for the user: `PAPERBANK_TEST_ALIAS=<alias> PAPERBANK_TEST_SSH=<ssh program> cargo test -- --ignored --nocapture real_host`.
+    /// Against a real host, whatever is there for the user: `PAPERBANK_TEST_ALIAS=<alias> PAPERBANK_TEST_SSH=<ssh program> cargo test -- --ignored --nocapture real_host`.
     #[test]
     #[ignore]
-    fn a_real_host_is_set_up_dropped_and_found_again() {
+    fn a_real_host_is_made_ready_dropped_and_found_again() {
         let conn = Cloud {
             alias: std::env::var("PAPERBANK_TEST_ALIAS").expect("PAPERBANK_TEST_ALIAS"),
             ssh: std::env::var("PAPERBANK_TEST_SSH").ok(),
             serve: "paperbank serve --ensure".into(),
+            root: std::env::var("PAPERBANK_TEST_ROOT").unwrap_or_default(),
             ..Cloud::default()
         };
         let bank = Arc::new(Bank::new("test", "", "ssh").unwrap());
         bank.show(true);
-        let tunnel = Tunnel::start(Arc::clone(&bank), conn);
-        assert_eq!(until(&bank, "failed", 60)["why"], "missing");
-        tunnel.set_up();
-        until(&bank, "installing", 5);
-        assert_eq!(until(&bank, "ready", 300)["old"], false);
+        let tunnel = Tunnel::start(Arc::clone(&bank), conn, Box::new(|root| eprintln!("the library is {root}")));
+        assert!(until(&bank, "ready", 300)["old"].is_null());
         assert_eq!(ping(bank.port), Some(READER_NEEDED));
         tunnel.hang_up();
         assert_eq!(until(&bank, "failed", 10)["again"], true);

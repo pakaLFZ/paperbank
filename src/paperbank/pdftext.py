@@ -12,26 +12,41 @@ import os
 import subprocess
 import sys
 from importlib.metadata import version
+from pathlib import Path
 
 from .refusal import Refusal
 from .portable import utf8_env
 
 MODULES = {"docling": "docling", "pymupdf": "pymupdf"}
+# The Python of an older paperbank on the same host that has docling when this one has not (hosting.py writes it).
+LENT = Path(sys.prefix) / "docling-python"
 
 
 def available(engine: str) -> bool:
     return engine in MODULES and importlib.util.find_spec(MODULES[engine]) is not None
 
 
+def python_for(engine: str) -> str | None:
+    """The Python that runs this engine, or None."""
+    if available(engine):
+        return sys.executable
+    if engine == "docling" and LENT.is_file() and Path(LENT.read_text(encoding="utf-8")).is_file():
+        return LENT.read_text(encoding="utf-8")
+    return None
+
+
 def require(engine: str) -> None:
     if engine not in MODULES:
         raise Refusal("unknown_engine", f"one of {sorted(MODULES)}", "set \"engine\" in the paperbank config")
-    if not available(engine):
+    if not python_for(engine):
         raise Refusal("missing_extra", f"the {engine} text engine", f"pip install 'paperbank[{engine}]'")
 
 
 def engine_version(engine: str) -> str:
-    return f"{engine} {version(MODULES[engine])}"
+    if available(engine):
+        return f"{engine} {version(MODULES[engine])}"
+    asked = [python_for(engine), "-c", f"from importlib.metadata import version; print(version({MODULES[engine]!r}))"]
+    return f"{engine} {subprocess.run(asked, capture_output=True, text=True, check=True).stdout.strip()}"
 
 
 def extract(pdf_path: str, engine: str, timeout_s: float, threads: int) -> tuple[list[str], str]:
@@ -40,10 +55,13 @@ def extract(pdf_path: str, engine: str, timeout_s: float, threads: int) -> tuple
     Raises RuntimeError on failure or timeout.
     """
     require(engine)
+    child = ["-m", "paperbank.pdftext_child"]
+    if not available(engine):
+        child = ["-I", "-X", "utf8", str(Path(__file__).with_name("pdftext_child.py"))]
     env = {**os.environ, "OMP_NUM_THREADS": str(threads), "MKL_NUM_THREADS": str(threads),
            "TORCH_NUM_THREADS": str(threads), "TOKENIZERS_PARALLELISM": "false"}
     try:
-        done = subprocess.run([sys.executable, "-m", "paperbank.pdftext_child", engine, pdf_path, str(threads)],
+        done = subprocess.run([python_for(engine), *child, engine, pdf_path, str(threads)],
                               capture_output=True, text=True, encoding="utf-8", timeout=timeout_s, env=utf8_env(env),
                               stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:

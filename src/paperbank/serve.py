@@ -2,7 +2,7 @@
 the PDFs. The library folders are only read; the reader writes nothing but <root>/notes/ and the page pictures in
 <root>/cache/pages/ (pagepics.py).
 
-  GET /api/ping                       {"service": "paperbank", "reader", "loads", "apps"}: loads = browser page loads on this port
+  GET /api/ping                       {"service": "paperbank", "version", "reader", "loads", "apps"}: loads = browser page loads on this port
                                       so far; apps = desktop apps following its event stream now
   GET /api/filter?q=<filter json>     papers
   GET /api/search?q=<words>&exact=1   page hits
@@ -31,6 +31,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from . import __version__
 from . import csl as csl_mod
 from . import index as index_mod
 from . import search as search_mod
@@ -253,7 +254,7 @@ def make_handler(store: Store, loads: Loads | None = None):
             if reader.handle(self, "GET", path, args, {}, store, conn):
                 return None
             if path == "/api/ping":
-                return self.json({"service": "paperbank", "reader": READER_VERSION, "root": str(store.root), "loads": loads.counts.get(self.server.server_address[1], 0),
+                return self.json({"service": "paperbank", "version": __version__, "reader": READER_VERSION, "root": str(store.root), "loads": loads.counts.get(self.server.server_address[1], 0),
                                   "apps": reader.apps(self.server.server_address[1])})
             if path == "/api/filter":
                 return self.json(search_mod.filter_papers(conn, json.loads(args.get("q", "{}")), 200))

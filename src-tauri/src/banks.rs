@@ -13,10 +13,10 @@ pub enum State {
     /// An ssh device the app has not contacted: it waits until a window shows it or something needs it.
     Idle,
     Connecting,
-    Updating,
+    Updating { step: String },
     Installing { step: String },
-    /// `old`: the reader is older than the app's pages need.
-    Ready { reader: u64, old: bool },
+    /// `old`: why the reader is still an older one, when it could not be moved to the app's version.
+    Ready { reader: u64, old: Option<String> },
     /// `why` says which kind of failure it is (ssh.rs, Trouble; "" for a local library), `help` holds a command that helps, `again` whether the app tries again by itself.
     Failed { error: String, why: &'static str, help: Option<String>, again: bool },
 }

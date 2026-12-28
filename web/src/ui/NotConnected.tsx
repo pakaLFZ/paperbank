@@ -1,7 +1,7 @@
 import { Check, ChevronDown, ChevronRight, Copy } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useEffect, useState } from "react";
-import { BANK, connectionGet, deviceName, hostKeyScan, hostKeyTrust, retryBank, setUpBank, type BankState, type HostKey, type SshPlace, type Why } from "./banks";
+import { BANK, connectionGet, deviceName, hostKeyScan, hostKeyTrust, retryBank, type BankState, type HostKey, type SshPlace, type Why } from "./banks";
 import { IconButton } from "./controls";
 import { DeviceList } from "./DeviceList";
 import { SetupGuide } from "./SetupGuide";
@@ -18,10 +18,17 @@ const WHAT: Record<Why, string> = {
   key: "The host refused the login.",
   hostkey: "This computer has not met this host before.",
   changed: "The host shows another key than the one this computer knows. Ask whoever runs it why before you go on.",
-  missing: "",
   offline: "The host has no internet, and sending paperbank there from this computer did not work.",
   serve: "The login worked, but paperbank did not start there.",
 };
+
+/** What is being done for a device that is not there yet. */
+export function underWay(state: BankState | null | undefined, name: string): string {
+  const step = state?.step ? `: ${state.step}` : "";
+  if (state?.state === "installing") return `Setting up paperbank on ${name}${step}`;
+  if (state?.state === "updating") return `Updating paperbank on ${name}${step}`;
+  return `Connecting to ${name}`;
+}
 
 export function ChangeDevice() {
   return (
@@ -95,23 +102,21 @@ function NewHostKey({ bank }: { bank: string }) {
 }
 
 /**
- * What the window says when its device is not connected, or asks before it can be: in a few words, with Reconnect and Change device always there, and the connection's settings and ssh's own words folded below.
+ * What the window says when its device is not connected: in a few words, with Reconnect and Change device always there, and the connection's settings and ssh's own words folded below.
  */
-export function NotConnected({ state, trying = false, onAsIs }: { state: BankState; trying?: boolean; onAsIs: () => void }) {
+export function NotConnected({ state, trying = false }: { state: BankState; trying?: boolean }) {
   const [open, setOpen] = useState(false);
   const [problem, setProblem] = useState("");
   const name = BANK ? deviceName(BANK) : "the library";
   const why = state.why ?? "";
-  const old = state.state === "ready";
-  const asks = old || why === "missing";
   const run = (does: Promise<void>) => void does.catch((reason) => setProblem(String(reason)));
   return (
     <div className="flex flex-col gap-3 text-center text-[14px] leading-relaxed">
       <p className="text-[15px] font-medium text-[var(--color-ink)]">
-        {old ? `Update paperbank on ${name}?` : why === "missing" ? `Set up paperbank on ${name}?` : `${name} is not connected`}
+        {name} is not connected
       </p>
       <p className="text-[var(--color-ink-muted)]">
-        {old ? "The one there is older than this app needs." : why === "missing" ? "It goes into your home folder there, no admin rights needed." : WHAT[why]}
+        {WHAT[why]}
         {trying ? " Connecting…" : state.again ? " It keeps trying." : ""}
       </p>
       {state.help ? (
@@ -123,20 +128,16 @@ export function NotConnected({ state, trying = false, onAsIs }: { state: BankSta
       {why === "hostkey" ? <NewHostKey bank={state.key} /> : null}
       {problem ? <p className="text-[var(--color-danger)]">{problem}</p> : null}
       <div className="flex flex-wrap justify-center gap-1.5">
-        {asks ? <button type="button" disabled={trying} onClick={() => run(setUpBank(state.key))} className={PRIMARY}>{old ? "Update" : "Set up"}</button> : null}
-        {old ? <button type="button" onClick={onAsIs} className={QUIET}>Open it as it is</button> : null}
-        {old ? null : <button type="button" disabled={trying} onClick={() => run(retryBank(state.key))} className={asks || why === "hostkey" ? QUIET : PRIMARY}>Reconnect</button>}
+        <button type="button" disabled={trying} onClick={() => run(retryBank(state.key))} className={why === "hostkey" ? QUIET : PRIMARY}>Reconnect</button>
         <ChangeDevice />
       </div>
-      {old ? null : (
-        <div className="text-left">
-          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`${QUIET} mx-auto flex items-center gap-1`}>
-            {open ? <ChevronDown size={14} strokeWidth={1.7} /> : <ChevronRight size={14} strokeWidth={1.7} />}
-            Connection settings
-          </button>
-          {open ? <SetupGuide bank={state.key} why={why} error={state.error ?? ""} /> : null}
-        </div>
-      )}
+      <div className="text-left">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`${QUIET} mx-auto flex items-center gap-1`}>
+          {open ? <ChevronDown size={14} strokeWidth={1.7} /> : <ChevronRight size={14} strokeWidth={1.7} />}
+          Connection settings
+        </button>
+        {open ? <SetupGuide bank={state.key} why={why} error={state.error ?? ""} /> : null}
+      </div>
     </div>
   );
 }

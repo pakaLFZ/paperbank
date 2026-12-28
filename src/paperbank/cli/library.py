@@ -111,6 +111,10 @@ def cmd_backup(args) -> dict:
 
 
 def cmd_serve(args) -> dict:
+    if args.for_app:
+        from .. import hosting
+
+        return hosting.ready(json.loads(args.for_app))
     cfg, store = open_store()
     port = args.port or cfg["port"]
     if args.ensure:

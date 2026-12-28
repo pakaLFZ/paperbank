@@ -2,7 +2,7 @@
 //! Devices): a library on an ssh host (its `paperbank serve` forwarded here over ssh) or a library in a folder on this
 //! machine (a local `paperbank serve`). The window opens at once; the device it shows connects in the background, each device on its own fixed loopback port,
 //! and the page shows how each stands (`bank_states`), asks for another try (`bank_retry`) and reads and saves the
-//! connection settings from its Settings page and its setup guide (`connection_get`, `connection_set`), says which device each window shows (`bank_use`), lists the hosts of the user's ssh settings (`ssh_hosts_found`), sets paperbank up on a host once the user agreed (`bank_set_up`), and shows and
+//! connection settings from its Settings page and its setup guide (`connection_get`, `connection_set`), says which device each window shows (`bank_use`), lists the hosts of the user's ssh settings (`ssh_hosts_found`), and shows and
 //! trusts a new host's key (`host_key_scan`, `host_key_trust`). The library is reached
 //! only through the servers' HTTP routes, as in a browser; commands are for the shell alone (spec/app/desktop.md).
 
@@ -69,15 +69,30 @@ impl Running {
         self.device = Some(device);
     }
 
-    /// Connect an ssh device: the user picked it, needs something of it, or pressed Reconnect.
-    fn contact(&mut self) {
+    /// Connect an ssh device: the user picked it, needs something of it, or pressed Reconnect. `keep` hears which library its host served.
+    fn contact(&mut self, keep: &Keep) {
         let Some(Device { place: Place::Ssh(cloud), .. }) = &self.device else { return };
         self.bank.set(State::Connecting);
         match connection::ssh_ready(cloud) {
-            Ok(cloud) => self.tunnel = Some(Tunnel::start(Arc::clone(&self.bank), cloud)),
+            Ok(cloud) => {
+                let (keep, id) = (Arc::clone(keep), self.bank.key.clone());
+                self.tunnel = Some(Tunnel::start(Arc::clone(&self.bank), cloud, Box::new(move |root| keep(&id, root))));
+            }
             Err(trouble) => self.bank.set(trouble.into()),
         }
     }
+}
+
+/// Keeps the library a host served with its device: the device's id, the library's folder.
+type Keep = Arc<dyn Fn(&str, &str) + Send + Sync>;
+
+fn keeper(app: &AppHandle) -> Keep {
+    let app = app.clone();
+    Arc::new(move |id, root| {
+        if let Err(error) = connection::keep_root(&app, id, root) {
+            eprintln!("{error}");
+        }
+    })
 }
 
 /// Where a local device's server keeps its files, by the device's id.
@@ -107,7 +122,8 @@ fn connection_get(app: AppHandle) -> Result<connection::Settings, String> {
 
 /// Save the Settings page's Devices section: one removed is stopped, one changed is reconnected if a window shows it; an ssh device added or changed otherwise waits until it is picked.
 #[tauri::command]
-fn connection_set(app: AppHandle, settings: connection::Settings) -> Result<(), String> {
+fn connection_set(app: AppHandle, mut settings: connection::Settings) -> Result<(), String> {
+    connection::forget_moved_roots(&connection::load_raw(&app)?, &mut settings);
     connection::save(&app, &settings)?;
     sync_devices(&app, false);
     Ok(())
@@ -152,17 +168,7 @@ fn bank_use(window: tauri::WebviewWindow, key: String) {
 fn mark_shown(app: &AppHandle) {
     let shell = app.state::<Shell>();
     let shown: Vec<String> = shell.shown.lock().unwrap().values().cloned().collect();
-    show(&mut shell.devices.lock().unwrap(), &shown);
-}
-
-/// The user agreed to set paperbank up, or to update it, on the device's host.
-#[tauri::command]
-fn bank_set_up(app: AppHandle, key: String) {
-    for running in app.state::<Shell>().devices.lock().unwrap().iter() {
-        if let (true, Some(tunnel)) = (running.bank.key == key, &running.tunnel) {
-            tunnel.set_up();
-        }
-    }
+    show(&mut shell.devices.lock().unwrap(), &shown, &keeper(app));
 }
 
 #[tauri::command]
@@ -175,7 +181,7 @@ fn bank_retry(app: AppHandle, key: String) {
             Ok(found) => match found.devices.iter().find(|device| device.id == key) {
                 Some(device) => {
                     running.start(device.clone(), &|id| connection::device_folder(&app, id));
-                    running.contact();
+                    running.contact(&keeper(&app));
                 }
                 None => running.bank.set(State::failed("This device is no longer in Settings, Devices.")),
             },
@@ -237,7 +243,7 @@ fn fit(devices: &mut Vec<Running>, settings: connection::Settings, all: bool, fo
                 Err(_) => continue,
             },
         };
-        if all || running.device.as_ref() != Some(&device) {
+        if all || !running.device.as_ref().is_some_and(|was| was.same(&device)) {
             running.start(device, folder);
         }
         kept.push(running);
@@ -249,12 +255,12 @@ fn fit(devices: &mut Vec<Running>, settings: connection::Settings, all: bool, fo
 }
 
 /// Mark the devices the windows show, and contact those of them that were not contacted yet.
-fn show(devices: &mut [Running], shown: &[String]) {
+fn show(devices: &mut [Running], shown: &[String], keep: &Keep) {
     for running in devices {
         let here = shown.contains(&running.bank.key);
         running.bank.show(here);
         if here && running.bank.is_idle() {
-            running.contact();
+            running.contact(keep);
         }
     }
 }
@@ -295,7 +301,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![bank_states, bank_retry, connection_get, connection_set, bank_use, bank_set_up, ssh_hosts_found, host_key_scan, host_key_trust, new_window])
+        .invoke_handler(tauri::generate_handler![bank_states, bank_retry, connection_get, connection_set, bank_use, ssh_hosts_found, host_key_scan, host_key_trust, new_window])
         .on_menu_event(|app, event| {
             if event.id() == NEW_WINDOW {
                 open_window(app, None);
@@ -381,6 +387,7 @@ mod tests {
             let cloud = Cloud { alias: name.into(), ssh: Some(ssh.to_string_lossy().into_owned()), ..Cloud::default() };
             settings.devices.push(Device { id: name.into(), name: String::new(), place: Place::Ssh(cloud) });
         }
+        let nobody: Keep = Arc::new(|_, _| ());
         let no_folder = |_: &str| Err("no local device here".to_string());
         let mut devices = Vec::new();
 
@@ -388,19 +395,19 @@ mod tests {
         std::thread::sleep(Duration::from_millis(500));
         assert!(calls(&folder).is_empty());
 
-        show(&mut devices, &["one".to_string()]);
+        show(&mut devices, &["one".to_string()], &nobody);
         until_failed(&devices[0]);
         assert_eq!(logins(&folder, "one"), 1);
         let other = serde_json::to_value(devices[1].bank.view()).unwrap();
         assert_eq!((&other["state"], &other["place"]), (&"idle".into(), &"two".into()));
 
-        show(&mut devices, &["two".to_string()]);
+        show(&mut devices, &["two".to_string()], &nobody);
         until_failed(&devices[1]);
         assert_eq!(logins(&folder, "two"), 1);
 
         settings.devices[2].name = "renamed".into();
         fit(&mut devices, settings, false, &no_folder);
-        show(&mut devices, &["two".to_string()]);
+        show(&mut devices, &["two".to_string()], &nobody);
         std::thread::sleep(Duration::from_millis(7500));
         assert_eq!(logins(&folder, "one"), 1, "a device no window shows is not tried again");
         assert_eq!(logins(&folder, "two"), 2, "the one shown is, after its pause");

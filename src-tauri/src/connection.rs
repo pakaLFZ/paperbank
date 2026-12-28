@@ -23,9 +23,12 @@ pub struct Cloud {
     /// The private key file; a leading ~ is the home folder; empty for ssh's own keys and the agent.
     #[serde(default = "default_key")]
     pub key: String,
-    /// Run on the host through `bash -lc`; it must print `paperbank serve --ensure`'s JSON envelope.
+    /// A start command of the user's own, run on the host through `bash -lc` before the app looks for the library: it must print `paperbank serve --ensure`'s JSON envelope. The default starts nothing; the app does.
     #[serde(default = "default_serve")]
     pub serve: String,
+    /// The library's folder on the host, as found at the last connection; empty before the first.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub root: String,
     /// The ssh program; plain `ssh` from PATH when absent (Windows OpenSSH, macOS's own).
     #[serde(default)]
     pub ssh: Option<String>,
@@ -78,6 +81,15 @@ pub struct Device {
 }
 
 impl Device {
+    /// Whether both are the same but for the library found on the host, which needs no new connection.
+    pub fn same(&self, other: &Device) -> bool {
+        let mut theirs = other.clone();
+        if let (Place::Ssh(mine), Place::Ssh(theirs)) = (&self.place, &mut theirs.place) {
+            theirs.root = mine.root.clone();
+        }
+        *self == theirs
+    }
+
     pub fn kind(&self) -> &'static str {
         match self.place {
             Place::Ssh(_) => "ssh",
@@ -141,7 +153,7 @@ pub fn check(settings: &Settings) -> Result<(), String> {
 fn default_key() -> String {
     "~/.ssh/id_ed25519".into()
 }
-fn default_serve() -> String {
+pub fn default_serve() -> String {
     "paperbank serve --ensure".into()
 }
 fn default_root() -> String {
@@ -177,6 +189,34 @@ pub fn save(app: &AppHandle, settings: &Settings) -> Result<(), String> {
     let path = file(app)?;
     let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
     std::fs::write(&path, text).map_err(|e| format!("cannot write {}: {e}", path.display()))
+}
+
+/// Keep the library found on a device's host with the device.
+pub fn keep_root(app: &AppHandle, id: &str, root: &str) -> Result<(), String> {
+    let mut settings = load_raw(app)?;
+    for device in &mut settings.devices {
+        if let (true, Place::Ssh(cloud)) = (device.id == id, &mut device.place) {
+            if cloud.root == root {
+                return Ok(());
+            }
+            cloud.root = root.to_string();
+        }
+    }
+    save(app, &settings)
+}
+
+/// A device whose host changed has not had its library found yet.
+pub fn forget_moved_roots(before: &Settings, after: &mut Settings) {
+    for device in &mut after.devices {
+        let Place::Ssh(cloud) = &mut device.place else { continue };
+        for was in &before.devices {
+            if let (true, Place::Ssh(was)) = (was.id == device.id, &was.place) {
+                if was.place() != cloud.place() && was.root == cloud.root {
+                    cloud.root = String::new();
+                }
+            }
+        }
+    }
 }
 
 /// The settings ready to use: paths with ~ expanded. An unreadable file is an error naming it.
@@ -246,6 +286,18 @@ mod tests {
         let written = serde_json::to_value(&read).unwrap();
         assert_eq!(written["devices"][0]["alias"], "lab");
         assert!(written["devices"][1].get("alias").is_none());
+    }
+
+    #[test]
+    fn a_library_found_on_a_host_is_forgotten_with_the_host() {
+        let before = parse(r#"{"devices": [{"id": "a", "kind": "ssh", "alias": "lab", "root": "/h/papers"}, {"id": "b", "kind": "ssh", "alias": "lab", "root": "/h/more"}]}"#).unwrap();
+        let mut after = before.clone();
+        if let Place::Ssh(cloud) = &mut after.devices[0].place {
+            cloud.alias = "cluster".into();
+        }
+        forget_moved_roots(&before, &mut after);
+        let roots: Vec<_> = after.devices.iter().map(|device| matches!(&device.place, Place::Ssh(cloud) if cloud.root.is_empty())).collect();
+        assert_eq!(roots, [true, false]);
     }
 
     #[test]

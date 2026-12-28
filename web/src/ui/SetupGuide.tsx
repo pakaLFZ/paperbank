@@ -8,7 +8,7 @@ const CLOUD = SSH_FIELDS;
 const LOCAL = LOCAL_FIELDS;
 const SSH = SSH_PROGRAM;
 
-const STEPS: Partial<Record<Why, Step>> = { login: "login", nokey: "key", key: "key", ssh: "ssh", serve: "serve", missing: "serve", offline: "serve" };
+const STEPS: Partial<Record<Why, Step>> = { login: "login", nokey: "key", key: "key", ssh: "ssh", serve: "serve", offline: "serve" };
 
 /** Which setting a failure points at (spec/app/desktop.md). */
 function failedStep(kind: Device["kind"], why: Why, error: string): Step | undefined {

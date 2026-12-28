@@ -10,9 +10,9 @@ import { kept } from "../settings/registry";
 import { retry } from "./retry";
 
 export type Bank = { key: string; label: string; kind?: "ssh" | "local"; server: string; place: string };
-export type BankState = Bank & { state: "idle" | "connecting" | "updating" | "installing" | "ready" | "failed"; reader?: number; old?: boolean; step?: string; error?: string; why?: Why; help?: string | null; again?: boolean };
+export type BankState = Bank & { state: "idle" | "connecting" | "updating" | "installing" | "ready" | "failed"; reader?: number; /** Why an older paperbank still serves this device, when the app could not move it to its own version. */ old?: string | null; step?: string; error?: string; why?: Why; help?: string | null; again?: boolean };
 /** Which kind of failure an ssh device met (src-tauri/src/ssh.rs, Trouble); "" for a library on this computer. */
-export type Why = "" | "ssh" | "login" | "nokey" | "network" | "key" | "hostkey" | "changed" | "missing" | "offline" | "serve";
+export type Why = "" | "ssh" | "login" | "nokey" | "network" | "key" | "hostkey" | "changed" | "offline" | "serve";
 
 const given = window as { __PAPERBANK_BANKS__?: Bank[]; __PAPERBANK_BANK__?: string };
 
@@ -33,7 +33,8 @@ async function shell<T>(command: string, args?: Record<string, unknown>): Promis
 export const bankStates = () => shell<BankState[]>("bank_states");
 
 /** connection.json, as the Settings page's Devices section edits it (src-tauri/src/connection.rs): a list of devices. */
-export type SshPlace = { kind: "ssh"; alias?: string; host: string; user: string; key: string; serve: string; ssh?: string | null };
+/** `root`: the library found on the host (src/paperbank/hosting.py), kept by the shell. */
+export type SshPlace = { kind: "ssh"; alias?: string; host: string; user: string; key: string; serve: string; root?: string; ssh?: string | null };
 export type LocalPlace = { kind: "local"; root: string; paperbank: string };
 export type Device = { id: string; name: string } & (SshPlace | LocalPlace);
 export type Connection = { devices: Device[] };
@@ -50,7 +51,6 @@ export async function choosePath(folder: boolean, start: string): Promise<string
 export type HostKey = { line: string; name: string; kind: string; fingerprint: string };
 export const hostKeyScan = (place: SshPlace) => shell<HostKey[]>("host_key_scan", { place });
 export const hostKeyTrust = (place: SshPlace, lines: string[]) => shell<void>("host_key_trust", { place, lines });
-export const setUpBank = (key: string) => shell<void>("bank_set_up", { key });
 /** The hosts of ~/.ssh/config that are no device yet: read from the files, nothing is contacted. */
 export const sshHostsFound = () => shell<string[]>("ssh_hosts_found");
 export const retryBank = (key: string) => shell<void>("bank_retry", { key });
