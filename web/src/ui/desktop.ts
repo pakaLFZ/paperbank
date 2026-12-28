@@ -30,7 +30,12 @@ if (PLATFORM === "macos") {
       document.documentElement.style.setProperty("--pb-caption-left", `${full ? 0 : CAPTION_LEFT}px`);
     };
     await fit();
-    await window.onResized(() => void fit());
+    // The window still says it is full screen while it shrinks, and sends no resize once it is not.
+    let settling: ReturnType<typeof setTimeout>[] = [];
+    await window.onResized(() => {
+      settling.forEach(clearTimeout);
+      settling = [0, 300, 900, 2000].map((wait) => setTimeout(() => void fit(), wait));
+    });
   });
 }
 

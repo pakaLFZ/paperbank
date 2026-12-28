@@ -22,8 +22,9 @@ from . import index as index_mod
 from . import pdftext, resolver
 from .identity import is_paper_id, paper_id
 from .match import (duplicate_action, has_marker, long_document_doubt, supplement_filename, supplement_marker,
-                    title_match, without_related_blocks)
+                    title_found, title_match, without_related_blocks)
 from .pages import tag, untag
+from .policy import setting
 from .refusal import Refusal
 from .store import Store, now, read_json, write_json
 
@@ -95,12 +96,14 @@ def resolve(pages: list[str], head_raw: str, source_name: str, cfg: dict, policy
             return {**best, "raw": got[0], "item": got[1], "method": "arxiv", "confirmed": True, "title_match": 1.0}
     query = " ".join(first.replace("#", " ").split())[:400]
     hits = resolver.crossref_title_query(query, mailto) if query else []
+    together_min = setting(policy, "searched_title_together_min")
+    words_min = setting(policy, "searched_title_words_min")
     tried: list[str] = []
     for hit in sorted(hits, key=lambda h: h.get("type") != "journal-article"):
         title = csl_mod.first(hit.get("title")) or ""
         score = title_match(title, head)
         doi = doi_mod.without_si_suffix([hit.get("DOI", "").lower()], policy["si_doi_suffixes"])[0]
-        if score >= policy["title_match_min"] and doi and doi not in tried:
+        if score >= policy["title_match_min"] and title_found(title, head, together_min, words_min) and doi and doi not in tried:
             tried.append(doi)
             got = resolver.csl_for_doi(doi, mailto)
             if got:
@@ -313,7 +316,7 @@ class Ingest:
         self.store.commit_folder(stage, self.store.paper_dir(pid))
         self.drop_incoming(pdf)
         self.store.link_by_name(record["by_name"], pid)
-        with self.conn:
+        with index_mod.filing(self.store, self.conn):
             index_mod.upsert(self.conn, self.store.paper_dir(pid))
 
     def remove(self, paper: str, reason: str, replaced_by: str) -> None:
@@ -321,7 +324,7 @@ class Ingest:
                                   "replaced_by": replaced_by})
         self.store.unlink_by_name(paper)
         self.store.remove_folder(self.store.paper_dir(paper))
-        with self.conn:
+        with index_mod.filing(self.store, self.conn):
             index_mod.delete(self.conn, paper)
 
     def link_waiting_si(self, pid: str, doi: str) -> list[str]:
@@ -335,7 +338,7 @@ class Ingest:
                 record["parent"] = pid
                 write_json(folder / "record.json", record)
                 self.store.event(folder, "linked-parent", parent=pid)
-                with self.conn:
+                with index_mod.filing(self.store, self.conn):
                     index_mod.upsert(self.conn, folder)
                 linked.append(si)
         return linked

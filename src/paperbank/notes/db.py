@@ -13,7 +13,8 @@ kept with `deleted` set and can be restored; nothing is removed.
   links      a person's or an agent's word on a pair of papers: joined by hand, labelled, or a found link hidden (links.py)
   places     where a paper was put by hand on the Links map
   settings   the reader's choices on the Settings page, one value per key (cite_style)
-  events     every write, in order, so `paperbank notes watch` can follow them (and each invitation, kind "invite")
+  events     every write, in order, so `paperbank notes watch` can follow them (and each invitation, kind "invite"); kind "library", of no note:
+             a paper was filed, changed, removed, renamed or pinned
   viewing    one row: the paper and page open in the reader and the words selected there (attention.py)
   invitations  an agent's request that the reader look at a page or a sentence, and the reader's answer (attention.py)
   notes_fts  the note's quote, comment, replies, tags and its paper's reference, for search
@@ -87,6 +88,10 @@ class Notes:
     def _event(self, kind: str, note: str, author: str, message: str | None = None) -> None:
         self.conn.execute("INSERT INTO events(at, kind, note, message, author) VALUES (?, ?, ?, ?, ?)",
                           (now(), kind, note, message, author))
+
+    def library_changed(self) -> None:
+        with self.conn:
+            self._event("library", "", "paperbank")
 
     def _reindex(self, note_id: str) -> None:
         row = self.conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
@@ -264,6 +269,7 @@ class Notes:
                                   "DO UPDATE SET title = excluded.title, at = excluded.at", (paper, title.strip(), now()))
             else:
                 self.conn.execute("DELETE FROM titles WHERE paper = ?", (paper,))
+            self._event("library", "", "paperbank")
 
     def titles(self) -> dict[str, str]:
         out = {}
@@ -277,6 +283,7 @@ class Notes:
                 self.conn.execute("INSERT INTO pins(paper, at) VALUES (?, ?) ON CONFLICT(paper) DO NOTHING", (paper, now()))
             else:
                 self.conn.execute("DELETE FROM pins WHERE paper = ?", (paper,))
+            self._event("library", "", "paperbank")
 
     def pins(self) -> dict[str, str]:
         out = {}

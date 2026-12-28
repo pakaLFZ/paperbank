@@ -24,6 +24,7 @@ export async function refreshBanks(): Promise<void> {
     given.__PAPERBANK_BANKS__ = banks;
     given.__PAPERBANK_BANK__ = bank.key;
     given.__PAPERBANK_SERVER__ = bank.server;
+    await invoke("bank_use", { key: bank.key });
   } catch {
     /* the start script's list stands */
   }

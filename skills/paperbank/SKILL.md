@@ -8,8 +8,12 @@ description: Find, read and cite papers in a paperbank library, and analyse them
 Every command prints ONE JSON object: `{"ok": true, "data": ...}`, or `{"ok": false, "error": {"code", "missing", "fix"}}`.
 When `ok` is false, run the `fix` command it gives. Never guess an id: get it from `filter` or `search`.
 
+`paperbank skill` prints this first part as plain text, `paperbank skill TOPIC` one topic of the list at its end,
+`paperbank skill all` everything. `paperbank --help` lists every command.
+
 ## Find papers
 
+    paperbank filter --query '{}' --json id,title,year             # every paper; `paperbank topics`: by topic
     paperbank filter --query '{"author": "Kitagawa", "year": {"gte": 2015}}' --json id,title,year,doi
     paperbank filter --query '{"tags": {"all": ["mof", "host-dynamics"]}}' --json id,title
     paperbank filter --query '{"measurement": {"quantity": "CO2 uptake"}}' --json id,title
@@ -31,7 +35,7 @@ number: [p. N].
 
 ## Cite
 
-    paperbank cite <id> [<id>...] --as bibtex      # or ris, csl-json, text --style harvard1
+    paperbank cite <id> [<id>...] --as bibtex      # or ris, csl-json, text --style nature
     paperbank cite --query '{"tags": {"all": ["mof"]}}' --as bibtex
 
 ## Look inside one paper
@@ -40,28 +44,7 @@ number: [p. N].
     paperbank open <id> [--page N]   # show the user the PDF in their browser (through their VS Code window or ssh session)
     paperbank refs <id>        # its references that are in the library, and library papers citing it
 
-## Search outside the library (OpenAlex)
-
-    paperbank openalex search 'q1' 'q2' ... --grep 'void|channel'     # 15-30 phrasings at once, abstracts included
-    paperbank openalex cites <W-id|DOI> ... --json id,year,title,paperbank   # follow-ups: works citing the seeds
-    paperbank openalex refs <W-id|DOI>                                 # the seeds' references
-    paperbank openalex find '<DOI or title>'                           # the W-id of one work
-
-Search wide (many phrasings, the same method has different names in different fields), then hop forward
-from the 3-6 central works, then read abstracts of what survives `--grep`. `paperbank` in each work is the
-library id when it is already held. Every run is recorded under `<root>/openalex/`.
-
-## Ask the user for papers
-
-    paperbank request add <W-id|DOI>... --batch <topic> --reason 'why it matters'   # queue papers you need
-    paperbank request list [--batch <topic>]                                        # pending / received
-    paperbank request open --batch <topic>      # the user's command: publisher pages open in their browser
-
-Queue a paper when the question needs its full text and `paperbank` in its OpenAlex record is null. Tell the
-user the batch name and the command `paperbank request open --batch <topic>`; after they upload and
-`paperbank ingest`, the paper shows as received.
-
-## The user's notes
+## Answer the user's notes
 
 The user reads and annotates papers in the reader (`paperbank` with no command). Each mark is a note with a quote
 or a picture, an optional Markdown comment, tags and a thread.
@@ -70,8 +53,6 @@ or a picture, an optional Markdown comment, tags and a thread.
     paperbank notes search 'words' [--paper ID] [--commented]
     paperbank notes show <note id>              # the quote, comment, reference and whole thread
     paperbank notes reply <note id> 'text'      # answer in the thread; the user sees it at once
-    paperbank notes export <paper id>           # that paper's notes as Markdown with references
-    paperbank notes highlight <paper id> 'sentence' ['sentence'...] [--page N] [--comment 'why it matters']
     paperbank viewing                           # the paper and page the user has open, and the words they selected
     paperbank invite <paper id> ['sentence'] [--page N] [--text 'why'] [--wait]   # a notification; Show me scrolls there
 
@@ -83,12 +64,66 @@ press Show me; `--wait` tells you whether they did.
 The notes are written for the user to read later, not as tasks: reply when the user asks a question in a comment or
 asks you to, and cite the page you answer from.
 
+## Name a place, trace a number
+
+A paper is its id (the first characters are enough), a place in it the id and a page, a note its note id. The reader's
+Copy this place pastes as `<label> "<title>", page N, note <note id> (paperbank <paper id>)`, the note only when one
+is chosen: `paperbank read <paper id> --pages N`, `paperbank notes show <note id>`.
+What `paperbank show` calls an analysis holds each claim and measurement with the page and the quote it was found in.
+
+## Rules
+
+- Quote with the page number, `[p. N]`, from what `paperbank read` printed.
+- Take every citation from `paperbank cite`: the record is the DOI registry's; never write one yourself.
+- Never ask the user to scroll: `paperbank invite`. The view moves only if they press Show me.
+- Settle the folders with the user before filing a library; `folder apply --replace` only when the user asks.
+- Links between papers are found by code, never by you; a link made by hand carries its reason.
+- Ingest never files without a confirmed DOI. What it could not settle is in `paperbank review list`.
+
+## Topics
+
+| `paperbank skill ...` | Holds |
+|---|---|
+| `notes` | highlight a paper's key sentences, export its notes |
+| `openalex` | search outside the library, follow citations |
+| `requests` | ask the user for papers you need |
+| `folders` | classify the library: the Topics page |
+| `links` | which papers cite each other, and which cited works are missing |
+| `zotero` | Zotero and Mendeley, both ways |
+| `ingest` | file new PDFs, review, analyse, doctor |
+
+## notes: Highlights and export
+
+    paperbank notes highlight <paper id> 'sentence' ['sentence'...] [--page N] [--comment 'why it matters']
+    paperbank notes export <paper id>           # that paper's notes as Markdown with references
+
 When the user asks you to highlight a paper's key sentences, read it with `paperbank read`, choose the sentences and
 pass each one exactly as `read` printed it (whole sentences; spacing and punctuation may differ). The highlights show
 in the reader at once. Add `--comment` to say why a sentence matters: a commented highlight is listed as a note. A
 sentence found nowhere or in several places is refused and nothing is written; fix it with `--page N` or more words.
 
-## Classify the library (the Topics page and its mind map)
+## openalex: Search outside the library (OpenAlex)
+
+    paperbank openalex search 'q1' 'q2' ... --grep 'void|channel'     # 15-30 phrasings at once, abstracts included
+    paperbank openalex cites <W-id|DOI> ... --json id,year,title,paperbank   # follow-ups: works citing the seeds
+    paperbank openalex refs <W-id|DOI>                                 # the seeds' references
+    paperbank openalex find '<DOI or title>'                           # the W-id of one work
+
+Search wide (many phrasings, the same method has different names in different fields), then hop forward
+from the 3-6 central works, then read abstracts of what survives `--grep`. `paperbank` in each work is the
+library id when it is already held. Every run is recorded under `<root>/openalex/`.
+
+## requests: Ask the user for papers
+
+    paperbank request add <W-id|DOI>... --batch <topic> --reason 'why it matters'   # queue papers you need
+    paperbank request list [--batch <topic>]                                        # pending / received
+    paperbank request open --batch <topic>      # the user's command: publisher pages open in their browser
+
+Queue a paper when the question needs its full text and `paperbank` in its OpenAlex record is null. Tell the
+user the batch name and the command `paperbank request open --batch <topic>`; after they upload and
+`paperbank ingest`, the paper shows as received.
+
+## folders: Classify the library (the Topics page and its mind map)
 
 The Topics page sorts papers into folders automatically. Folders made here come first and replace that for the papers in them:
 
@@ -103,6 +138,8 @@ To classify a library: read `folder list`, settle the folders with the user, the
 filed, or none when an id is wrong). `""` holds a folder's own papers. Automatic folders (in `paperbank topics`, those with no
 `path`) cannot be renamed here; file their papers in a folder of the name you want. `apply --replace` drops every earlier filing, the user's own included: only when the user asks.
 
+## links: Which papers cite each other
+
 The Links view of Topics draws which library papers cite each other. Links are found by code, never by you: in the registry's reference lists and in the papers' own text.
 
     paperbank links list [<id>]                            # every link (from cites to), how it was found (list | text, with the page | hand), clusters, `unlinked` papers; or one paper's
@@ -114,7 +151,7 @@ The Links view of Topics draws which library papers cite each other. Links are f
 
 A hand-made link says two papers belong together for a reason; put the reason in the label. Every edit answers with `undo`, itself an edit for `links apply`. The same as MCP tools: `links_list`, `links_missing`, `links_add`, `links_apply`.
 
-## Zotero, both ways
+## zotero: Zotero, both ways
 
     paperbank zotero import [--from ~/Zotero]          # every PDF of the user's Zotero library, with its highlights, comments, drawings and notes
     paperbank zotero export --out paperbank-for-zotero.zip [<id>...]   # papers (all by default) with their marks and notes, for Zotero
@@ -123,7 +160,7 @@ Import only reads Zotero (its data directory, the folder holding zotero.sqlite).
 
 Mendeley comes through Zotero: Mendeley's local database is encrypted, and Zotero's own importer (File, Import..., Mendeley Reference Manager (online import)) brings its papers, PDFs, highlights and notes. That step needs the user's Mendeley login, so ask the user to do it in Zotero (installing Zotero from zotero.org first if needed), then run `paperbank zotero import` and report what came in.
 
-## Maintain
+## ingest: Maintain
 
     paperbank ingest --analyse    # file new PDFs from inbox/, then analyse every pending paper
     paperbank review list         # what ingest could not settle

@@ -10,7 +10,9 @@ import { kept } from "../settings/registry";
 import { retry } from "./retry";
 
 export type Bank = { key: string; label: string; kind?: "ssh" | "local"; server: string; place: string };
-export type BankState = Bank & { state: "connecting" | "updating" | "installing" | "ready" | "failed"; reader?: number; error?: string; step?: string };
+export type BankState = Bank & { state: "idle" | "connecting" | "updating" | "installing" | "ready" | "failed"; reader?: number; old?: boolean; step?: string; error?: string; why?: Why; help?: string | null; again?: boolean };
+/** Which kind of failure an ssh device met (src-tauri/src/ssh.rs, Trouble); "" for a library on this computer. */
+export type Why = "" | "ssh" | "login" | "nokey" | "network" | "key" | "hostkey" | "changed" | "missing" | "offline" | "serve";
 
 const given = window as { __PAPERBANK_BANKS__?: Bank[]; __PAPERBANK_BANK__?: string };
 
@@ -31,7 +33,7 @@ async function shell<T>(command: string, args?: Record<string, unknown>): Promis
 export const bankStates = () => shell<BankState[]>("bank_states");
 
 /** connection.json, as the Settings page's Devices section edits it (src-tauri/src/connection.rs): a list of devices. */
-export type SshPlace = { kind: "ssh"; host: string; user: string; key: string; serve: string; ssh?: string | null };
+export type SshPlace = { kind: "ssh"; alias?: string; host: string; user: string; key: string; serve: string; ssh?: string | null };
 export type LocalPlace = { kind: "local"; root: string; paperbank: string };
 export type Device = { id: string; name: string } & (SshPlace | LocalPlace);
 export type Connection = { devices: Device[] };
@@ -44,21 +46,27 @@ export async function choosePath(folder: boolean, start: string): Promise<string
   const chosen = await open({ directory: folder, multiple: false, defaultPath: start && !start.startsWith("~") ? start : undefined });
   return typeof chosen === "string" ? chosen : null;
 }
-/** The Cloud host's key in ~/.ssh/known_hosts (src-tauri/src/hostkey.rs): known, offered now, trusted as shown. */
-export type HostKey = { line: string; kind: string; fingerprint: string };
-export const hostKeyKnown = (host: string) => shell<boolean>("host_key_known", { host });
-export const hostKeyScan = (host: string) => shell<HostKey[]>("host_key_scan", { host });
-export const hostKeyTrust = (host: string, lines: string[]) => shell<void>("host_key_trust", { host, lines });
+/** The key a device's host, or a jump host before it, offers now (src-tauri/src/hostkey.rs), and trusting it as shown; none is offered when every key on the way is known. */
+export type HostKey = { line: string; name: string; kind: string; fingerprint: string };
+export const hostKeyScan = (place: SshPlace) => shell<HostKey[]>("host_key_scan", { place });
+export const hostKeyTrust = (place: SshPlace, lines: string[]) => shell<void>("host_key_trust", { place, lines });
+export const setUpBank = (key: string) => shell<void>("bank_set_up", { key });
+/** The hosts of ~/.ssh/config that are no device yet: read from the files, nothing is contacted. */
+export const sshHostsFound = () => shell<string[]>("ssh_hosts_found");
 export const retryBank = (key: string) => shell<void>("bank_retry", { key });
 
 /* The device this window shows is connected again after it was not. */
 const BACK = "paperbank:back";
 export const cameBack = () => window.dispatchEvent(new Event(BACK));
+export function onReturn(listener: () => void): () => void {
+  window.addEventListener(BACK, listener);
+  return () => window.removeEventListener(BACK, listener);
+}
 
 /** True when the server of the library shown answers. */
 export async function serverAnswers(): Promise<boolean> {
   try {
-    return (await fetch(server("/api/ping"))).ok;
+    return (await fetch(server("/api/ping"), { signal: AbortSignal.timeout(5000) })).ok;
   } catch {
     return false;
   }
@@ -66,10 +74,10 @@ export async function serverAnswers(): Promise<boolean> {
 
 /** For a page that shows a failure, until it is stopped: `listener` loads it again when the device is said to be back, and by itself whenever the server answers (retry.ts). */
 export function onBack(listener: () => void): () => void {
-  window.addEventListener(BACK, listener);
+  const forget = onReturn(listener);
   const stop = retry(serverAnswers, listener);
   return () => {
-    window.removeEventListener(BACK, listener);
+    forget();
     stop();
   };
 }
@@ -102,13 +110,15 @@ export function deviceInSentence(bank: Bank): string {
 
 /** A device's settings as one line: me@host, or its folder. */
 export function placeOf(device: Device): string {
+  if (device.kind === "ssh" && device.alias) return device.alias;
   return device.kind === "ssh" ? (device.host ? `${device.user ? `${device.user}@` : ""}${device.host}` : "") : device.root;
 }
 
 /** The name a device in the settings goes by, as deviceName gives it for a bank. */
 export function settingsName(device: Device, all: Device[]): string {
   if (device.name.trim()) return device.name.trim();
-  if (device.kind === "ssh") return device.host ? `Cloud (${hostName(device.host)})` : "New ssh host";
+  const host = device.kind === "ssh" ? device.alias || device.host : "";
+  if (device.kind === "ssh") return host ? `Cloud (${hostName(host)})` : "New ssh host";
   const locals = all.filter((each) => each.kind === "local" && !each.name.trim());
   return locals.length > 1 ? `This device (${folderName(device.root)})` : "This device";
 }
@@ -121,6 +131,21 @@ export function switchBank(key: string): void {
     /* a page that keeps nothing still switches until the next start */
   }
   window.location.assign("/");
+}
+
+const newId = (kind: Device["kind"]) => `${kind}-${Math.random().toString(36).slice(2, 8)}`;
+
+export function newDevice(kind: Device["kind"], alias = ""): Device {
+  return kind === "ssh"
+    ? { id: newId(kind), name: "", kind, alias, host: "", user: "", key: "", serve: "paperbank serve --ensure", ssh: null }
+    : { id: newId(kind), name: "", kind, root: "~/Documents/paperbank", paperbank: "paperbank" };
+}
+
+/** Make a device and show it: the one click for a host of the ssh settings, or for this computer when it is not in the list. */
+export async function addAndOpen(device: Device): Promise<void> {
+  const { devices } = await connectionGet();
+  await connectionSet({ devices: [...devices, device] });
+  switchBank(device.id);
 }
 
 /** Whether a bank's server answers now. */

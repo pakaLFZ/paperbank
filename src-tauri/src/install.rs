@@ -9,8 +9,8 @@ use crate::process;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
-const SOURCE: &str = "https://github.com/pakaLFZ/paperbank/archive/refs";
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const SOURCE: &str = "https://github.com/pakaLFZ/paperbank/archive/refs";
 const EXTRAS: &str = "pymupdf,cite";
 static INSTALLING: Mutex<()> = Mutex::new(());
 
@@ -67,6 +67,27 @@ pub fn ensure(folder: &Path, step: &dyn Fn(&str)) -> Result<PathBuf, String> {
     Ok(program)
 }
 
+/// The same for a host without internet, made here to be sent there: `python` and `site` (the packages) in a new folder, for `build`, the platform as uv names it.
+pub fn for_host(build: &str, step: &dyn Fn(&str)) -> Result<PathBuf, String> {
+    let folder = std::env::temp_dir().join(format!("paperbank-for-host-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).map_err(|e| format!("cannot make {}: {e}", folder.display()))?;
+    step("the host has no internet, so the files are fetched here");
+    fetch_uv(&folder)?;
+    let uv = folder.join("uv").join(format!("uv{EXE}"));
+    let machine = build.split('-').next().unwrap_or_default();
+    let python = if build.contains("apple") { format!("cpython-3.12-macos-{machine}-none") } else { format!("cpython-3.12-linux-{machine}-gnu") };
+    run(&uv, &folder, &["python", "install", "--no-bin", &python])?;
+    let site = folder.join("site").to_string_lossy().into_owned();
+    let into = ["pip", "install", "--target", &site, "--python-platform", build, "--python-version", "3.12"];
+    let tagged = format!("paperbank[{EXTRAS}] @ {SOURCE}/tags/v{VERSION}.tar.gz");
+    if run(&uv, &folder, &[&into[..], &[&tagged]].concat()).is_err() {
+        let newest = format!("paperbank[{EXTRAS}] @ {SOURCE}/heads/main.tar.gz");
+        run(&uv, &folder, &[&into[..], &[&newest]].concat())?;
+    }
+    Ok(folder)
+}
+
 fn fetch_uv(home: &Path) -> Result<(), String> {
     let archive = home.join(UV_ARCHIVE);
     let url = format!("https://github.com/astral-sh/uv/releases/latest/download/{UV_ARCHIVE}");
@@ -93,6 +114,7 @@ fn run(uv: &Path, home: &Path, args: &[&str]) -> Result<(), String> {
     let done = process::command(&uv.to_string_lossy())
         .args(args)
         .env("UV_PYTHON_INSTALL_DIR", home.join("python"))
+        .env("UV_PYTHON_PREFERENCE", "only-managed")
         .env("UV_NO_CACHE", "1")
         .env("UV_NO_CONFIG", "1")
         .output()

@@ -1,0 +1,94 @@
+# paperbank in detail
+
+## Why paperbank
+
+Most researchers keep papers in one app, read them in another, and paste pieces into an AI chat to ask about them. The AI never sees your highlights, you can't easily check where its quotes came from, and every answer starts from scratch.
+
+paperbank is one library for both of you. You read and mark up papers in a fast reader; your AI agent searches, reads and cites the same papers, and talks to you in the margins of the page.
+
+| What you get | How it works |
+|---|---|
+| **An AI agent that works in your library** | Claude Code, Codex or any agent that can run a command or use MCP can search, read, cite and highlight your papers, reply under your notes, and take your reader to the page it means. |
+| **Quotes you can check** | When the agent highlights or quotes a sentence, paperbank finds it on the page first; a quote it can't find is refused. Citations come from the paper's official DOI record, never from the AI. |
+| **Super smooth, with the most room for the page** | The paper fills the window, with one thin row for title and tools. Zoom, pinch and scroll stay smooth, and a paper opens on its first page at once. |
+| **Nothing lost behind your back** | paperbank deletes a file only when it is provably a copy of one you already have; anything doubtful waits for you to decide. Adding the same papers again never creates duplicates. |
+| **Your papers on your machines** | Keep the library on your laptop, on a lab server or cluster, or both, and copy papers between them in the same window. |
+| **Easy to move in** | Bring a Zotero library, or Mendeley through Zotero, with its highlights and notes on the same spots. |
+
+## Features
+
+| Area | Feature | What you get |
+|---|---|---|
+| **Filing** | Drop to add | Drop PDFs or whole folders on the Library, or into `inbox/`. Each is matched to its DOI, confirmed against the page text, and filed with a CSL-JSON record. |
+| | Duplicates and supplements | Byte-identical copies and confirmed same-DOI copies are removed; an accepted manuscript gives way to its publisher version; Supporting Information is linked to its article. |
+| | Documents without a DOI | Manuals, theses and reports are filed by stating their title, authors and year, once. |
+| **Finding** | One search box | Titles, authors and the full text at once, with the page of every hit. `--exact` finds formulas and codes such as `Al(HCOO)3`. |
+| | Topics | The library sorted into folders by topic automatically, shown as a mind map, an outline or folders. Rename, drag and make folders right on the map, or let your agent classify the papers; the rest stays automatic. Pins stay on top. |
+| | Links | Which of your papers cite each other, found by themselves and drawn as a living graph: named clusters, springs you can tune, arrows, order by year. Join, label or hide links by hand or let your agent do it, and see the works your library cites but does not hold. |
+| | Beyond the library | Search OpenAlex, walk citations forwards and backwards, and keep lists of papers to fetch. |
+| **Reading** | Smooth at every step | A paper opens on a picture of its page at once; zoom and pinch follow the fingers frame by frame and sharpen once they lift; pans keep straight down a column; pages are drawn just ahead of where you scroll. |
+| | Maximum page | The page runs edge to edge under one thin row of glass that is also the window's title bar; contents and notes slide in as panes and fold away; one or two pages side by side; find in the paper; dark mode. |
+| | Citation cards | Point at `[14]` and the reference appears, formatted, with its DOI and a copy button. A paper already in your library opens in a new window with one click. |
+| | Figure previews | Point at "Fig. 3" and the figure itself appears with its caption; click for full screen with zoom. |
+| **Notes** | Marks | Highlight, underline, draw, mark an area, write on the page, pin a comment. Marks live beside the PDF, never inside it. |
+| | Comments | Markdown with LaTeX, `@` links to other papers, attached files and images, a thread of replies from you and your agents. |
+| | Notes page | Every note as a card with its quote and reference, searchable and filtered by colour, tag or thread. |
+| | Export | The PDF with your marks as standard annotations, or your notes as Markdown with references. |
+| **Zotero and Mendeley** | Move in, move out | Import a Zotero library with its highlights, comments, drawings and notes on the same spots, and Mendeley through Zotero; export papers with their marks for Zotero. From Settings with a progress bar, or by your agent with a built-in prompt. |
+| **Citing** | 19 styles | Harvard, APA, Chicago, MLA, IEEE, Vancouver, Nature, Science, ACS, RSC, APS, AIP and more; BibTeX, RIS and CSL-JSON from the command line. |
+| **Agents** | CLI and MCP | `search`, `read`, `cite`, `notes`, `invite`, `viewing`, `open`: one JSON envelope each, and every refusal names the command that fixes it. `paperbank mcp` serves the same as MCP tools. |
+| | Grounded analysis | Optional per-paper analysis (question, claims, methods, measurements, limitations) where every quote is checked against its page. |
+| **Desktop app** | macOS and Windows | Any number of devices: ssh hosts, picked from your own ssh settings with one click and set up from the app, and folders on this computer. The window works without a network and offers Reconnect and Change device when a host is gone. Copy papers between them, or sync two libraries both ways, notes included. `paperbank://` links open a paper at a page. |
+
+## A closer look
+
+**The Library.** Pinned papers first; one search over titles, authors and the full text.
+
+![The Library: pinned papers first, then every paper with its authors and year](images/library.png)
+
+**Full-text search.** Matching papers, then every page that mentions your words.
+
+![Search results for dispersion correction: matching papers, then every page in the text where the words appear](images/search.png)
+
+**Citation cards.** Point at a reference number to read it in your chosen style, formatted from the DOI registry.
+
+<p align="center"><img src="images/citation-card.png" width="640" alt="A citation card over the reference [14]: the formatted reference with its DOI and a copy button"></p>
+
+**Notes.** Every quote, comment and reply across the library, as cards.
+
+![The Notes page: highlighted quotes as cards with their comments and references](images/notes.png)
+
+**Topics.** Folders made from the papers themselves, or by you and your agent, shown as a mind map.
+
+![The Topics map: the library in the middle, topic folders branching out to their papers](images/topics.png)
+
+**Dark mode**, with the paper's contents and its notes open beside the page.
+
+![The reader in dark mode with the contents pane and a note open](images/dark.png)
+
+**New: Zotero and Mendeley.** Bring a Zotero library in with every highlight, comment, drawing and note on the same spot, bring Mendeley in through Zotero, or send papers out to Zotero with their marks. From Settings with a progress bar, or by your agent with the prompt built into Settings.
+
+<p align="center"><img src="images/zotero-settings.png" width="640" alt="Settings, Zotero and Mendeley: import from Zotero, the steps for Mendeley, export to Zotero with its progress bar, and a prompt for each to give an agent"></p>
+
+Marks made in Zotero, as they land in paperbank: an underline and a highlight, each on the words it was made on.
+
+![A page in paperbank with an underline and a highlight that were made in Zotero](images/zotero-marks.png)
+
+<sub>The papers shown are open-access arXiv preprints under CC BY 4.0, among them Valeeva et al., [A fast summation method for the DFT-D3 dispersion correction](https://arxiv.org/abs/2607.15103).</sub>
+
+## How it compares
+
+Reference managers keep your papers but were built for a person clicking; agents reach them through add-ons. AI research assistants answer questions but keep the papers, and the checking, on their side. paperbank is both a library you own and one your agent can run.
+
+| | **paperbank** | **Zotero** | **Mendeley, Papers, Paperpile** | **NotebookLM, Elicit, SciSpace** |
+|---|---|---|---|---|
+| **What it is** | A library you and your agent share | Open-source reference manager | Commercial reference managers | AI research assistants |
+| **How an agent works with it** | Built in: every action is a CLI verb with one JSON answer, or an MCP tool | Through community MCP servers | Through the vendor's own assistant, mostly on paid plans; Paperpile links to outside assistants | The assistant is the product |
+| **The agent in your notes** | Highlights sentences, replies in your threads, sends *Show me* to a page | Not built in | Not built in | A chat beside the document |
+| **Where a quote comes from** | Located on its PDF page by code; a claim with no located quote is dropped | — | The assistant's answer | Inline citations to passages; checking them is up to you |
+| **Citation records** | The DOI registry only (Crossref, DataCite) | DOI lookup and site translators, editable by hand | Catalogue and import, editable by hand | Not a reference manager |
+| **Where the library lives** | Your own server and your laptop, side by side in one window | Your computer, synced through zotero.org | The vendor's cloud, with desktop or web apps | The vendor's cloud |
+| **Price** | Free, MIT licence | Free, open source; paid storage | A free tier (Mendeley) to paid plans | Free tiers to paid plans |
+
+<sub>From each product's public pages and independent reviews, December 2026: [Zotero 8](https://www.zotero.org/blog/zotero-8/), [Zotero MCP servers](https://github.com/54yyyu/zotero-mcp), [Mendeley vs Paperpile](https://paperguide.ai/blog/mendeley-vs-paperpile/), [Paperpile alternatives](https://paperguide.ai/blog/paperpile-alternatives/), [AI research tools compared](https://www.toolworthy.ai/blog/best-ai-research-tools), [verifiable citations in AI literature tools](https://www.jenova.ai/en/resources/which-ai-tool-is-best-for-literature-reviews-with-verifiable-citations). Products change fast; open an issue if a row is out of date.</sub>
+

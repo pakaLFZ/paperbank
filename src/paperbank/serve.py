@@ -50,15 +50,17 @@ READER_VERSION = 6
 APP_ORIGINS = ("tauri://localhost", "http://tauri.localhost", "https://tauri.localhost")
 
 
-def port_answers(port: int) -> str | None:
-    """None if nothing listens; 'paperbank' if our server does; 'other' if something else holds the port."""
+def port_answers(port: int, root: str | None = None) -> str | None:
+    """None if nothing listens; 'paperbank' if our server does; 'other' if something else holds the port, or, with `root`, the paperbank of another library (another user of a shared host). A server too old to name its library counts as ours."""
     with socket.socket() as sock:
         sock.settimeout(1)
         if sock.connect_ex(("127.0.0.1", port)) != 0:
             return None
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ping", timeout=3) as r:
-            return "paperbank" if json.load(r).get("service") == "paperbank" else "other"
+            answer = json.load(r)
+        ours = answer.get("service") == "paperbank" and root in (None, answer.get("root", root))
+        return "paperbank" if ours else "other"
     except Exception:
         return "other"
 
@@ -251,7 +253,7 @@ def make_handler(store: Store, loads: Loads | None = None):
             if reader.handle(self, "GET", path, args, {}, store, conn):
                 return None
             if path == "/api/ping":
-                return self.json({"service": "paperbank", "reader": READER_VERSION, "loads": loads.counts.get(self.server.server_address[1], 0),
+                return self.json({"service": "paperbank", "reader": READER_VERSION, "root": str(store.root), "loads": loads.counts.get(self.server.server_address[1], 0),
                                   "apps": reader.apps(self.server.server_address[1])})
             if path == "/api/filter":
                 return self.json(search_mod.filter_papers(conn, json.loads(args.get("q", "{}")), 200))
@@ -292,7 +294,7 @@ def serve_forever(store: Store, port: int) -> None:
 
 
 def ensure(store: Store, port: int) -> dict:
-    state = port_answers(port)
+    state = port_answers(port, str(store.root))
     if state == "paperbank":
         return {"port": port, "state": "already-running"}
     if state == "other":

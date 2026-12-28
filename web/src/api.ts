@@ -187,7 +187,9 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     init.body = JSON.stringify(body);
     init.headers = { "Content-Type": "application/json" };
   }
-  const answer = await fetch(server(path), init);
+  const answer = await fetch(server(path), init).catch(() => {
+    throw new Error("The library does not answer.");
+  });
   const data = await answer.json();
   if (!answer.ok) {
     const error = data?.error;
@@ -257,12 +259,13 @@ export const api = {
     call<{ removed: boolean; notes_deleted: number }>("DELETE", `/api/paper/${paper}${query({ notes })}`),
 };
 
-/** One write; a "navigate" event carries the reader's address in `message` (`paperbank open` with a desktop app connected). */
+/** One write. A "library" event says the library's papers changed; "back" is made here when the stream stands again after a break, so what was written meanwhile is asked for. A "navigate" event carries the reader's address in `message` (`paperbank open` with a desktop app connected). */
 export type NoteEvent = { seq: number; kind: string; note: string; author: string; message?: string | null };
 
 /** One shared stream of note writes, from the browser or an agent's CLI. */
 const listeners = new Set<(event: NoteEvent) => void>();
 let source: EventSource | null = null;
+let broken = false;
 
 export function onNoteEvent(listener: (event: NoteEvent) => void): () => void {
   listeners.add(listener);
@@ -271,6 +274,14 @@ export function onNoteEvent(listener: (event: NoteEvent) => void): () => void {
     source.onmessage = (message) => {
       const event = JSON.parse(message.data) as NoteEvent;
       for (const each of listeners) each(event);
+    };
+    source.onerror = () => {
+      broken = true;
+    };
+    source.onopen = () => {
+      if (!broken) return;
+      broken = false;
+      for (const each of listeners) each({ seq: 0, kind: "back", note: "", author: "" });
     };
   }
   return () => {

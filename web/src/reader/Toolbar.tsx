@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { AArrowDown, AArrowUp, Eraser, Highlighter, MessageSquarePlus, MousePointer2, PenLine, SquareDashed, Type, Underline } from "lucide-react";
+import { AArrowDown, AArrowUp, Eraser, Highlighter, MessageSquarePlus, MousePointer2, PenLine, SquareMousePointer, Type, Underline } from "lucide-react";
 import { Fragment } from "react";
 import { Popover } from "radix-ui";
 import { useState } from "react";
@@ -16,12 +16,12 @@ export const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof Mouse
   { tool: "underline", label: "Underline", key: "U", Icon: Underline },
   { tool: "pen", label: "Draw", key: "P", Icon: PenLine },
   { tool: "eraser", label: "Erase", key: "E", Icon: Eraser },
-  { tool: "region", label: "Mark an area", key: "R", Icon: SquareDashed },
   { tool: "text", label: "Write on the page", key: "T", Icon: Type },
   { tool: "note", label: "Pin a comment", key: "N", Icon: MessageSquarePlus },
+  { tool: "region", label: "Mark an area", key: "R", Icon: SquareMousePointer },
 ];
 
-/** The tools, in the reader's top-right row, and the marker colour they draw with. Select has no button: it is the plain cursor, which a second click on the chosen tool, Escape or V brings back. With "Write on the page" chosen, two more buttons slide out beside it: smaller and larger words. */
+/** The tools, in the reader's top-right row, and the marker colour they draw with; behind a line, "Mark an area", the one that writes to the agent. Select, the plain cursor, stands first and is on when nothing else is; a second click on the chosen tool, Escape or V brings it back. With "Write on the page" chosen, two more buttons slide out beside it: smaller and larger words. */
 export function Toolbar({ tool, onTool, onTextSize }: { tool: Tool; onTool: (tool: Tool) => void; onTextSize: (step: number) => void }) {
   const { color, swatches, choose } = useColors();
   const [open, setOpen] = useState(false);
@@ -31,12 +31,10 @@ export function Toolbar({ tool, onTool, onTextSize }: { tool: Tool; onTool: (too
       aria-label="Tools"
       className="flex min-w-0 items-center overflow-x-auto [scrollbar-width:none]"
     >
-      {TOOLS.filter(({ tool: each }) => each !== "cursor").map(({ tool: each, label, key, Icon }) => (
-        <Fragment key={each}>
-          <IconButton label={label} keys={key} active={tool === each} onClick={() => onTool(each)}>
-            <Icon size={16} strokeWidth={1.7} />
-          </IconButton>
-          {each === "text" ? <TextSizes open={tool === "text"} onStep={onTextSize} /> : null}
+      {TOOLS.filter(({ tool: each }) => each !== "region").map((each) => (
+        <Fragment key={each.tool}>
+          <ToolButton of={each} chosen={tool} onTool={onTool} />
+          {each.tool === "text" ? <TextSizes open={tool === "text"} onStep={onTextSize} /> : null}
         </Fragment>
       ))}
       <Popover.Root open={open} onOpenChange={setOpen}>
@@ -64,7 +62,17 @@ export function Toolbar({ tool, onTool, onTextSize }: { tool: Tool; onTool: (too
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
+      <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-[var(--color-line)]" />
+      <ToolButton of={TOOLS.find((each) => each.tool === "region")!} chosen={tool} onTool={onTool} />
     </div>
+  );
+}
+
+function ToolButton({ of: { tool, label, key, Icon }, chosen, onTool }: { of: (typeof TOOLS)[number]; chosen: Tool; onTool: (tool: Tool) => void }) {
+  return (
+    <IconButton label={label} keys={key} active={chosen === tool} onClick={() => onTool(tool)} className="aria-pressed:bg-[var(--color-chosen)] aria-pressed:text-[var(--color-chosen-ink)] aria-pressed:hover:bg-[var(--color-chosen-hover)]">
+      <Icon size={16} strokeWidth={1.6} />
+    </IconButton>
   );
 }
 

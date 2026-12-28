@@ -42,6 +42,12 @@ function load(paper: string): PDFDocumentLoadingTask {
   return task;
 }
 
+/** Let go of a paper that was cut off while it loaded, so opening it again fetches it anew. */
+export function forget(paper: string): void {
+  void loading.get(paper)?.destroy();
+  loading.delete(paper);
+}
+
 /** The picture the server keeps of one page (pagepics.py). */
 export function pictureUrl(paper: string, page: number): string {
   return server(`/pages/${paper}/${page}.jpg`);

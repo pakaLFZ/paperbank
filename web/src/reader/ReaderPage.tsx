@@ -1,4 +1,4 @@
-import { ArrowLeft, PanelLeft, PanelRight } from "lucide-react";
+import { ArrowLeft, Copy, PanelLeft, PanelRight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, onNoteEvent, server, type Anchor, type NewNote, type Note, type Paper } from "../api";
@@ -6,12 +6,14 @@ import { linkClick, type Route } from "../nav";
 import { useColors } from "../notes/colors";
 import { isComment } from "../notes/NoteCard";
 import { outbox } from "../notes/outbox";
+import { onReturn } from "../ui/banks";
 import { citationText } from "../notes/NoteDetail";
 import { prefetchCitation } from "../ui/citations";
 import { IconButton } from "../ui/controls";
 import { download, exportWithMarks } from "./exportPdf";
 import { areaBox, aroundPoint, hitNote, hitPath, noteBounds, readSelection, toPage, type Box, type Point } from "./geometry";
-import { PageLayer, type TextDraft } from "./PageLayer";
+import { PageLayer } from "./PageLayer";
+import { textEdit, type TextDraft } from "./textDraft";
 import { Contents } from "./Contents";
 import { FindBar, Pane, PaperNotes, type FindCount } from "./Panels";
 import { shotOf } from "./shot";
@@ -80,6 +82,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   const [notes, setNotes] = useState<Note[]>([]);
   const [tool, setTool] = useState<Tool>("cursor");
   const [selected, setSelected] = useState<string | null>(route.note);
+  const [copied, setCopied] = useState(0);
   const [selection, setSelection] = useState<Selected | null>(null);
   const [composer, setComposer] = useState<Note | null>(null);
   const [textDraft, setTextDraft] = useState<TextDraft | null>(null);
@@ -205,6 +208,8 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     for (const id of ids) touched.current.set(id, now);
   };
 
+  const [returns, setReturns] = useState(0);
+  useEffect(() => onReturn(() => setReturns((count) => count + 1)), []);
   useEffect(() => {
     const kept = titleOf(route.paper);
     if (kept) document.title = `${kept.label} · ${kept.title}`;
@@ -213,11 +218,11 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       keepTitles([found]);
       document.title = `${found.label} · ${found.title}`;
       if (found.record?.csl) prefetchCitation(route.paper);
-    });
+    }, () => undefined);
     loadNotes();
-  }, [route.paper, loadNotes]);
+  }, [route.paper, loadNotes, returns]);
 
-  useEffect(() => onNoteEvent(() => loadNotes()), [loadNotes]);
+  useEffect(() => onNoteEvent((event) => event.kind !== "library" && loadNotes()), [loadNotes]);
 
   useEffect(() => {
     if (!view || !ready) return;
@@ -502,8 +507,21 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
     }
   };
 
-  const onTextDone = (written: TextDraft) => {
+  /* Words written in a box already there are a change to that note; a new box is a new note. */
+  const onTextDone = (written: TextDraft, height: number) => {
     setTextDraft(null);
+    const note = written.note;
+    if (note) {
+      const edit = textEdit(note, written.text, written.size, height);
+      if (edit.kind === "remove") {
+        removeNote(note.id);
+        if (selected === note.id) setSelected(null);
+      } else if (edit.kind === "change") {
+        setNotes((list) => list.map((n) => (n.id === note.id ? { ...n, ...edit.changes } : n)));
+        outbox.update(note.id, route.paper, edit.changes);
+      }
+      return;
+    }
     const text = written.text.trim();
     if (!text) return;
     const perLine = Math.max(8, Math.round((40 * 0.014) / written.size));
@@ -555,7 +573,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+      if (event.ctrlKey !== event.metaKey && event.key.toLowerCase() === "f") {
         event.preventDefault();
         setFinding((was) => was ?? "");
         return;
@@ -673,7 +691,7 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
       onErase: (page: number, point: Point, aspect: number) => latest.current.onErase(page, point, aspect),
       onRegion: (page: number, box: Box) => latest.current.onRegion(page, box),
       onPin: (page: number, point: Point) => latest.current.onPin(page, point),
-      onTextDone: (draft: TextDraft) => latest.current.onTextDone(draft),
+      onTextDone: (draft: TextDraft, height: number) => latest.current.onTextDone(draft, height),
       onComposed: (note: Note, text: string | null) => latest.current.onComposed(note, text),
       onReshape: (note: Note, anchor: Anchor) => latest.current.reshape(note, anchor),
     }),
@@ -690,6 +708,15 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
   const exportMarkdown = async () => {
     const text = await fetch(server(`/api/export/${route.paper}.md`)).then((answer) => answer.text());
     download(new Blob([text], { type: "text/markdown" }), `${(paper?.label ?? "notes").replace(/[^\w .&-]+/g, "")} notes.md`);
+  };
+
+  /** What an agent needs to find the place: the paper, the page in view, the note chosen, and paperbank's own id of the paper. */
+  const copyPlace = () => {
+    const page = view?.viewer.currentPageNumber ?? route.pageNumber ?? 1;
+    const place = [`${shown?.label ?? ""} "${shown?.title ?? ""}"`, `page ${page}`];
+    if (selected) place.push(`note ${selected}`);
+    void navigator.clipboard.writeText(`${place.join(", ")} (paperbank ${route.paper})`);
+    setCopied((was) => was + 1);
   };
 
   return (
@@ -765,6 +792,9 @@ export function ReaderPage({ route }: { route: Extract<Route, { page: "read" }> 
           aria-hidden
         />
         <Toolbar tool={tool} onTool={chooseTool} onTextSize={stepText} />
+        <IconButton label="Copy this place" onClick={copyPlace}>
+          <span key={copied} className={copied ? "pb-copied" : undefined}><Copy size={16} strokeWidth={1.6} /></span>
+        </IconButton>
         <MoreMenu
           paper={route.paper}
           marksShown={marksShown}
