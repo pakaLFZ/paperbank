@@ -1,14 +1,17 @@
-"""Verb for papers wanted in the library: request add | list | open | drop, kept in named batches.
+"""Verb for papers wanted in the library: request add | list | open | watch | drop, kept in named batches.
 
 A batch is <root>/requests/<batch>.json. A requested paper counts as received once a library paper has its DOI.
 `open` sends each pending paper's publisher page (doi.org, else its OpenAlex page) to the user's browser,
 through their VS Code window or, from a plain ssh terminal, through the session's `folio opener` and the reader's
 `/go`, so they can download the PDF and upload it to inbox/.
+`watch` tells an agent when they arrive: one JSON line as each paper is filed, which is before it is analysed, and the envelope when the batch is filled.
 """
 
 from __future__ import annotations
 
+import json
 import re
+import time
 from contextlib import contextmanager
 
 from .. import sessionopen, vscode, works
@@ -19,7 +22,8 @@ from ..store import now, read_json, write_json
 from .library import open_store, ready_serve
 from .literature import library_dois
 
-ACTIONS = ("add", "list", "open", "drop")
+ACTIONS = ("add", "list", "open", "watch", "drop")
+WATCH_EVERY_S = 2.0
 BATCH = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
@@ -60,8 +64,71 @@ def summary(store, batch: str, held: dict[str, str]) -> dict:
             "papers": papers}
 
 
+def received_line(store, batch: dict, paper: dict) -> dict:
+    pages = read_json(store.paper_dir(paper["paperbank"]) / "record.json")["file"]["pages"]
+    return {
+        "event": "received",
+        "batch": batch["batch"],
+        "paper": paper["paperbank"],
+        "title": paper["title"],
+        "doi": paper["doi"],
+        "received": batch["received"],
+        "pending": batch["pending"],
+        "read": f"paperbank read {paper['paperbank'][:12]} --pages 1-{pages}",
+    }
+
+
+def outcome(ended: str, watched: list[dict]) -> dict:
+    """What `watch` answers when it ends: each batch's papers in the library, and those still missing."""
+    ended_batches = []
+    for batch in watched:
+        papers = []
+        missing = []
+        for paper in batch["papers"]:
+            if paper["paperbank"]:
+                papers.append({"id": paper["paperbank"], "title": paper["title"]})
+            else:
+                missing.append({"title": paper["title"], "doi": paper["doi"], "url": paper["url"]})
+        ended_batches.append({"batch": batch["batch"], "received": batch["received"], "pending": batch["pending"], "papers": papers, "missing": missing})
+    return {"ended": ended, "batches": ended_batches}
+
+
+def watch(store, only: str | None, settle: float | None) -> dict:
+    """Prints a JSON line per received paper. One batch: the papers it already has are printed first, and it ends when every paper with a DOI is in. All batches: only what arrives from now on, with no end of its own. `settle` also ends it once papers have arrived and none more for that many seconds."""
+    told = set()
+    arrived_in = set()
+    last_arrival = None
+    first_look = True
+    while True:
+        if only and not batch_path(store, only).is_file():
+            raise Refusal("unknown_batch", f"a request batch named {only}", "paperbank request list")
+        held = library_dois(store)
+        watched = []
+        for name in [only] if only else batches(store):
+            batch = summary(store, name, held)
+            watched.append(batch)
+            for paper in batch["papers"]:
+                key = (name, paper["openalex"])
+                if not paper["paperbank"] or key in told:
+                    continue
+                told.add(key)
+                if only or not first_look:
+                    print(json.dumps(received_line(store, batch, paper), ensure_ascii=False), flush=True)
+                if not first_look:
+                    arrived_in.add(name)
+                    last_arrival = time.monotonic()
+        if only and not any(paper["doi"] and not paper["paperbank"] for paper in watched[0]["papers"]):
+            return outcome("filled", watched)
+        if settle is not None and last_arrival is not None and time.monotonic() - last_arrival >= settle:
+            return outcome("settled", [batch for batch in watched if batch["batch"] in arrived_in])
+        first_look = False
+        time.sleep(WATCH_EVERY_S)
+
+
 def cmd_request(args) -> dict:
     cfg, store = open_store()
+    if args.action == "watch":
+        return watch(store, args.batch, args.settle)
     held = library_dois(store)
     if args.action == "list":
         names = [args.batch] if args.batch else batches(store)
@@ -83,7 +150,8 @@ def cmd_request(args) -> dict:
                       "reason": args.reason, "added": now()} for w in found if w["id"] not in known]
             data["papers"] += added
             write_json(path, data)
-        return {"added": len(added), "already_queued": len(found) - len(added), **summary(store, args.batch, held)}
+        return {"added": len(added), "already_queued": len(found) - len(added), "watch": f"paperbank request watch --batch {args.batch}",
+                **summary(store, args.batch, held)}
     if not path.is_file():
         raise Refusal("unknown_batch", f"a request batch named {args.batch}", "paperbank request list")
     if args.action == "drop":

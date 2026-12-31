@@ -41,6 +41,7 @@ EPILOG = """examples:
   paperbank openalex cites 10.1088/0953-8984/5/32/001 --json id,year,title,paperbank
   paperbank request add W1975254742 10.1002/jcc.20369 --batch voronoi-cavities --reason 'S-network origin'
   paperbank request open --batch voronoi-cavities
+  paperbank request watch --batch voronoi-cavities --settle 300
   paperbank schema analysis
 """
 
@@ -155,13 +156,14 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--no-log", action="store_true", help="do not record this run under <root>/openalex")
     s.set_defaults(run=literature.cmd_openalex)
 
-    s = sub.add_parser("request", help="add | list | open | drop: papers wanted in the library, in named batches; open shows their publisher pages in your browser through VS Code or your ssh session")
+    s = sub.add_parser("request", help="add | list | open | watch | drop: papers wanted in the library, in named batches; open shows their publisher pages in your browser through VS Code or your ssh session; watch prints a line as each one is filed and ends when the batch is filled")
     s.add_argument("action", choices=requests.ACTIONS)
     s.add_argument("works", nargs="*", help="OpenAlex ids, DOIs or titles (add, drop)")
-    s.add_argument("--batch", help="batch name (required except for list)")
+    s.add_argument("--batch", help="batch name (required except for list and watch)")
     s.add_argument("--reason", help="why these papers are wanted (add)")
     s.add_argument("--note", help="what the batch is for (add)")
     s.add_argument("--limit", type=int, default=50, help="most pages to open at once (open)")
+    s.add_argument("--settle", type=float, metavar="SECONDS", help="watch: also end once papers have arrived and none more for this long")
     s.set_defaults(run=requests.cmd_request)
 
     s = sub.add_parser("review", help="list | resolve <id> --doi X | resolve <id> --supplement-of <library id> | resolve <id> --no-doi --title T --author A --year Y | discard <id> --confirm | reopen <library id>: move a paper filed under a wrong DOI back to review/, then resolve it")

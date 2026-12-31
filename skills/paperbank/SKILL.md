@@ -118,10 +118,18 @@ library id when it is already held. Every run is recorded under `<root>/openalex
     paperbank request add <W-id|DOI>... --batch <topic> --reason 'why it matters'   # queue papers you need
     paperbank request list [--batch <topic>]                                        # pending / received
     paperbank request open --batch <topic>      # the user's command: publisher pages open in their browser
+    paperbank request watch --batch <topic> [--settle 300]   # tells you when the papers are in; run it in the background
 
 Queue a paper when the question needs its full text and `paperbank` in its OpenAlex record is null. Tell the
 user the batch name and the command `paperbank request open --batch <topic>`; after they upload and
 `paperbank ingest`, the paper shows as received.
+
+Then start `request watch` in the background and go on with other work; never call `request list` in a loop. It prints
+one JSON line as each paper is filed (`paper` is its id, `read` the command that reads it) and ends when the batch is
+filled. A paper is filed before it is analysed: read it with `paperbank read` at once, without waiting for the analysis.
+If your tool wakes you only when a command ends, add `--settle 300`: it also ends once papers have arrived and none more
+for 300 s, with those still `missing`. A paper the user says they uploaded that stays missing is in `paperbank review
+list`, or was filed under another DOI. Without `--batch` it watches every batch until stopped.
 
 ## folders: Classify the library (the Topics page and its mind map)
 

@@ -11,7 +11,7 @@ from paperbank.cli.main import parser
 
 SOURCE = Path(__file__).parents[1] / "skills" / "paperbank" / "SKILL.md"
 COMMANDS = ("filter", "search", "schema query", "read", "cite", "show", "open", "refs", "openalex search", "openalex cites", "openalex refs", "openalex find",
-            "request add", "request list", "request open", "notes watch", "notes search", "notes show", "notes reply", "notes export", "notes highlight",
+            "request add", "request list", "request open", "request watch", "notes watch", "notes search", "notes show", "notes reply", "notes export", "notes highlight",
             "viewing", "invite", "folder list", "folder file", "folder apply", "folder make", "folder rename", "folder unfile", "topics", "links list",
             "links missing", "links add", "links remove", "links place", "links apply", "zotero import", "zotero export", "ingest --analyse",
             "review list", "review reopen", "review resolve", "analyse --pending", "doctor")
